@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "fcookbook",
+  "workers_dev": true,
   "compatibility_date": "2026-12-03",
   "assets": {
     "directory": "./dist",
