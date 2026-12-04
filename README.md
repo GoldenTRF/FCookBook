@@ -1,6 +1,6 @@
 # FCookBook
 
-A private collaborative cookbook for a controlled community of approved users. All approved users share recipe CRUD permissions as the long-term product model. Authentication and the UI foundation are implemented locally; recipe and administration pages remain explicit placeholders. The owner accepted core live authentication flows; additional role/security cases remain tracked separately.
+A private collaborative cookbook for a controlled community of approved users. All approved users share recipe CRUD permissions as the long-term product model. Authentication, the UI foundation and the user administration page are implemented locally; recipe pages and the administration overview remain explicit placeholders. The owner accepted core live authentication flows. The new administration/deletion flow still needs owner regression, visual and live Supabase acceptance; see [issue #10 verification](docs/verification/admin-users-preparation-2026-12-04.md).
 
 ## Stack
 
@@ -36,6 +36,7 @@ React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix,
 - [Approved requirements](docs/requirements.md)
 - [Roadmap and acceptance](docs/roadmap.md)
 - [Technical debt](docs/technical-debt.md)
+- [Administration setup, backend inventory and verification](docs/verification/admin-users-preparation-2026-12-04.md)
 - [Release policy and proposed process](docs/release-process.md)
 - [Architecture decisions](docs/decisions/README.md)
 - [Handover assessment and release-infrastructure task proposal](docs/release-infrastructure-plan.md)

@@ -1,8 +1,10 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { makeAuth, memberAuth, renderWithAuth } from './renderWithAuth';
 import { makeProfile, makeSession } from './authFixtures';
+
+vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 
 describe('complete application route structure', () => {
     it.each([
@@ -14,10 +16,14 @@ describe('complete application route structure', () => {
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
-    it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin placeholder %s in one shell', (path, title) => {
+    it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin page %s in one shell', async (path, title) => {
         renderWithAuth(<AppRoutes />, memberAuth({ isAdmin: true, profile: makeProfile({ role: 'admin' }) }), path);
         expect(screen.getByRole('heading', { name: title })).toBeTruthy();
         expect(screen.getAllByRole('navigation')).toHaveLength(1);
+        if (path === '/admin/users') {
+            expect(await screen.findByRole('table', { name: 'Пользователи' })).toBeTruthy();
+            expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
+        }
     });
     it.each([['/login', 'Вход'], ['/register', 'Создание аккаунта']])('provides the public page %s', (path, title) => {
         renderWithAuth(<AppRoutes />, makeAuth(), path);

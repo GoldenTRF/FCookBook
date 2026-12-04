@@ -18,13 +18,16 @@ beforeEach(() => vi.resetAllMocks());
 describe('existing authentication service contracts', () => {
     it('preserves the authorized user listing contract after removing the debug UI', async () => {
         const users = [makeProfile()];
-        const order = vi.fn().mockResolvedValue({ data: users, error: null });
-        const select = vi.fn().mockReturnValue({ order });
+        const range = vi.fn().mockResolvedValue({ data: users, error: null, count: users.length });
+        const query = { order: vi.fn().mockReturnThis(), range };
+        const select = vi.fn().mockReturnValue(query);
         database.from.mockReturnValue({ select });
         await expect(authService.getUsers()).resolves.toEqual(users);
         expect(database.from).toHaveBeenCalledWith('profiles');
-        expect(select).toHaveBeenCalledWith('*');
-        expect(order).toHaveBeenCalledWith('created_at', { ascending: false });
+        expect(select).toHaveBeenCalledWith('*', { count: 'exact' });
+        expect(query.order).toHaveBeenCalledWith('created_at', { ascending: false });
+        expect(query.order).toHaveBeenCalledWith('id', { ascending: true });
+        expect(range).toHaveBeenCalledWith(0, 99);
     });
     it.each(['pending', 'approved', 'rejected', 'blocked'] as const)('preserves the authorized review RPC for %s', async status => {
         database.rpc.mockResolvedValue({ error: null });
