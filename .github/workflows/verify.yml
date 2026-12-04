@@ -1,0 +1,58 @@
+name: Verification
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        description: Full 40-character commit SHA to verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Validate revision
+        id: validate-revision
+        shell: bash
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          node --input-type=module <<'NODE'
+          if (!/^[a-f0-9]{40}$/i.test(process.env.REVISION ?? '')) {
+            console.error('Revision must be a full 40-character commit SHA.');
+            process.exit(1);
+          }
+          NODE
+      - name: Checkout exact revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test and strict TypeScript
+        run: npm test
+      - name: Build with inert public values
+        env:
+          VITE_SUPABASE_URL: https://ci-supabase.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_not_a_real_key
+        run: npm run build

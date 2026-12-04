@@ -1,0 +1,76 @@
+# Release and deployment process
+
+## Approved policy and actual status
+
+Approved direction: GitHub Flow/master, short-lived PR branches, Conventional Commits, SemVer/v-tags, Release Please/changelog/GitHub Releases, Actions CI/CD, Issues/Milestones, exact-release Wrangler deploy, metadata and Supabase migrations. **Implemented and locally verified:** PR title validator/template and read-only reusable CI. **Implemented locally, awaiting hosted acceptance:** exact-candidate publication, retained-artifact deployment/retry and JSON metadata. Local evidence: [release](verification/release-automation-2026-12-04.md), [deployment](verification/deploy-automation-2026-12-04.md). **Not implemented:** migration baseline, UI version display and intentional rollback. See [ADR 0005](decisions/0005-exact-candidate-publication.md) and [activation checklist](github-cloudflare-setup.md). Hosted Actions acceptance is outstanding. No existing history rewrite. Owner authorization is required for commits/pushes/publication/deployment/remote configuration.
+
+Local package/lock versions are 0.0.0 and no local tags exist. Local CI and release workflow files do not imply they have run on GitHub. Hosted releases and account settings are unverified. The owner reported Workers Builds on master (root /, npm run build, npx wrangler deploy). Current config is wrangler.json. Master means integrated development; production should identify an explicitly released revision after transition.
+
+The owner confirmed **GitHub Free** for the private repository on 2026-12-03. Local R3/R4 implementation is integrated and independently verified; hosted acceptance is pending. Private-repository branch protection is unavailable on this plan; do not present a passing CI convention as an enforced merge restriction. The owner reviews green checks before squash merge. Future release/deployment workflows must explicitly wait for validation rather than relying on protected branches. No paid features, environment protections or subscription/billing changes are part of the plan.
+
+The owner-selected usable product target is v1.0.0: login, registration, administration and adding dishes without photos, as bounded in [requirements](requirements.md#v100-release-boundary). On 2026-12-04 the owner selected an intermediate **v0.1.0** to exercise delivery, with automatic deployment after publication and manual retry after a deployment failure. This does not authorize actual publication/deployment or replace the v1.0.0 goal. Before 1.0.0, the owner approved fix/perf → patch and feature/breaking → minor; the 1.0.0 transition remains an explicit product-readiness decision. The earlier tentative v0.2.0 administration assignment is superseded. [Account setup and cutover](github-cloudflare-setup.md) records the confirmed choices and remaining remote steps.
+
+## Local PR/CI and planned release delivery
+
+### Git and conventions
+
+Branch from master with feat/fix/chore/ci prefixes; focused PR → CI → architect review → owner acceptance → squash merge. Validate PR titles including edited titles and use the title as squash subject. Types: feat/fix/perf/refactor/test/docs/chore/ci/build/revert; explicit breaking marker policy. Prefer squash-only and linear history; no force push/deletion as a project convention. On the confirmed Free private repository these are owner procedures/settings recommendations, not protected-branch required checks. Do not impose an impossible external approval rule on a sole maintainer. Never assume environment approval gates or upgrade the plan without owner approval.
+
+The implemented CLI accepts `TYPE[(SCOPE)][!]: SUBJECT`, with exactly one separator space, a subject starting with a non-whitespace character, and optional scope `[a-z0-9]+(?:[./-][a-z0-9]+)*`. It rejects controls/line separators and imposes no arbitrary length limit. English subjects remain a review convention. Use `PR_TITLE='feat(auth): add approval screen' node scripts/validate-pr-title.mjs` locally. The workflow passes the title through env, never interpolates it into shell code, and does not log raw title data. The PR template requests scope, verification/TDD evidence and relevant review notes. The owner must keep the final squash subject equal to the checked title; CI cannot control that dialog on this plan.
+
+### Bootstrap and changelog
+
+Inventory hosted releases/tags and integrate dirty auth/UI through an approved reviewed process first; current HEAD is not the current application. Root Node release strategy, plain vX.Y.Z tags, aligned package/lock/manifest. The local configuration uses an empty initial manifest and explicit initial-version=0.1.0. Actual pinned-library fixtures confirm the bootstrap and subsequent patch/minor proposals; real hosted history acceptance remains outstanding. Verify that the pinned action/library supports this option and produces exactly that first version against real history. Never seed 0.1.0 as a previously released version.
+
+Test first and subsequent proposals before activation. Avoid a persistent release-as override, which could pin future proposals; if the chosen pinned version requires such a fallback, scope it to bootstrap and remove it in a reviewed follow-up. The owner approved bump-minor-pre-major=true and bump-patch-for-minor-pre-major=false on 2026-12-04: pre-1.0 breaking changes increment minor, features still increment minor, fixes/perf increment patch. Existing setup subjects are not Conventional Commits: do not rewrite them; add an accurate reviewed foundation summary. bootstrap-sha is an exclusive history boundary, not a version override. Select it only after reviewed integration. The owner explicitly approves Release PR merge/publication; no auto-merge. All version/changelog/manifest/package/tag/UI values must agree.
+
+### Workflow topology and credentials
+
+Implemented locally: ci.yml for PRs to master (including edited titles), master pushes and manual dispatch; verify.yml for reusable exact-revision checks. PR CI checks out the PR head SHA; push/manual CI checks the event SHA. The reusable workflow rejects non-full-SHA inputs before checkout and disables persisted checkout credentials. Node comes from `.nvmrc`; official checkout/setup-node actions are pinned to verified full commits. Concurrency cancels superseded same-PR runs and is absent from the reusable workflow, keeping future release callers separate. See [verification and hosted acceptance](verification/pr-ci-foundation-2026-12-03.md).
+
+Local release.yml selects the exact pending candidate before invoking verify.yml, then publishes its verified SHA. Release Please v4.4.1 is pinned to 5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 and only proposes PR/version/changelog changes. The reusable/manual deploy.yml verifies the selected release SHA, retains the original checksummed artifact and serializes automatic deployment/manual retry. RELEASE_AUTOMATION_ENABLED must remain absent/disabled until cutover acceptance.
+
+Implemented CI commands: Node 24 LTS, npm ci, lint, test/strict TS and build; read-only contents permissions with no production secrets. Build values use a reserved `.invalid` host and a fake publishable key, with no production DB interaction. No pull_request_target is used. Only npm downloads are cached by the lockfile; node_modules and build artifacts are not cached. Tests parse the actual YAML and execute CLI/run-step fixtures; they do not substitute for GitHub runner/event/token/cache acceptance. Standard Ubuntu runners and no matrices/schedules are used; account usage/billing settings have not been changed.
+
+Release selection enumerates pending merged Release PRs and requires a single approved bot candidate. Verification targets its full merge SHA, including when master has advanced; publication requires current-head PR CI, aligned version files and candidate ancestry to master. Tag writes explicitly use the verified SHA. Matching existing publication can be recovered without duplicate writes. Release runs serialize without cancellation. GitHub reads/writes are not atomic against external administrator tag changes; one authorized publisher and hosted acceptance remain required.
+
+Simplest initial token proposal: narrowly scoped repository GITHUB_TOKEN; enable Actions PR creation. Current GitHub docs permit opened/synchronize/reopened token-created PR workflows in an approval-required state: owner starts Release PR CI. Test actual behavior here. If unattended CI is required, use repository-scoped GitHub App installation token instead of broad PAT. Local workflows use GITHUB_TOKEN; its hosted permissions and bot-PR approval behavior remain unverified. Prefer this manual-approval option for the current single-owner workflow; an App adds installation/key maintenance in exchange for unattended runs.
+
+Use the bounded publisher outputs to invoke deploy directly (release_created also signals recovered matching publication); do not depend on token-created release events starting another workflow. Publication and deployment are separate states. A deploy failure preserves the release and retries deployment, not publication.
+
+### Deployment and metadata
+
+Validate existing published tag, resolve to full commit, verify consistency, checkout that SHA. Reject arbitrary refs, moving tags, mismatches and unsupported draft/prereleases. Validate/quote structured inputs instead of interpolating shell text. Never deploy master HEAD in place of the release. Use locked local Wrangler, not unpinned npx.
+
+Build with approved production Vite values after checks. package.json supplies version; the artifact generator writes version.json with full SHA/UTC timestamp and _headers with JSON content type/no-store. Actual local Wrangler serving was checked; missing JSON returns SPA HTML and must be rejected. UI version display/local fallback remain future work.
+
+Retain a checksummed release artifact (e.g. GitHub release asset) before deployment. Record tag/commit/toolchain/version/artifact digest/nonsecret build-environment fingerprint and Cloudflare deployment/version ID. Automatic and manual retry share production concurrency, cancel-in-progress false; rollback is not implemented. Reject stale automatic candidates to prevent late downgrade; concurrency is not guaranteed FIFO.
+
+Expected secret CLOUDFLARE_API_TOKEN; variables CLOUDFLARE_ACCOUNT_ID, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, PRODUCTION_URL=https://fcookbook.loldani34.workers.dev. Scope token to required account/Worker operations; do not disclose/reuse an old build token. Environment-scoped secrets/tracking where private plan supports them; otherwise owner-controlled dispatch/repository controls. Vite values must be present at build, not only Worker runtime.
+
+Inspect actual Builds repository/branch/triggers/watch paths/commands/env/deployed revision. Prepare and dry-run replacement first; owner sets credentials and approves cutover. Pause conflicting builds, disable old production trigger at agreed window, then enable one authorized publisher. Keep previous deployment serving and document recovery. Wrangler config does not contain Builds triggers.
+
+Smoke verification: expected version/commit JSON with correct content type/cache, assets and nested URL reload. Record release vs deployment success separately. Before retry after uncertain upload, inspect actual deployed state.
+
+### Retry and rollback
+
+The initial manual dispatch selects the existing latest stable published tag for retry only; resolve SHA and verify version/provenance with the same deploy/concurrency path. Prefer original retained artifact or verified existing Cloudflare deployment version. Cloudflare documents rollback to an existing Worker version, but native rollback/retention/static-assets compatibility must be verified for this Worker before promising it; already-open pages may request assets from a newer version. Rebuild of an old tag may differ due to tooling/environment and must be labelled accordingly.
+
+Older-release rollback needs owner approval and separate DB compatibility check. Frontend rollback does not roll back schema. No deleted tags, master rewrite or automatic destructive down-migration.
+
+## Database migrations — planned
+
+Pin Supabase CLI, use Docker-compatible isolated local environment. Capture actual remote schema and migration history; include application objects, grants/RLS and application-owned auth-schema triggers/functions without managed Auth internals/user data. Review definitions/security, then clean replay and allowed/denied-operation tests.
+
+Current CLI docs state schema pull can write remote migration history: it is not automatically read-only. Prefer inspected schema-only dump/read-only catalogs as initial evidence or isolate pull from production. Remote pull history writes, repair and db push need concrete reviewed owner authorization; no blind --yes. Baseline equivalence must be proven before marking anything applied.
+
+Future changes are migration files; use compatible expand-and-contract where practical. Frontend deployment must not automatically run destructive schema changes. Remote history-only reconciliation is a separate approved operation after local verification.
+
+## Official references
+
+Checked 2026-12-03; recheck versions/flags during implementation.
+
+- [Release Please action](https://github.com/googleapis/release-please-action), [bootstrap](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md), [config schema](https://github.com/googleapis/release-please/blob/main/schemas/config.json).
+- [Workflow-token events](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow), [branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches), [environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+- [Cloudflare Builds sources of truth](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), [Worker rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/).
+- [Supabase CLI](https://supabase.com/docs/reference/cli/supabase-db-pull), [local tooling](https://supabase.com/docs/guides/local-development/cli/getting-started).

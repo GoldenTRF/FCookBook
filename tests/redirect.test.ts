@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import { safeReturnTo } from '@/lib/redirect';
+
+describe('safe post-login destinations', () => {
+    it.each(['/', '/recipes', '/recipes/new', '/recipes/family-pie', '/recipes/recipe_1/edit', '/random', '/recipes?sort=recent#saved'])(
+        'preserves the internal route %s', path => expect(safeReturnTo(path, false)).toBe(path)
+    );
+    it.each([undefined, null, {}, 42, '//evil.example', 'https://evil.example', '/\\evil.example', '/\nevil.example',
+        '/login', '/register', '/account/status', '/unknown', '/recipes/%2f%2fevil.example', '/admin', '/admin/users'])(
+        'rejects unsafe, irrelevant or unauthorized destination %s', path => expect(safeReturnTo(path, false)).toBe('/')
+    );
+    it.each(['/admin', '/admin/users'])('allows %s for approved admins', path => expect(safeReturnTo(path, true)).toBe(path));
+});

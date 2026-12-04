@@ -1,0 +1,11 @@
+# Architecture decisions
+
+Accepted means an owner-approved choice, not that all planned parts are implemented. Supersede significant changed decisions with a new ADR and update current architecture/requirements.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-supabase-and-authorization.md) | Supabase and backend authorization | Accepted; remote specifics owner-reported |
+| [0002](0002-username-authentication.md) | Synthetic username identifiers and approval | Accepted; invariant hardening unresolved |
+| [0003](0003-shared-recipes-and-ui-foundation.md) | Shared recipes and frontend foundation | Accepted; recipes planned |
+| [0004](0004-release-driven-delivery.md) | GitHub Flow and release-driven delivery | Accepted; local CI/release automation prepared, hosted acceptance pending |
+| [0005](0005-exact-candidate-publication.md) | Release Please proposals, exact-SHA publication and release artifact retry | Accepted design; local implementation delivered, hosted activation pending |

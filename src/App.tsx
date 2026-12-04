@@ -1,10 +1,8 @@
+import { BrowserRouter } from 'react-router';
+import { AppRoutes } from './app/router';
+
 function App() {
-  return (
-    <main>
-      <h1>Family Cookbook</h1>
-      <p>Our family recipe collection.</p>
-    </main>
-  );
+    return <BrowserRouter><AppRoutes /></BrowserRouter>;
 }
 
 export default App;

@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { BookOpen, House, Menu, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard } from 'lucide-react';
+import { Link, Outlet, useLocation } from 'react-router';
+import { useAuth } from '@/hooks/useAuth';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { AppLogo } from './AppLogo';
+import { ThemeSwitcher } from './ThemeSwitcher';
+import { SignOutButton } from './SignOutButton';
+
+const appLinks = [
+    { to: '/', label: 'Главная', icon: House },
+    { to: '/recipes', label: 'Все рецепты', icon: BookOpen },
+    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
+    { to: '/random', label: 'Случайное блюдо', icon: Shuffle }
+];
+const adminLinks = [
+    { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
+    { to: '/admin/users', label: 'Пользователи', icon: Users },
+    { to: '/recipes', label: 'Вернуться к рецептам', icon: BookOpen }
+];
+
+function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
+    const { profile, isAdmin } = useAuth();
+    const { pathname } = useLocation();
+    const links = admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
+    return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+        <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
+        <p className="px-6 pb-3 text-xs font-medium tracking-widest text-muted-foreground">{admin ? 'АДМИНИСТРИРОВАНИЕ' : 'МОЯ КНИГА РЕЦЕПТОВ'}</p>
+        <nav aria-label={mobile ? 'Мобильная навигация' : 'Основная навигация'} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
+            {links.map(({ to, label, icon: Icon }) => {
+                const active = to === '/recipes'
+                    ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
+                    : pathname === to;
+                return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+                    className={cn('flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>
+                    <Icon aria-hidden="true" className="size-5 shrink-0" />{label}
+                </Link>;
+            })}
+        </nav>
+        <div className="space-y-4 p-5">
+            <Separator />
+            <div className="flex min-w-0 items-center gap-3"><UserRound aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{profile?.username}</span>
+                <ThemeSwitcher />
+            </div>
+            <SignOutButton />
+        </div>
+    </div>;
+}
+
+export function AppShell({ admin = false }: { admin?: boolean }) {
+    const [open, setOpen] = useState(false);
+    return <div className="min-h-svh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
+        <aside className="sticky top-0 hidden h-svh border-r lg:block"><Sidebar admin={admin} /></aside>
+        <div className="min-w-0">
+            <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3 lg:hidden">
+                <AppLogo />
+                <Sheet open={open} onOpenChange={setOpen}>
+                    <SheetTrigger asChild><Button variant="outline" size="icon" aria-label="Открыть меню"><Menu aria-hidden="true" /></Button></SheetTrigger>
+                    <SheetContent side="left" className="w-[min(20rem,calc(100vw-1rem))] gap-0 p-0">
+                        <SheetHeader className="sr-only"><SheetTitle>Навигация</SheetTitle><SheetDescription>Разделы семейной книги рецептов</SheetDescription></SheetHeader>
+                        <Sidebar admin={admin} mobile onNavigate={() => setOpen(false)} />
+                    </SheetContent>
+                </Sheet>
+            </header>
+            <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl p-5 sm:p-8 lg:p-10 xl:p-12"><Outlet /></main>
+        </div>
+    </div>;
+}
