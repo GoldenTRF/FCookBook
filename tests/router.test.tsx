@@ -1,10 +1,25 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { makeAuth, memberAuth, renderWithAuth } from './renderWithAuth';
 import { makeProfile, makeSession } from './authFixtures';
 
+vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
+
 describe('complete application route structure', () => {
+    it('loads the route graph without Supabase environment configuration', async () => {
+        vi.stubEnv('VITE_SUPABASE_URL', '');
+        vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
+        vi.resetModules();
+        try {
+            const routes = await import('@/app/router');
+            expect(routes.AppRoutes).toBeTypeOf('function');
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
     it.each([
         ['/', 'Главная'], ['/recipes', 'Все рецепты'], ['/recipes/new', 'Добавление рецепта'],
         ['/recipes/pie', 'Просмотр рецепта'], ['/recipes/pie/edit', 'Редактирование рецепта'], ['/random', 'Случайное блюдо']
@@ -14,10 +29,14 @@ describe('complete application route structure', () => {
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
-    it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin placeholder %s in one shell', (path, title) => {
+    it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin page %s in one shell', async (path, title) => {
         renderWithAuth(<AppRoutes />, memberAuth({ isAdmin: true, profile: makeProfile({ role: 'admin' }) }), path);
         expect(screen.getByRole('heading', { name: title })).toBeTruthy();
         expect(screen.getAllByRole('navigation')).toHaveLength(1);
+        if (path === '/admin/users') {
+            expect(await screen.findByRole('table', { name: 'Пользователи' })).toBeTruthy();
+            expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
+        }
     });
     it.each([['/login', 'Вход'], ['/register', 'Создание аккаунта']])('provides the public page %s', (path, title) => {
         renderWithAuth(<AppRoutes />, makeAuth(), path);

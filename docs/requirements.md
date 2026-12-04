@@ -7,7 +7,7 @@ Owner-approved product direction from the 2026-12-03 handover. Status belongs in
 The owner explicitly narrowed the usable v1.0.0 target on 2026-12-03 to:
 
 - Login and registration, preserving manual approval, account statuses and existing authentication contracts.
-- An administration panel for managing user access. The exact minimal screen/task acceptance criteria must be defined before implementation; advanced admin search/filtering is not automatically part of v1.0.0.
+- An administration panel for managing user access. Issue #10 defines the status table and actions below; advanced admin search/filtering is not automatically part of v1.0.0.
 - Adding dishes without photographs. The fields, validation, persistence and minimal way to verify a saved dish must be designed before schema/UI implementation. This does not approve full recipe CRUD or a discovery interface for v1.0.0.
 
 Photos/Storage, recipe editing/deletion, search, filtering, categories/tags, discovery, random meal selection and other additions move to later minor releases. Do not assign exact minor versions or dates without owner approval.
@@ -34,6 +34,24 @@ Release readiness still includes appropriate authorization, migrations, validati
 - Mobile/desktop equal priority; persistent desktop sidebar, accessible mobile drawer, keyboard/focus/labels, clear loading/errors.
 - WCAG 2.2 AA where practical, with no unverified compliance claim.
 - Safe internal return navigation, direct URL reload and browser history. Explicit placeholders until features are approved; no fabricated content.
+
+## Administration — issue #10
+
+Owner-approved on 2026-12-04:
+
+- `/admin/users`: a borderless table with subtly alternating Warm/Cozy row backgrounds; show all seven existing `public.profiles` fields: `id`, `username`, `role`, `status`, `created_at`, `reviewed_at`, `reviewed_by`.
+- Status tabs and action labels remain **English**, an explicit exception to the general Russian interface rule. Other explanatory/error text remains Russian.
+- Actions appear at the right of the hovered/focused row and remain available on touch devices. Delete is the rightmost separate trash button, with a row-colored background/red border/red icon, changing to red background/white icon on hover.
+- Administrator targets remain protected. Role promotion/demotion is outside scope.
+
+| Tab | Member actions |
+| --- | --- |
+| Approved | Revoke → Pending; Block; Delete |
+| Pending | Approve; Reject; Block; **no Delete** |
+| Rejected | Revoke → Pending; Block; Delete |
+| Blocked | Revoke → Pending; Delete |
+
+Deletion requires explicit confirmation naming the account. An authenticated Supabase Edge Function must verify the caller's current approved-admin profile, protect administrators, and hard-delete the Auth identity. Existing inspected foreign keys remove the profile and null references from other profiles' `reviewed_by`. A deleted user cannot log in with the old credentials and may register the same username anew as a pending member. Do not expose Auth secrets, password hashes, session data or private administrative credentials in the table or bundle. The owner applies/deploys backend changes and performs real-account acceptance using disposable accounts.
 
 ## Engineering/operations
 

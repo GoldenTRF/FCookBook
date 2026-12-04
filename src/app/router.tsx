@@ -8,6 +8,7 @@ import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { AccountStatusPage } from '@/pages/auth/AccountStatusPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
+import { UsersPage } from '@/pages/admin/UsersPage';
 
 const memberPages = [
     { path: '/', title: 'Главная', description: 'Ваша семейная книга любимых рецептов.' },
@@ -18,8 +19,7 @@ const memberPages = [
     { path: '/random', title: 'Случайное блюдо', description: 'Место для вдохновения, когда хочется приготовить что-то новое.' }
 ];
 const adminPages = [
-    { path: '/admin', title: 'Администрирование', description: 'Настройки и управление семейной книгой рецептов.' },
-    { path: '/admin/users', title: 'Пользователи', description: 'Здесь появится управление заявками и доступом пользователей.' }
+    { path: '/admin', title: 'Администрирование', description: 'Настройки и управление семейной книгой рецептов.' }
 ];
 
 export function AppRoutes() {
@@ -34,6 +34,7 @@ export function AppRoutes() {
                 <Route element={<AppLayout />}>{memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}</Route>
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
+                    <Route path="/admin/users" element={<UsersPage />} />
                 </Route></Route>
             </Route>
         </Route>

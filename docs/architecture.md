@@ -11,7 +11,8 @@ Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration;
 | Area | Responsibility |
 | --- | --- |
 | src/lib/supabase.ts | Single browser SDK client; two required Vite values |
-| src/services/auth.ts | Username mapping, auth, own profile, user listing, review RPC |
+| src/services/auth.ts | Username mapping, auth, own profile, complete paginated user listing, review RPC |
+| src/services/admin-users.ts | Browser invocation of confirmed server-side account deletion |
 | src/contexts/AuthProvider.tsx | Sessions, verified profile, derived access, loading/error and request revision protection |
 | AuthContext / useAuth | Typed contract and provider-bound hook |
 | src/lib/auth-rules.ts, auth-schemas.ts, auth-errors.ts | Shared rules, Zod validation, safe Russian messages |
@@ -19,11 +20,18 @@ Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration;
 | src/components/common, src/layouts | Shared cards/shell and responsive navigation |
 | src/components/ui | Local shadcn components on Radix |
 | src/pages/auth | Working login, registration, status/recovery |
-| PlaceholderPage | Metadata-based recipe/admin placeholders |
+| src/pages/admin/UsersPage.tsx | Status tabs, profile table, review/deletion actions and authoritative refresh |
+| src/components/admin/DeleteUserButton.tsx | Confirmed deletion, pending/error states and rightmost trash action |
+| supabase/functions/admin-delete-user | Server-only Auth deletion with caller-scoped profile reads |
+| PlaceholderPage | Metadata-based recipe/admin-overview placeholders |
 
 AuthProvider internally distinguishes initialization/profile/operation loading and exposes one isLoading. Request/auth/identity revisions prevent stale results from restoring superseded sessions/profiles. Profile ID must match the authenticated user. Auth callbacks are synchronous; profile requests defer beyond the SDK callback lock. Cleanup unsubscribes and invalidates work under StrictMode. Approved/admin flags require the current user's approved profile; role alone is insufficient.
 
-getProfile verifies the user through auth.getUser, then selects its profile. getUsers is one ordered, unpaginated query. reviewUser delegates to review_user. Production administration pages do not invoke these services yet. Service tests verify client delegation, not real RLS.
+getProfile verifies the user through auth.getUser, then selects its profile. getUsers collects bounded range pages with an exact count and stable `created_at DESC, id ASC` ordering, so a server page limit cannot silently truncate the directory. Missing count, stalled reads and page errors reject the whole result. This is not a transactional snapshot or Realtime subscription. reviewUser delegates to the existing review_user RPC. Service tests verify SDK contracts, not live RLS.
+
+Issue #10 implements `/admin/users` in the existing protected shell. Radix Tabs provide status/keyboard navigation; all seven profile fields are displayed. The directory remounts on authenticated identity change and ignores obsolete requests; mutations disable conflicting actions until the authoritative reload settles. Failed reload clears stale rows and offers retry. Radix AlertDialog names the deletion target and requires confirmation. Actions support hover, keyboard focus and touch; the right column stays visible while scrolling the wide table.
+
+`admin-delete-user` verifies the request token through Auth `getUser`, then reads the caller's current approved-admin profile and the target profile through a separate JWT-scoped client and existing RLS. The service-role client is used only for `auth.admin.deleteUser(id, false)`. The captured backend does **not** grant service_role profile SELECT, so no privileged profile-read grant is assumed or added. Member targets must be approved/rejected/blocked; pending and all administrator targets are denied. Success is acknowledged only after Auth deletion resolves; errors return safe HTTP responses. See [ADR 0006](decisions/0006-user-administration-and-deletion.md) and [verification/setup](verification/admin-users-preparation-2026-12-04.md). Backend deployment, real deletion/re-registration and Deno runtime verification remain owner checks.
 
 ## Authentication and trust boundary
 
@@ -40,7 +48,8 @@ Forms preserve values across operations and prevent duplicate submissions. Missi
 | Guest | /login, /register | Forms |
 | Authenticated | /account/status | Pending/rejected/blocked, profile recovery, refresh/logout |
 | Approved | /, /recipes, /recipes/new, /recipes/:id, /recipes/:id/edit, /random | Placeholders |
-| Approved admin | /admin, /admin/users | Placeholders |
+| Approved admin | /admin | Overview placeholder |
+| Approved admin | /admin/users | User administration |
 | Any | * | Not found |
 
 AuthenticatedRoute → ApprovedRoute → AdminRoute compose with Outlet. Already verified access survives operation/token loading. Safe return validation accepts known internal destinations with query/hash and rejects external/protocol-relative URLs, backslashes, control characters, auth loops and unauthorized admin destinations. Hosting must support browser-history SPA fallback.
@@ -51,16 +60,21 @@ public/theme-init.js runs before React; ThemeProvider persists light/dark/system
 
 Issue #9 adds `AppVersion` below the login button and within the shared logout component (desktop/mobile, member/admin and account status). Vite bundles the named `version` import from `package.json`; Release Please already updates this value before release builds. The label identifies the loaded bundle, including when the server advances while a tab remains open. It does not fetch `/version.json`, which remains deployment verification metadata. See [focused verification](verification/app-version-ui-2026-12-04.md).
 
-## Backend inventory — owner-reported, not a migration baseline
+## Backend inventory — owner-provided SQL inspection, not a migration baseline
 
-No supabase directory, migrations or generated DB types exist. Known objects:
+Issue #10 adds an Edge Function under `supabase/functions`; no migrations or generated DB types exist. On 2026-12-04 the owner supplied catalog screenshots and complete function definitions. Captured objects:
 
 - public.user_role: admin/member; public.user_status: pending/approved/rejected/blocked.
 - public.profiles: auth-linked UUID id, unique username, role, status, created_at, reviewed_at, reviewed_by.
 - handle_new_user(), is_admin(), is_approved(), review_user(p_user_id,p_status); registration trigger independently creates member/pending.
 - Own-profile reads, approved-admin profile reads, no direct role/status updates, authorized review RPC with admin-target protection.
+- `profiles.id` references `auth.users(id) ON DELETE CASCADE`; `profiles.reviewed_by` references `profiles(id) ON DELETE SET NULL`; username has unique and format constraints.
+- Profiles RLS enabled, not forced. `authenticated` has SELECT; two read policies use own id and `public.is_admin()`. The supplied grants show no profile SELECT for service_role.
+- `is_admin()` requires the current stored profile to be approved/admin; `is_approved()` requires approved. `review_user` checks is_admin and updates only member status/review metadata. Functions are SECURITY DEFINER owned by postgres with an empty search_path and qualified references.
+- `handle_new_user` checks the exact synthetic identifier and creates member/pending independently of client metadata. The shown registration trigger runs AFTER INSERT on auth.users.
+- Supabase migration history relation is absent. No remote schema changes were made for issue #10.
 
-Inspect actual SQL, grants, policies, function ownership/search_path, indexes, trigger placement (including auth schema), Auth settings and migration history before baselining. Do not reconstruct SQL from this summary. Future recipes are shared; recipe schema/Storage/Realtime are not implemented.
+The captured inventory is targeted evidence, not a complete replayable baseline. Index inventory beyond shown constraints, unrelated objects, Auth update settings and real authorization/deletion execution are not established by it. Preserve the inspected FK/security contracts; capture a complete baseline before migrations. Future recipes are shared; recipe schema/Storage/Realtime are not implemented.
 
 ## Infrastructure and verification
 

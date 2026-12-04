@@ -97,16 +97,22 @@ async function getProfile(): Promise<UserProfile> {
 }
 
 async function getUsers(): Promise<UserProfile[]> {
-    const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false });
+    const users: UserProfile[] = [];
+    for (;;) {
+        const { data, error, count } = await supabase
+            .from('profiles')
+            .select('*', { count: 'exact' })
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(users.length, users.length + 99);
 
-    if (error) {
-        throw error;
+        if (error) throw error;
+        if (!data || count === null || (data.length === 0 && users.length < count)) {
+            throw new Error('User listing could not be completed');
+        }
+        users.push(...data);
+        if (users.length >= count) return users;
     }
-
-    return data;
 }
 
 async function reviewUser(
