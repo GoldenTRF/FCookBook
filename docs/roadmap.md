@@ -12,6 +12,7 @@ The owner explicitly selected a usable **v1.0.0** with login, registration, an a
 | Auth backend | Owner reports implemented/tested | Profiles/trigger/RLS/review RPC; independent schema capture pending |
 | Auth core | Implemented locally; prior owner live acceptance | Service/context/provider, sessions/races and tests |
 | UI foundation | Implemented locally, automated checks pass | Routes/guards/themes/shells/auth pages/placeholders |
+| Issue #9: application version | Implemented on `feat/9-add-app-version-to-ui`; 34 focused tests pass; owner regression/build and visual acceptance pending | Loaded build version below login/logout, muted and left aligned; [evidence](verification/app-version-ui-2026-12-04.md) |
 | Current acceptance | Owner accepted core live auth flows; additional roles/security/infrastructure evidence pending | [Acceptance checklist](verification/auth-ui-manual-acceptance.md); wrong password, login, F5, logout, registration → pending confirmed by owner |
 | Release preparation / intermediate v0.1.0 | Hosted PR/master CI and first Release Please proposal passed; merged PR #2 publication blocked by empty workflow-run PR associations | Recover original verified candidate publication through corrected CI evidence/controller handling; hosted deployment acceptance, intentional rollback, UI version display and DB baseline remain |
 | Administration for v1.0.0 | Planned; task details to define | User access management using authorized RPC/admin protection; no automatic inclusion of advanced search/filtering |

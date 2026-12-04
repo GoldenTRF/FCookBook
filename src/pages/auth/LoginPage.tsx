@@ -7,6 +7,7 @@ import type { AuthCredentials } from '@/types/auth';
 import { loginSchema } from '@/lib/auth-schemas';
 import { authErrorMessage } from '@/lib/auth-errors';
 import { AuthCard } from '@/components/common/AuthCard';
+import { AppVersion } from '@/components/common/AppVersion';
 import { AuthField } from '@/components/common/AuthField';
 import { PasswordInput } from '@/components/common/PasswordInput';
 import { Input } from '@/components/ui/input';
@@ -45,7 +46,10 @@ export function LoginPage() {
                 <PasswordInput id="login-password" autoComplete="current-password" required disabled={busy}
                     aria-invalid={!!errors.password} aria-describedby={errors.password ? 'login-password-error' : undefined} {...register('password')} />
             </AuthField>
-            <Button type="submit" disabled={busy} className="h-12 w-full text-base">{submitting ? 'Входим…' : 'Войти'}</Button>
+            <div className="space-y-2">
+                <Button type="submit" disabled={busy} className="h-12 w-full text-base">{submitting ? 'Входим…' : 'Войти'}</Button>
+                <AppVersion />
+            </div>
         </form>
         <p className="mt-6 text-center text-sm text-muted-foreground">Нет аккаунта?{' '}
             <Link to="/register" state={location.state} className="rounded-sm font-medium text-primary underline-offset-4 hover:underline">Зарегистрироваться</Link>
