@@ -1,5 +1,7 @@
 # Release deployment preparation — 2026-12-04
 
+Hosted acceptance update: the owner published `v0.1.0`, recovered its initial smoke failure through manual **Deploy release**, and accepted the site. The next `v0.1.1` publication succeeded but its immediate smoke failed with mismatching artifact metadata. A short independent GET at `2026-12-04T13:09:58Z` confirmed HTTP 200 JSON/no-store, version `0.1.1`, commit `1fd2844da889ac779d420617de0310e960c34bb2`, builtAt `2026-12-04T13:09:00.969Z`. This supports delayed serving as a hypothesis; it does not independently establish the metadata returned to the original runner or full byte verification. See the current [cutover record](../github-cloudflare-setup.md). Original preparation evidence below remains historical.
+
 Status: local deployment implementation and focused verification completed; architect review and owner-hosted acceptance remain separate. No hosted workflow, publication or deployment is authorized by this document. `deploy.yml` is disabled unless `vars.RELEASE_AUTOMATION_ENABLED == 'true'` and the caller uses `master`.
 
 ## Scope and acceptance scenarios
@@ -100,3 +102,26 @@ The owner subsequently reported the full tests passed on 2026-12-04; no new log/
 Hosted Actions scheduling, inherited contexts/concurrency, real release-asset upload/download permissions and digest behavior, Cloudflare token permissions/API semantics against this account, propagation and production smoke remain unexecuted acceptance checks. Native rollback and mixed/gradual deployments are not supported by this first workflow; older releases are rejected. UI version display remains outside this increment. Immutable releases are rejected because this flow retains assets after publication; the setting must be inspected before cutover, and must not be disabled silently. JSON bundle encoding increases retained size; it avoids archive extraction and introduces no dependency.
 
 No commit, push, release publication, hosted run, deployment, secret change, Cloudflare trigger change, Supabase request or account mutation was performed. The existing automatic-on-push Cloudflare Builds trigger remains an owner-reported risk until separately disabled during the agreed cutover.
+
+## Repeated immediate-smoke failure and bounded verification
+
+Hosted evidence: `v0.1.0` first smoke failed metadata headers, then the owner-run manual retry passed and the site was accepted. On `v0.1.1`, publication/selection/exact-source checks passed, but immediate post-upload smoke returned metadata not matching the retained artifact. The independent public response recorded above later served the correct release. The original runner response was not captured; delayed serving is a supported hypothesis, not a proven Cloudflare internals diagnosis.
+
+Acceptance and test mapping (API/process-boundary integration in `tests/deployAutomation.test.ts`, YAML contract in `tests/deployWorkflows.test.ts`):
+
+- Stale metadata followed by exact expected metadata succeeds after waiting, with one build and one Wrangler upload (`waits for stale metadata ...`).
+- Metadata HTTP/HTML/JSON/cache/network faults, mixed asset bytes and nested-route bytes are rechecked with the same strict contracts (`rechecks every strict smoke contract ...`).
+- The twelfth exact response succeeds; twelve persistent metadata/asset failures fail without a deployment record (`accepts the twelfth ...`, `bounds persistent propagation ...`, `refuses persistent incorrect asset bytes ...`).
+- Matching-current recovery can wait for mixed serving responses without rebuilding or reuploading original bytes; Cloudflare active-version stability checks remain enforced (`waits for mixed serving responses during recovery ...` and existing uncertainty cases).
+- Deployment uses trusted event controller code with root released-source inputs (`uses a trusted event controller ...`); the executable CLI fixture puts a throwing obsolete controller at the candidate path and verifies the workflow executes corrected code and retains the original artifact digest (`executes the trusted workflow controller ...`).
+
+The developer established the lightweight baseline and observed actual Red: a stale first response raised `metadata does not identify the retained artifact`; the budget test initially observed only two attempts instead of twelve; recovery did not retry mixed serving. The workflow test failed for the missing trusted checkout, and the executable CLI failed with `Obsolete candidate deployment controller must not execute`. Initial sandbox process `EPERM` was excluded from Red and resolved only for the bounded fixture test. No real sleeps, builds, uploads or network calls occur in these fixtures.
+
+Green after the final behavioral change: `/tmp/node-v24.23.0-linux-x64/bin/node node_modules/vitest/vitest.mjs run tests/deployAutomation.test.ts tests/deployWorkflows.test.ts` passed **94 tests / 2 affected files**, 722 ms; bounded escalation was used solely for local CLI spawning. Refactoring assessment complete: a local `maxAttempts` constant avoids duplicate retry-limit literals; existing strict smoke logic remains unchanged, with no added dependencies or permissions.
+
+Architect independent diff review covered retry scope, exhaustion, success-record timing, unchanged protections, controller checkout refs, CLI fixture and artifact preservation. Independent final checks:
+
+- `/tmp/node-v24.23.0-linux-x64/bin/node node_modules/vitest/vitest.mjs run tests/deployAutomation.test.ts tests/deployWorkflows.test.ts -t 'propagation|twelfth strict|persistent incorrect|waits for|rejects .*even when|rechecks .*immediately|Cloudflare .*performs no upload|release deployment workflow'`: **35 passed**, 59 filtered, 296 ms.
+- `/tmp/node-v24.23.0-linux-x64/bin/node node_modules/vitest/vitest.mjs run tests/deployAutomation.test.ts -t 'executes the trusted workflow controller'`: **1 passed**, 90 filtered, 260 ms, bounded local-process escalation.
+
+The retry policy is 12 attempts and 11 intervals of 5 seconds (55 seconds of waiting plus request duration), not a hard 55-second wall-clock timeout. Persistent bad state still fails. Tests remain in normal discovery. Full `npm test`, `npm run lint`, `npm run build` are owner-only and unexecuted for this change. The architect's final whitespace check passed. New hosted controller/propagation acceptance and the `v0.1.1` deployment record remain pending; no agent commit, push or deployment was performed.

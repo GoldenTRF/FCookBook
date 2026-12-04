@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseDocument } from 'yaml';
 
 const moduleUrl = pathToFileURL(resolve('scripts/deploy-release.mjs')).href;
 const revision = '0123456789abcdef0123456789abcdef01234567';
@@ -145,6 +146,7 @@ function deploymentFixture() {
     const commands: { command: string; args: string[]; env: Record<string, string> }[] = [];
     const writes: { name: string; bytes: Buffer }[] = [];
     const assets: { id: number; name: string; digest: string }[] = [];
+    const delays: number[] = [];
     let deployed = false;
     const options = { root, repository: 'owner/repo', tag: 'v0.1.0', revision, token: 'github-private-token', cloudflareToken: 'cloudflare-private-token', accountId: 'a'.repeat(32), productionUrl: 'https://cookbook.example', automatic: true,
         environment: { VITE_SUPABASE_URL: 'https://example.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example' } };
@@ -192,10 +194,150 @@ function deploymentFixture() {
         deployed = true;
         return 'Current Version ID: 12345678-1234-1234-1234-123456789abc\n';
     };
-    return { root, options, fetch, run, commands, writes, assets, clock: () => new Date('2026-12-04T12:00:00.000Z') };
+    return { root, options, fetch, run, commands, writes, assets, delays, sleep: async (milliseconds: number) => { delays.push(milliseconds); }, clock: () => new Date('2026-12-04T12:00:00.000Z') };
 }
 
 describe('release deployment orchestration', () => {
+    it.each(['metadata HTTP', 'metadata HTML', 'metadata JSON', 'metadata cache', 'metadata network', 'asset bytes', 'nested bytes'])('rechecks every strict smoke contract after transient %s propagation', async fault => {
+        const { deployRelease } = await import(moduleUrl);
+        const fixture = deploymentFixture();
+        let failed = false;
+        const fetch = async (input: string, init: RequestInit = {}) => {
+            const url = new URL(input);
+            if (url.hostname === 'cookbook.example' && fixture.commands.some(call => call.command.endsWith('/wrangler')) && !failed) {
+                if (fault.startsWith('metadata') && url.pathname === '/version.json') {
+                    failed = true;
+                    if (fault === 'metadata network') throw new TypeError('Temporary fetch failure');
+                    if (fault === 'metadata HTTP') return new Response('unavailable', { status: 503 });
+                    if (fault === 'metadata HTML') return new Response('<html>old</html>', { headers: { 'Content-Type': 'text/html' } });
+                    if (fault === 'metadata JSON') return new Response('{', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+                    const current = await fixture.fetch(input, init);
+                    return new Response(await current.text(), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } });
+                }
+                if ((fault === 'asset bytes' && url.pathname === '/assets/app.js') || (fault === 'nested bytes' && url.pathname === '/login')) {
+                    failed = true;
+                    return new Response('old bytes', { headers: { 'Content-Type': 'text/html' } });
+                }
+            }
+            return fixture.fetch(input, init);
+        };
+        await expect(deployRelease(fixture.options, { ...fixture, fetch })).resolves.toMatchObject({ state: 'deployed' });
+        expect(failed).toBe(true);
+        expect(fixture.delays).toEqual([5000]);
+        expect(fixture.commands.filter(call => call.command.endsWith('/wrangler'))).toHaveLength(1);
+        expect(fixture.writes.filter(write => write.name.endsWith('.deployment.json'))).toHaveLength(1);
+    });
+
+    it('accepts the twelfth strict check after eleven stale responses without another upload', async () => {
+        const { deployRelease } = await import(moduleUrl);
+        const fixture = deploymentFixture();
+        let metadataReads = 0;
+        const fetch = async (input: string, init: RequestInit = {}) => {
+            if (new URL(input).hostname === 'cookbook.example' && new URL(input).pathname === '/version.json' &&
+                fixture.commands.some(call => call.command.endsWith('/wrangler'))) {
+                metadataReads++;
+                if (metadataReads <= 11) return new Response('<html>old</html>', { headers: { 'Content-Type': 'text/html' } });
+            }
+            return fixture.fetch(input, init);
+        };
+        const sleep = async (milliseconds: number) => {
+            expect(fixture.writes.some(write => write.name.endsWith('.deployment.json'))).toBe(false);
+            await fixture.sleep(milliseconds);
+        };
+        await expect(deployRelease(fixture.options, { ...fixture, fetch, sleep })).resolves.toMatchObject({ state: 'deployed' });
+        expect(metadataReads).toBe(12);
+        expect(fixture.delays).toEqual(Array(11).fill(5000));
+        expect(fixture.commands.filter(call => call.command.endsWith('/wrangler'))).toHaveLength(1);
+    });
+
+    it('refuses persistent incorrect asset bytes after all attempts and retains no success record', async () => {
+        const { deployRelease } = await import(moduleUrl);
+        const fixture = deploymentFixture();
+        let assetReads = 0;
+        const fetch = async (input: string, init: RequestInit = {}) => {
+            if (new URL(input).hostname === 'cookbook.example' && new URL(input).pathname === '/assets/app.js') {
+                assetReads++;
+                return new Response('incorrect bytes');
+            }
+            return fixture.fetch(input, init);
+        };
+        await expect(deployRelease(fixture.options, { ...fixture, fetch })).rejects.toThrow('Release smoke failed: static asset status or bytes.');
+        expect(assetReads).toBe(12);
+        expect(fixture.delays).toEqual(Array(11).fill(5000));
+        expect(fixture.commands.filter(call => call.command.endsWith('/wrangler'))).toHaveLength(1);
+        expect(fixture.writes.map(write => write.name)).toEqual(['fcookbook-v0.1.0.artifact.json']);
+    });
+
+    it('bounds persistent propagation failure to twelve strict checks without a success record or duplicate upload', async () => {
+        const { deployRelease } = await import(moduleUrl);
+        const fixture = deploymentFixture();
+        let metadataReads = 0;
+        const fetch = async (input: string, init: RequestInit = {}) => {
+            if (new URL(input).hostname === 'cookbook.example' && fixture.commands.some(call => call.command.endsWith('/wrangler'))) {
+                metadataReads++;
+                return new Response('<html>old deployment</html>', { headers: { 'Content-Type': 'text/html' } });
+            }
+            return fixture.fetch(input, init);
+        };
+        await expect(deployRelease(fixture.options, { ...fixture, fetch })).rejects.toThrow('Release smoke failed: metadata status, content type or cache headers.');
+        expect(metadataReads).toBe(12);
+        expect(fixture.delays).toEqual(Array(11).fill(5000));
+        expect(fixture.commands.filter(call => call.command.endsWith('/wrangler'))).toHaveLength(1);
+        expect(fixture.commands.filter(call => call.command === 'npm' && call.args[0] === 'run')).toHaveLength(1);
+        expect(fixture.writes.map(write => write.name)).toEqual(['fcookbook-v0.1.0.artifact.json']);
+    });
+
+    it('waits for stale metadata to identify the retained artifact after one Wrangler upload', async () => {
+        const { deployRelease } = await import(moduleUrl);
+        const fixture = deploymentFixture();
+        let metadataReads = 0;
+        const fetch = async (input: string, init: RequestInit = {}) => {
+            if (new URL(input).hostname === 'cookbook.example' && new URL(input).pathname === '/version.json' &&
+                fixture.commands.some(call => call.command.endsWith('/wrangler'))) {
+                metadataReads++;
+                if (metadataReads === 1) return new Response(JSON.stringify({ version: '0.0.9', commit: 'a'.repeat(40), builtAt: '2026-12-03T12:00:00.000Z' }), {
+                    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+                });
+            }
+            return fixture.fetch(input, init);
+        };
+        const result = await deployRelease(fixture.options, { ...fixture, fetch });
+        expect(result).toMatchObject({ state: 'deployed', revision });
+        expect(metadataReads).toBe(2);
+        expect(fixture.delays).toEqual([5000]);
+        expect(fixture.commands.filter(call => call.command.endsWith('/wrangler'))).toHaveLength(1);
+        expect(fixture.commands.filter(call => call.command === 'npm' && call.args[0] === 'run')).toHaveLength(1);
+        expect(fixture.writes.map(write => write.name)).toEqual(['fcookbook-v0.1.0.artifact.json', 'fcookbook-v0.1.0.deployment.json']);
+    });
+
+    it('waits for mixed serving responses during recovery without rebuilding or redeploying the original artifact', async () => {
+        const { deployRelease } = await import(moduleUrl);
+        const fixture = deploymentFixture();
+        const run = (command: string, args: string[], settings: { env: Record<string, string> }) => {
+            const output = fixture.run(command, args, settings);
+            return command.endsWith('/wrangler') ? 'Upload complete; response interrupted' : output;
+        };
+        await expect(deployRelease(fixture.options, { ...fixture, run })).rejects.toThrow(/uncertain/i);
+        const original = fixture.writes[0].bytes;
+        const commandCount = fixture.commands.length;
+        let metadataReads = 0;
+        const fetch = async (input: string, init: RequestInit = {}) => {
+            if (new URL(input).hostname === 'cookbook.example' && new URL(input).pathname === '/version.json') {
+                metadataReads++;
+                if (metadataReads === 2) return new Response('<html>old response</html>', { headers: { 'Content-Type': 'text/html' } });
+            }
+            return fixture.fetch(input, init);
+        };
+        const result = await deployRelease({ ...fixture.options, automatic: false }, { ...fixture, fetch });
+        expect(result).toMatchObject({ state: 'already-deployed', recovered: true });
+        expect(metadataReads).toBe(3);
+        expect(fixture.delays).toEqual([5000]);
+        expect(fixture.commands).toHaveLength(commandCount);
+        expect(fixture.writes[0].bytes.equals(original)).toBe(true);
+        expect(fixture.writes.filter(write => write.name.endsWith('.artifact.json'))).toHaveLength(1);
+        expect(fixture.writes.filter(write => write.name.endsWith('.deployment.json'))).toHaveLength(1);
+    });
+
     it('builds once, retains checksummed bytes before Wrangler and records a separately verified deployment', async () => {
         const { deployRelease } = await import(moduleUrl);
         const fixture = deploymentFixture();
@@ -402,6 +544,59 @@ describe('release deployment orchestration', () => {
 });
 
 describe('deployment CLI boundary', () => {
+    it('executes the trusted workflow controller against unchanged retained candidate bytes instead of its obsolete script', async () => {
+        const { createArtifact } = await import(pathToFileURL(resolve('scripts/build-release-artifact.mjs')).href);
+        const fixture = deploymentFixture();
+        fixture.run('npm', ['run', 'build'], { env: {} });
+        const artifact = createArtifact({ root: fixture.root, tag: 'v0.1.0', revision, builtAt: '2026-12-04T12:00:00.000Z', environment: fixture.options.environment, nodeVersion: '24.23.0', npmVersion: '11.21.3' });
+        mkdirSync(join(fixture.root, 'scripts'));
+        writeFileSync(join(fixture.root, 'scripts/deploy-release.mjs'), "throw new Error('Obsolete candidate deployment controller must not execute');\n");
+        mkdirSync(join(fixture.root, '.deploy-controller/scripts'), { recursive: true });
+        for (const file of ['deploy-release.mjs', 'build-release-artifact.mjs']) {
+            writeFileSync(join(fixture.root, '.deploy-controller/scripts', file), readFileSync(join('scripts', file)));
+        }
+        const output = join(fixture.root, 'output');
+        const trace = join(fixture.root, 'trace');
+        const preload = join(fixture.root, 'preload.mjs');
+        const retained = { id: 1, name: 'fcookbook-v0.1.0.artifact.json', digest: `sha256:${artifact.digest}` };
+        writeFileSync(preload, `
+            import { appendFileSync } from 'node:fs';
+            const artifact = Buffer.from(${JSON.stringify(artifact.bytes.toString('base64'))}, 'base64');
+            const files = JSON.parse(artifact).files;
+            const release = ${JSON.stringify({ ...release, assets: [retained] })};
+            globalThis.fetch = async (input, init = {}) => {
+                const url = new URL(input);
+                appendFileSync(${JSON.stringify(trace)}, JSON.stringify({ method: init.method ?? 'GET', url: url.href }) + '\\n');
+                if (url.hostname === 'api.cloudflare.com') return new Response(JSON.stringify({ success: true, result: { deployments: [{ strategy: 'percentage', versions: [{ version_id: '12345678-1234-1234-1234-123456789abc', percentage: 100 }] }] } }));
+                if (url.hostname === 'cookbook.example') {
+                    const path = url.pathname === '/login' ? 'index.html' : url.pathname.slice(1);
+                    const file = files.find(file => file.path === path);
+                    return new Response(Buffer.from(file.base64, 'base64'), { headers: { 'Content-Type': path === 'version.json' ? 'application/json' : path.endsWith('.html') ? 'text/html' : 'text/javascript', 'Cache-Control': 'no-store' } });
+                }
+                if (url.hostname === 'uploads.github.com') return new Response(JSON.stringify({ id: 2 }), { status: 201 });
+                if (url.pathname.endsWith('/releases/assets/1')) return new Response(artifact);
+                if (url.pathname.includes('/git/ref/')) return new Response(JSON.stringify({ object: { type: 'commit', sha: ${JSON.stringify(revision)} } }));
+                if (url.pathname.endsWith('/releases')) return new Response(JSON.stringify([release]));
+                if (url.pathname.endsWith('/releases/tags/v0.1.0')) return new Response(JSON.stringify(release));
+                throw new Error('Unexpected fixture URL');
+            };
+        `);
+        const workflow = parseDocument(readFileSync('.github/workflows/deploy.yml', 'utf8')).toJS() as { jobs: { deploy: { steps: { id?: string; run?: string }[] } } };
+        const command = workflow.jobs.deploy.steps.find(step => step.id === 'deploy')!.run!;
+        const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, ...command.split(' ').slice(1)], {
+            cwd: fixture.root, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'owner/repo', GH_TOKEN: 'private-github-token',
+                CLOUDFLARE_API_TOKEN: 'private-cloudflare-token', CLOUDFLARE_ACCOUNT_ID: fixture.options.accountId, PRODUCTION_URL: fixture.options.productionUrl,
+                ...fixture.options.environment, RELEASE_TAG: 'v0.1.0', RELEASE_REVISION: revision, AUTOMATIC_DEPLOY: 'false', GITHUB_OUTPUT: output }
+        });
+        expect(result.error).toBeUndefined();
+        expect(result.status, result.stderr).toBe(0);
+        expect(readFileSync(output, 'utf8')).toContain(`state=already-deployed\nartifact-sha256=${artifact.digest}\n`);
+        const calls = readFileSync(trace, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { method: string; url: string });
+        expect(calls.filter(call => call.method === 'POST').map(call => new URL(call.url).searchParams.get('name'))).toEqual(['fcookbook-v0.1.0.deployment.json']);
+        expect(readFileSync(join(fixture.root, 'dist/assets/app.js'), 'utf8')).toBe('recipe');
+        expect(result.stdout + result.stderr).not.toMatch(/private-github-token|private-cloudflare-token/);
+    });
+
     function cli(args: string[], env: Record<string, string> = {}) {
         const root = mkdtempSync(join(tmpdir(), 'cookbook-deploy-cli-'));
         roots.push(root);

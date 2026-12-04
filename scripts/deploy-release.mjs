@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createArtifact, fullRevision, restoreArtifact, sha256, stableTag, validBuildEnvironment } from './build-release-artifact.mjs';
 const versionUuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
@@ -72,6 +73,17 @@ export async function smokeCheck({ productionUrl, provenance, files }, { fetch =
     return metadata;
 }
 
+async function waitForSmoke(options, fetch, sleep) {
+    const maxAttempts = 12;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        try { return await smokeCheck(options, { fetch }); }
+        catch (error) {
+            if (attempt === maxAttempts - 1) throw error;
+            await sleep(5000);
+        }
+    }
+}
+
 function runProcess(command, args, options) {
     const result = spawnSync(command, args, { ...options, encoding: 'utf8' });
     if (result.error || result.status !== 0) throw new Error('Release deployment command failed; inspect the workflow stage.');
@@ -102,7 +114,7 @@ async function activeCloudflareVersion({ root, accountId, cloudflareToken }, fet
     return version.version_id;
 }
 
-export async function deployRelease(options, { fetch = globalThis.fetch, run = runProcess, clock = () => new Date() } = {}) {
+export async function deployRelease(options, { fetch = globalThis.fetch, run = runProcess, clock = () => new Date(), sleep = delay } = {}) {
     const config = JSON.parse(readFileSync(join(options.root, 'wrangler.json'), 'utf8'));
     const url = URL.canParse(options.productionUrl) ? new URL(options.productionUrl) : undefined;
     if (!options.token || !options.cloudflareToken || !/^[a-f0-9]{32}$/i.test(options.accountId ?? '') ||
@@ -149,7 +161,7 @@ export async function deployRelease(options, { fetch = globalThis.fetch, run = r
         if (current.version === provenance.version) {
             if (current.commit !== revision || current.builtAt !== provenance.builtAt) throw new Error('Current production has conflicting metadata for the same release.');
             const versionId = await activeCloudflareVersion(options, fetch);
-            await smokeCheck({ productionUrl, provenance, files }, { fetch });
+            await waitForSmoke({ productionUrl, provenance, files }, fetch, sleep);
             if (await activeCloudflareVersion(options, fetch) !== versionId) throw new Error('Cloudflare deployment state is uncertain: active version changed during verification.');
             const recorded = selected.release.assets.find(asset => asset.name === recordName);
             if (recorded) {
@@ -169,7 +181,7 @@ export async function deployRelease(options, { fetch = globalThis.fetch, run = r
     });
     const versionId = output.match(/Current Version ID:\s*([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?![a-f0-9-])/i)?.[1];
     if (!versionId) throw new Error('Cloudflare version ID was not reported; deployment state is uncertain. Inspect production before retry.');
-    await smokeCheck({ productionUrl, provenance, files }, { fetch });
+    await waitForSmoke({ productionUrl, provenance, files }, fetch, sleep);
     await recordDeployment(versionId);
     return { state: 'deployed', tag, revision, digest: artifact.digest, versionId };
 }
