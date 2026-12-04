@@ -30,6 +30,7 @@ Release readiness still includes appropriate authorization, migrations, validati
 - Russian UI; English identifiers/documentation/tasks/commits.
 - Warm/Cozy: warm neutrals, olive/terracotta accents, calm composition, spacing, restrained rounding/borders, semantic tokens. Accessible variants may differ from reference hex values.
 - Persistent light/dark/system theme, OS synchronization in system mode.
+- Issue #9: display the loaded application's build version below login/logout actions, left aligned in muted text. Read the version from the build's `package.json`, rather than live server metadata, so an already open application cannot claim a newer deployment's version.
 - Mobile/desktop equal priority; persistent desktop sidebar, accessible mobile drawer, keyboard/focus/labels, clear loading/errors.
 - WCAG 2.2 AA where practical, with no unverified compliance claim.
 - Safe internal return navigation, direct URL reload and browser history. Explicit placeholders until features are approved; no fabricated content.
