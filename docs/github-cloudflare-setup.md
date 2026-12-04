@@ -6,6 +6,8 @@ Recovery update: the owner reports green checks for the association/controller f
 
 Subsequent owner screenshots establish that `v0.1.0` is published by github-actions at `785cea7`, with only the two generated source archives and no retained deployment artifact. The job token had Actions read, Contents write, Issues write, Metadata read and PullRequests read. The owner confirmed automation is disabled again. Given the observed publication and publisher sequence, the remaining failing operations are adding `autorelease: tagged` or removing `autorelease: pending` on PR #2; their exact denied method/route still needs diagnostic evidence. Preserve the published release and tag. No deployment success is established.
 
+The next diagnostic run `47336649159` identified the denied call: `POST /issues/2/labels` returned 403. The local recovery change grants `pull-requests: write` to the publish job so it can update the merged Release PR labels; the select job remains read-only. No token replacement or repository-wide default permission expansion is introduced. This is a targeted recovery for the observed PR-label denial, not a locally proven live authorization fix. Keep automation disabled during fix integration, accept PR/master CI, then start a new manual Release run from corrected master. Existing matching release/tag must be reused; do not delete or republish them.
+
 ## Confirmed choices and access
 
 - The owner confirmed Release immutability is disabled (owner-reported; not an authenticated API inspection).
