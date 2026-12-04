@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/GoldenTRF/FCookBook/compare/v0.1.1...v0.2.0) (2026-12-04)
+
+
+### Features
+
+* **admin:** add user management dashboard ([#14](https://github.com/GoldenTRF/FCookBook/issues/14)) ([c39c1ab](https://github.com/GoldenTRF/FCookBook/commit/c39c1ab419ec83c621a89a92fea0df503a100ba6))
+* **recipes:** add recipe creation and management ([#15](https://github.com/GoldenTRF/FCookBook/issues/15)) ([4264937](https://github.com/GoldenTRF/FCookBook/commit/426493758ad39f66389b4530faabec4e0a0233e1))
+* **ui:** display application build version ([#12](https://github.com/GoldenTRF/FCookBook/issues/12)) ([e0e9aca](https://github.com/GoldenTRF/FCookBook/commit/e0e9aca776db92342ef6b1a5f11cf60b299a1c87))
+
+
+### Bug Fixes
+
+* **ci:** wait for release assets after deployment ([#7](https://github.com/GoldenTRF/FCookBook/issues/7)) ([a262deb](https://github.com/GoldenTRF/FCookBook/commit/a262deb0265fef3bbefdbfe46c35638ce3d430d5))
+
 ## [0.1.1](https://github.com/GoldenTRF/FCookBook/compare/v0.1.0...v0.1.1) (2026-12-04)
 
 
