@@ -23,7 +23,7 @@ function githubRequest({ repository, token, fetcher = fetch }) {
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
     if (allowMissing && response.status === 404) return null;
-    if (!response.ok) throw new Error(`GitHub API request failed (${response.status}).`);
+    if (!response.ok) throw new Error(`GitHub API request failed (${response.status}). ${method} ${path.split('?')[0]}`);
     if (response.status === 204) return null;
     return response.json();
   };
