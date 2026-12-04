@@ -285,6 +285,28 @@ describe('exact-candidate release publisher', () => {
         await expect(result).rejects.not.toThrow('private-fixture-token');
     });
 
+    it.each([
+        { method: 'GET', path: `/commits/${'b'.repeat(40)}/pulls` },
+        { method: 'GET', path: '/actions/workflows/ci.yml/runs' },
+        { method: 'POST', path: '/git/refs' }
+    ])('identifies a forbidden $method $path request without exposing credentials, query or bodies', async ({ method, path }) => {
+        const service = releaseApi(call => call.path.startsWith('/actions/workflows/ci.yml/runs?')
+            ? { workflow_runs: [{ ...successfulRun(), pull_requests: [] }] } : undefined);
+        const fetcher: typeof fetch = async (input, init) => {
+            const route = new URL(String(input)).pathname.slice(`/repos/${repository}`.length);
+            if (route === path && (init?.method ?? 'GET') === method) {
+                return new Response('{"message":"private-response-body"}', { status: 403 });
+            }
+            if (route.startsWith('/commits/')) return new Response(JSON.stringify([candidate()]));
+            return service.fetcher(input, init);
+        };
+        const { publishRelease } = await publisher();
+        const result = publishRelease({ repository, revision, token: 'fixture-token', directory: fixture(), fetcher });
+        await expect(result).rejects.toEqual(new Error(`GitHub API request failed (403). ${method} ${path}`));
+        await expect(result).rejects.not.toThrow(/fixture-token|private-response-body|head_sha|per_page|autorelease|sha"|\?/);
+        expect(service.calls.some(call => call.method !== 'GET')).toBe(false);
+    });
+
     it('accepts the real empty 204 response after removing a pending label', async () => {
         const service = releaseApi();
         const fetcher: typeof fetch = async (input, init) => {
