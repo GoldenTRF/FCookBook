@@ -16,6 +16,17 @@ const checkout = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 const setupNode = 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce';
 
 describe('release deployment workflow', () => {
+    it('uses a trusted event controller with the exact released source retained as the working directory', () => {
+        const steps = workflow().jobs?.deploy?.steps ?? [];
+        expect(steps.filter(step => step.uses === checkout)).toEqual([
+            expect.objectContaining({ with: { ref: '${{ needs.select.outputs.revision }}', 'persist-credentials': false } }),
+            expect.objectContaining({ with: { ref: '${{ github.sha }}', path: '.deploy-controller', 'persist-credentials': false } })
+        ]);
+        const deploy = steps.find(step => step.id === 'deploy');
+        expect(deploy?.run).toBe('node .deploy-controller/scripts/deploy-release.mjs deploy');
+        expect(deploy).not.toHaveProperty('working-directory');
+    });
+
     it('is disabled by default and accepts only an explicit reusable release or manual retry with one production lock', () => {
         const actual = workflow();
         expect(actual.on).toEqual({
@@ -39,10 +50,11 @@ describe('release deployment workflow', () => {
         expect(select[2]).toMatchObject({ id: 'select', run: 'node scripts/deploy-release.mjs select', env: { RELEASE_TAG: '${{ inputs.tag }}', RELEASE_REVISION: '${{ inputs.revision }}', GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' } });
         const deploy = jobs?.deploy?.steps ?? [];
         expect(deploy[0]).toMatchObject({ uses: checkout, with: { ref: '${{ needs.select.outputs.revision }}', 'persist-credentials': false } });
-        expect(deploy[1]).toMatchObject({ uses: setupNode, with: { 'node-version-file': '.nvmrc', cache: 'npm', 'cache-dependency-path': 'package-lock.json' } });
-        expect(deploy[2]).toMatchObject({ run: 'npm ci' });
-        expect(deploy[2].env).toBeUndefined();
-        expect(deploy[3]).toMatchObject({ id: 'deploy', run: 'node scripts/deploy-release.mjs deploy', env: {
+        expect(deploy[1]).toMatchObject({ uses: checkout, with: { ref: '${{ github.sha }}', path: '.deploy-controller', 'persist-credentials': false } });
+        expect(deploy[2]).toMatchObject({ uses: setupNode, with: { 'node-version-file': '.nvmrc', cache: 'npm', 'cache-dependency-path': 'package-lock.json' } });
+        expect(deploy[3]).toMatchObject({ run: 'npm ci' });
+        expect(deploy[3].env).toBeUndefined();
+        expect(deploy[4]).toMatchObject({ id: 'deploy', run: 'node .deploy-controller/scripts/deploy-release.mjs deploy', env: {
             RELEASE_TAG: '${{ needs.select.outputs.tag }}', RELEASE_REVISION: '${{ needs.select.outputs.revision }}',
             AUTOMATIC_DEPLOY: "${{ inputs.revision != '' && 'true' || 'false' }}", GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
             CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}', CLOUDFLARE_ACCOUNT_ID: '${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
