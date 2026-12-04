@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/GoldenTRF/FCookBook/compare/v0.2.0...v0.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ingredients:** defer persistence and add catalog administration ([#22](https://github.com/GoldenTRF/FCookBook/issues/22)) ([3d33ef1](https://github.com/GoldenTRF/FCookBook/commit/3d33ef16f2d1ed984c2a2c9fe04cfb1946b1c491))
+
 ## [0.2.0](https://github.com/GoldenTRF/FCookBook/compare/v0.1.1...v0.2.0) (2026-12-04)
 
 
