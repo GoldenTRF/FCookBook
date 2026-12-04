@@ -1,6 +1,6 @@
 # FCookBook
 
-A private collaborative cookbook for a controlled community of approved users. All approved users share recipe CRUD permissions as the long-term product model. Authentication, the UI foundation and the user administration page are implemented locally; recipe pages and the administration overview remain explicit placeholders. The owner accepted core live authentication flows. The new administration/deletion flow still needs owner regression, visual and live Supabase acceptance; see [issue #10 verification](docs/verification/admin-users-preparation-2026-12-04.md).
+A private collaborative cookbook for a controlled community of approved users. Approved users may read and create recipes; only the creator or an approved administrator may edit/delete a recipe. Authentication, administration and recipe listing/create/edit/delete are implemented locally; the home, random-meal and administration overview remain placeholders. Issue #11 has owner-confirmed automated Green and a working live recipe flow; PR/hosted CI remain next. See [recipe requirements](docs/recipe-feature-requirements.md), [test commands](docs/verification/recipes-tests-2026-12-04.md) and [database setup](docs/verification/recipes-database-2026-12-04.md). The owner accepted core live authentication flows. See [issue #10 verification](docs/verification/admin-users-preparation-2026-12-04.md) for administration evidence.
 
 ## Stack
 

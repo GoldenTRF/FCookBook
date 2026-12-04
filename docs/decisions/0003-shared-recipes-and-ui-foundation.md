@@ -1,6 +1,6 @@
 # ADR 0003: Shared recipes and frontend foundation
 
-Recorded 2026-12-03 from established owner decisions. Status: Accepted.
+Recorded 2026-12-03 from established owner decisions. Status: Frontend foundation accepted; recipe edit/delete permissions superseded on 2026-12-04 by the owner-approved [issue #11 requirements](../recipe-feature-requirements.md).
 
 ## Context
 
@@ -12,4 +12,4 @@ Every approved user shares recipe CRUD; authorship is metadata, not edit authori
 
 ## Consequences
 
-Future RLS must permit approved edit/delete of other authors' recipes. Keep placeholders explicit. Auth Context is not a general server-state cache; evaluate TanStack Query only for demonstrated recipe requirements. Avoid premature abstraction/schema design.
+The original shared edit/delete rule above is historical: issue #11 restricts editing/deletion to the creator or an approved administrator. All approved users still read/create recipes. Keep placeholders explicit until implementation. Auth Context is not a general server-state cache; evaluate TanStack Query only for demonstrated recipe requirements. Avoid premature abstraction/schema design.

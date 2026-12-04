@@ -1,0 +1,42 @@
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import type { UserProfile } from '@/types/auth';
+
+export function canModifyRecipe(profile: UserProfile | null, creator: string | null) {
+    return profile?.status === 'approved' && (profile.role === 'admin' || (creator !== null && profile.id === creator));
+}
+
+// Each response belongs to a request identity and retry attempt. Old responses
+// cannot replace a newer request, including during the loading transition.
+export function useRecipeRead<T>(read: () => Promise<T>, requestKey: string | number = '') {
+    const readRef = useRef(read);
+    const [attempt, setAttempt] = useState(0);
+    const [state, setState] = useState<{ key: string | number; attempt: number; error: boolean; value?: T }>();
+    useEffect(() => { readRef.current = read; }, [read]);
+    useEffect(() => {
+        let active = true;
+        void readRef.current().then(value => {
+            if (active) setState({ key: requestKey, attempt, error: false, value });
+        }, () => {
+            if (active) setState({ key: requestKey, attempt, error: true });
+        });
+        return () => { active = false; };
+    }, [requestKey, attempt]);
+    const current = state?.key === requestKey && state.attempt === attempt ? state : undefined;
+    return { loading: !current, error: current?.error ?? false, value: current?.value, retry: () => setAttempt(value => value + 1) };
+}
+
+export function isSafeRecipeUrl(value: string) {
+    try { const url = new URL(value); return url.protocol === 'http:' || url.protocol === 'https:'; } catch { return false; }
+}
+
+export function navigateRecipeOptions(event: KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="option"]:not(:disabled)'));
+    if (options.length === 0) return;
+    event.preventDefault();
+    const index = options.findIndex(option => option === document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+        : event.key === 'ArrowDown' ? (index + 1) % options.length : (index - 1 + options.length) % options.length;
+    options[next].focus();
+}

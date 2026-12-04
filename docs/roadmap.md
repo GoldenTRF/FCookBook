@@ -4,6 +4,8 @@ Updated 2026-12-04. Targets are intentions, not released scope/date promises. Ow
 
 ## Current release goal
 
+Issue #11 recipe listing/create/edit/delete, fixed categories, shared ingredients and links are implemented locally after owner-confirmed test-package Red; see [requirements](recipe-feature-requirements.md). Owner reports automated Green and regression; visual/live acceptance and manual migration application remain pending. This supersedes the earlier creation-only feature plan below; no new release version is assigned. Owner SQL inventory shows only `public.profiles` and no migration-history relation before feature application.
+
 The owner explicitly selected a usable **v1.0.0** with login, registration, an administration panel and adding dishes **without photographs**. See the [release boundary](requirements.md#v100-release-boundary). Recipe fields and minimal saved-dish verification still require design; full CRUD/search/discovery is not implied. All additional features move to later minor releases, with no exact version/date assigned yet. Publication/deployment remain separately authorized actions.
 
 | Phase | Status | Scope / exit criteria |
@@ -16,10 +18,10 @@ The owner explicitly selected a usable **v1.0.0** with login, registration, an a
 | Current acceptance | Owner accepted core live auth flows; additional roles/security/infrastructure evidence pending | [Acceptance checklist](verification/auth-ui-manual-acceptance.md); wrong password, login, F5, logout, registration → pending confirmed by owner |
 | Release preparation / intermediate v0.1.0 | Hosted PR/master CI and first Release Please proposal passed; merged PR #2 publication blocked by empty workflow-run PR associations | Recover original verified candidate publication through corrected CI evidence/controller handling; hosted deployment acceptance, intentional rollback, UI version display and DB baseline remain |
 | Administration for v1.0.0 / issue #10 | Implemented locally: four status tabs, complete profile table, review and confirmed server-side deletion; 151 focused tests passed | Owner regression/build/lint, visual acceptance, Deno check, function deployment and disposable-account RLS/deletion/re-registration acceptance remain; see [record](verification/admin-users-preparation-2026-12-04.md) |
-| Dish creation database for v1.0.0 | Design required | Minimum creation model, validation and migrations; enforce approved shared-access model for implemented operations; no image storage |
-| Dish creation for v1.0.0 | Planned | Persist a new dish, handle validation/loading/errors and verify the saved result; no photographs |
-| Further recipe management | Later minor releases | Editing/deletion and other operations beyond approved v1.0.0 creation scope |
-| Photos and discovery | Later minor releases | Images/Storage, search/categories/tags/filter/sort |
+| Issue #11 recipe database | Migration prepared; owner isolated Green confirmed; application pending | Six tables, shared dictionary, fixed categories, approved reads, creator/admin changes and atomic RPC; [setup](verification/recipes-database-2026-12-04.md) |
+| Issue #11 recipe UI/API | Implemented locally; owner automated Green confirmed; visual/live acceptance pending | Listing, creation, prefilled editing, confirmed deletion, category/ingredient pickers and links; [verification](verification/recipes-tests-2026-12-04.md) |
+| Further recipe management | Separate future scope | Features beyond issue #11; release inclusion remains an owner decision |
+| Photos and discovery | Later minor releases | Images/Storage, search/tags/filter/sort; fixed categories are covered by issue #11 |
 | Random meal | Later minor release | Random selection and separately approved constraints |
 | Hardening | Assess throughout; dedicated phase planned | Security/deps/performance/accessibility, justified monitoring, backups/recovery; real blockers move earlier |
 | Stable v1.0.0 | Owner-selected goal; implementation and acceptance pending | Login, registration, administration and adding dishes without photos; real-environment acceptance, security and operational release checks |

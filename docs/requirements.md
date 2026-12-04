@@ -19,7 +19,7 @@ Release readiness still includes appropriate authorization, migrations, validati
 - Private collaborative cookbook for an approved community; username/password self-registration, no real email/phone/confirmation, manual admin approval.
 - Reject registration, block approved users and restore access. Roles admin/member; statuses pending/approved/rejected/blocked. Privileged fields cannot come from untrusted metadata.
 - Username normalization/rules and eight-character registration minimum remain established contracts; preserve existing auth behavior and administrator protection unless change is approved.
-- **All approved users share recipe CRUD**, including other authors' recipes. No artificial application user limit; service quotas apply.
+- Issue #11 supersedes shared edit/delete permissions: all approved users read/create recipes; only the creator or an approved administrator may edit/delete. No artificial application user limit; service quotas apply.
 - Plan user pagination/search/filter/review; recipe CRUD/images/categories/metadata; search/filter/sort/discovery/random selection.
 - Recipe fields, units, normalization, relationships, indexes, image lifecycle and RLS need design approval. Suggested fields are not an approved schema.
 - Storage and justified Realtime are planned. TanStack Query may be evaluated for concrete caching/invalidation needs; immediate installation is not approved.
@@ -52,6 +52,10 @@ Owner-approved on 2026-12-04:
 | Blocked | Revoke → Pending; Delete |
 
 Deletion requires explicit confirmation naming the account. An authenticated Supabase Edge Function must verify the caller's current approved-admin profile, protect administrators, and hard-delete the Auth identity. Existing inspected foreign keys remove the profile and null references from other profiles' `reviewed_by`. A deleted user cannot log in with the old credentials and may register the same username anew as a pending member. Do not expose Auth secrets, password hashes, session data or private administrative credentials in the table or bundle. The owner applies/deploys backend changes and performs real-account acceptance using disposable accounts.
+
+## Recipes — issue #11
+
+The owner approved [the detailed recipe requirements](recipe-feature-requirements.md) on 2026-12-04, including listing, creation, editing/deletion, categories, shared ingredients and links. This expands the earlier creation-only feature scope; release publication/version selection remains separate. Title is required (100 UTF-8 bytes), description optional (300 bytes), with at least one category and ingredient (30 bytes per ingredient). Links are optional, absolute HTTP/HTTPS URLs up to 2048 characters, with optional labels up to 100 UTF-8 bytes. The owner applies database changes. Requirements approval does not imply implementation or live verification.
 
 ## Engineering/operations
 
