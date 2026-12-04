@@ -1,0 +1,36 @@
+# ADR 0005: Exact-candidate publication and release deployment
+
+Date: 2026-12-04. Status: Owner-approved design; implemented locally, hosted activation outstanding. Refines [ADR 0004](0004-release-driven-delivery.md). Supersedes its proposed use of unrestricted Release Please publication outputs for deployment.
+
+## Context
+
+The owner selected intermediate v0.1.0 to exercise the delivery process, automatic deployment after publication and manual retry after a deployment failure. Production currently deploys on pushes to master through Cloudflare Workers Builds, according to the owner. The local application and CI are not yet committed or accepted on hosted Actions.
+
+Release Please's action can prepare release PRs and publish merged pending release PRs, but its publication interface does not accept an expected candidate SHA. A check of master followed by unrestricted publication leaves a race: the upstream action can discover a different or additional merged candidate after that check. Checking the tag afterward cannot undo incorrect publication.
+
+## Decision
+
+Use the pinned official Release Please action only for proposing version/changelog PRs. Use a bounded publisher for GitHub tags/releases that selects an authorized Release Please candidate, requires successful verification of its exact revision and writes that full SHA explicitly. Reject ambiguous candidates, inconsistent version files, unsuccessful current-head CI and conflicting tags. Publication recovery must preserve an existing matching tag/release rather than overwrite history.
+
+The owner approved this split explicitly. GitHub's repository-scoped GITHUB_TOKEN is the initial credential; the owner approves bot PR CI runs and reviews/merges the release PR. No unattended App installation or broad PAT is introduced.
+
+Invoke the reusable deployment workflow directly after publication. Do not depend on a GITHUB_TOKEN-created release event starting another workflow. The deployment resolves the existing published stable tag, verifies the exact SHA and retains a checksummed original asset artifact and provenance before invoking locked Wrangler. Manual retry uses those same bytes. Shared production serialization and stale-candidate rejection protect automatic and manual paths from late downgrades.
+
+Leave automation disabled by default until owner-authorized cutover. The current serving Worker remains in place while the conflicting Builds trigger is disabled and hosted CI is accepted. Account settings, credentials, Git writes and the actual release/deployment are separate approved operations.
+
+## Consequences
+
+The custom surface is limited to candidate validation/publication, artifact/provenance and deployment orchestration; Release Please remains responsible for Conventional Commit version/changelog proposals. These boundaries require executable API/process fixture tests and separately authorized hosted acceptance. Local tests cannot prove GitHub scheduling/token behavior or Cloudflare credentials/live serving.
+
+Before 1.0.0, the approved policy is fix/perf → patch and feature/breaking → minor. Choosing usable v1.0.0 remains a separate product decision. The initial manifest must not invent a previous release.
+
+The first iteration implements retry of the current release. Intentional rollback, native Worker version recovery, UI display of build metadata and a database migration baseline remain separate work. Frontend deployment must not mutate the database or existing accounts. Retrying a failed deployment does not republish the release.
+
+Postpublication artifact/deployment-record attachment requires mutable GitHub releases. Inspect the account setting before activation. If immutable releases are enabled, adapt to draft → attach → publish as a separately reviewed extension; do not disable immutability automatically or request administrative permissions for the default workflow token.
+
+## References
+
+- [Release Please action inputs](https://github.com/googleapis/release-please-action/tree/5c625bfb5d1ff62eadeeb3772007f7f66fdcf071)
+- [GitHub token-created workflow events](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+- [Cloudflare Builds settings source of truth](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+- [Account setup and cutover](../github-cloudflare-setup.md)

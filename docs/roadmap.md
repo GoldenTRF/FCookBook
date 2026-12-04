@@ -1,0 +1,42 @@
+# Roadmap
+
+Updated 2026-12-04. Targets are intentions, not released scope/date promises. Owner controls acceptance. Future traceability: Issue → branch → PR → commit → release → deployment; no remote issues were created during handover.
+
+## Current release goal
+
+The owner explicitly selected a usable **v1.0.0** with login, registration, an administration panel and adding dishes **without photographs**. See the [release boundary](requirements.md#v100-release-boundary). Recipe fields and minimal saved-dish verification still require design; full CRUD/search/discovery is not implied. All additional features move to later minor releases, with no exact version/date assigned yet. Publication/deployment remain separately authorized actions.
+
+| Phase | Status | Scope / exit criteria |
+| --- | --- | --- |
+| Infrastructure | Owner reports operational | GitHub, Cloudflare, Supabase; exact remote settings still need inspection |
+| Auth backend | Owner reports implemented/tested | Profiles/trigger/RLS/review RPC; independent schema capture pending |
+| Auth core | Implemented locally; prior owner live acceptance | Service/context/provider, sessions/races and tests |
+| UI foundation | Implemented locally, automated checks pass | Routes/guards/themes/shells/auth pages/placeholders |
+| Current acceptance | Owner accepted core live auth flows; additional roles/security/infrastructure evidence pending | [Acceptance checklist](verification/auth-ui-manual-acceptance.md); wrong password, login, F5, logout, registration → pending confirmed by owner |
+| Release preparation / possible intermediate v0.x | Local CI/release/deploy preparation delivered; owner reports full tests passed; hosted acceptance outstanding | PR/CI, Release Please proposals, exact-SHA publication, retained-artifact deploy/retry and JSON metadata implemented locally; hosted acceptance, intentional rollback, UI version display and DB baseline remain |
+| Administration for v1.0.0 | Planned; task details to define | User access management using authorized RPC/admin protection; no automatic inclusion of advanced search/filtering |
+| Dish creation database for v1.0.0 | Design required | Minimum creation model, validation and migrations; enforce approved shared-access model for implemented operations; no image storage |
+| Dish creation for v1.0.0 | Planned | Persist a new dish, handle validation/loading/errors and verify the saved result; no photographs |
+| Further recipe management | Later minor releases | Editing/deletion and other operations beyond approved v1.0.0 creation scope |
+| Photos and discovery | Later minor releases | Images/Storage, search/categories/tags/filter/sort |
+| Random meal | Later minor release | Random selection and separately approved constraints |
+| Hardening | Assess throughout; dedicated phase planned | Security/deps/performance/accessibility, justified monitoring, backups/recovery; real blockers move earlier |
+| Stable v1.0.0 | Owner-selected goal; implementation and acceptance pending | Login, registration, administration and adding dishes without photos; real-environment acceptance, security and operational release checks |
+
+## Current acceptance checklist
+
+- Actual Auth signup creates a pending member; validation, duplicate username and wrong-password cases work with real settings.
+- Pending/rejected/blocked/approved/admin routes, failed profile retry, authorized refresh and safe return routes work. Existing account mutations need authorization.
+- Session restoration/expiry, nested reload, logout and browser history work against live Supabase.
+- Themes, mobile keyboard/drawer and deployed direct SPA URLs are accepted; prior browser checks used mocked HTTP.
+- Review actual RLS/RPC and synthetic-email invariant before release approval.
+
+## Immediate next step
+
+R1/R2 and local R3/R4 changes were implemented by developer agents and independently reviewed and integrated by the architect. [PR/CI evidence](verification/pr-ci-foundation-2026-12-03.md) records observed TDD cycles, 289 tests/19 files plus strict TS, lint/build, actionlint, clean installation and dependency checks. A 2026-12-04 continuation reran tests/types/lint/build/tree/audit successfully after restoring the temporary Node 24 toolchain. System Node was not replaced.
+
+Before hosted CI activation, inspect existing Cloudflare Builds triggers and prepare owner-approved integration of the dirty working tree; commits/pushes/settings changes are not authorized yet. Follow the [activation checklist](verification/pr-ci-foundation-2026-12-03.md#hosted-activation-and-owner-acceptance--outstanding). On GitHub Free/private, green-before-squash remains an owner procedure. Hosted scheduling/events/action execution, bot-PR approval and token/cache behavior are not verified locally.
+
+The owner selected intermediate v0.1.0 on 2026-12-04 to exercise delivery, with automatic release deployment and manual deployment retry. Release Please proposals plus a separate exact-SHA publisher and the pre-1.0 patch/minor policy are approved for local preparation. See [account setup and cutover](github-cloudflare-setup.md); actual publication/deployment is not authorized. v1.0.0 remains the usable product target. Core live auth is owner-accepted; unreported roles/security, embedded Miniflare code and synthetic-email inspection remain open. Minimal administration and dish creation still need task/model design, implementation and acceptance before v1.0.0.
+
+Do not treat feature scope selection as approval to implement an unspecified recipe schema or mutate infrastructure. Owner-controlled integration of dirty work and every commit/push/publication/deployment remain distinct authorized steps. Keep detailed tasks in the implementation plan and later authorized GitHub Issues/Milestones.

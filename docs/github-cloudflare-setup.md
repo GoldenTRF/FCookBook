@@ -1,0 +1,111 @@
+# GitHub and Cloudflare activation
+
+Date: 2026-12-04. Status: local implementation prepared; the owner reports the full tests passed. Hosted activation and acceptance remain outstanding. [Release process](release-process.md) owns delivery policy; this document is the account setup and cutover checklist.
+
+## Confirmed choices and access
+
+- The owner confirmed Release immutability is disabled (owner-reported; not an authenticated API inspection).
+- The owner chose an intermediate **v0.1.0** to exercise delivery before the usable v1.0.0 product milestone.
+- Production uses **Cloudflare Workers**. On 2026-12-04, the owner reported disabling the legacy automatic Git deployment before source integration. The preserved active version identifier is `ee7b853e-1b4b-4e10-9dee-9e2061eefd96` (owner-reported; not independently inspected).
+- The target is automatic deployment after an explicitly published release, with manual retry of that release if deployment fails.
+- Release Please prepares PR/changelog/version changes; the owner approved a separate exact-SHA publication step because the upstream action does not restrict publication to an expected candidate SHA.
+- Before 1.0.0, fix/perf increments patch and feature/breaking changes increment minor. The owner explicitly approved this policy; the usable 1.0.0 transition is a separate product-readiness decision.
+- The owner reported these former automatic Builds settings: repository `GoldenTRF/FCookBook`, production branch `master`, root `/`, build `npm run build`, deploy `npx wrangler deploy`; public origin `https://fcookbook.loldani34.workers.dev`. Preview triggers, Node selection, deployed commit and in-flight build state remain uninspected.
+- The owner reported adding the requested GitHub Actions credentials/variables and configuring Actions permissions. These settings have not been inspected through an authenticated connection; release automation must remain disabled until hosted CI acceptance.
+- Read-only `git ls-remote --heads --tags origin` on 2026-12-04 found only master at `cfa882a0c56dfedd7e520198947d1949422dfd4c`, with no tags. This does not inventory GitHub draft releases or account settings.
+- GitHub Free/private is the established account constraint. Do not rely on paid branch or environment protections.
+- The GitHub integration was offered but has not been confirmed connected. The local `gh` executable is unavailable. No authenticated Cloudflare integration was found; a read-only local `wrangler whoami` also reported unauthenticated. No login or temporary preview account was created.
+
+The working application and CI are largely uncommitted. The current committed master is setup code, not the complete local application. Preserve and review the existing working tree before an authorized integration.
+
+Read-only public GETs on 2026-12-04 confirmed the root and `/login` return HTTP 200 HTML. The root has title `f-cookbook` and script `/assets/index-C-m_34Mz.js`. `/version.json` also returns HTTP 200 **HTML**, with `Cache-Control: public, max-age=0, must-revalidate`; it is SPA fallback, not release metadata. No login or Supabase request was made. This establishes a legacy serving baseline, not its commit identity or live authentication acceptance.
+
+## Inventory before any push
+
+In Cloudflare, open **Workers & Pages → fcookbook → Settings → Build(s)**. Record the connected repository, production branch, preview triggers, root directory, build/deploy commands, Node override, names of build variables, currently serving URL, deployed revision and deployment/version ID. Record secret **names only**. Do not copy token or secret values into chat, Git, documentation or logs.
+
+Build triggers and commands are Cloudflare account settings; they are not controlled by `wrangler.json`. The existing Worker config names `fcookbook`, serves `dist`, and enables SPA fallback and the workers.dev URL. Confirm that the dashboard points to this same Worker before planning changes.
+
+In GitHub, inspect **GoldenTRF/FCookBook → Settings → Actions → General**, merge options, existing workflow runs, releases (including drafts), tags and the immutable-release setting. Confirm the account's available Actions allowance without enabling paid usage. An empty Git tag inventory does not prove an empty release inventory.
+
+The initial implementation attaches its retained artifact and deployment record after publication, so it requires mutable releases. GitHub immutable releases prohibit adding assets after publication. If immutability is enabled, stop activation and adapt the pipeline to draft → attach assets → publish; do not silently disable the account setting or widen token permissions. The default workflow token cannot inspect the administration-only immutability settings endpoint, so this is an owner inventory item.
+
+## GitHub settings to review
+
+1. Enable Actions and permit the exact pinned official actions used by the reviewed workflows. Local reusable workflows also need to be permitted.
+2. Keep the default workflow token restricted to read access. Individual trusted release/deploy jobs request their necessary write permissions explicitly.
+3. For Release Please with `GITHUB_TOKEN`, enable **Allow GitHub Actions to create and approve pull requests**. The workflow must not approve or merge its own PR. Owner review and merge remain separate actions.
+4. Prefer squash merging with the PR title as the squash commit subject. Ensure it matches the latest validated Conventional title. Do not rewrite existing history.
+5. On the Free private repository, review green checks before merging as an owner procedure. These settings do not provide an enforced protected-branch approval gate.
+
+GitHub documents that PRs created or updated using `GITHUB_TOKEN` can have approval-required CI runs for opened/synchronize/reopened events. Approve the actual Release PR head's workflow and verify it before merging. Do not assume a token-created release event starts another workflow; the automatic deploy must be called directly by the publisher.
+
+## Credentials and variables
+
+Create a dedicated Cloudflare API token through the Cloudflare dashboard, scoped to the selected account and necessary Worker operations. Verify the reviewed permission requirements before creation. Avoid broad account-wide credentials and unrelated DNS permissions. Enter its value directly into GitHub Actions secrets.
+
+| Location in GitHub Settings → Secrets and variables → Actions | Name | Purpose |
+| --- | --- | --- |
+| Secret | `CLOUDFLARE_API_TOKEN` | Authorize the deployment job |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | Select the existing Cloudflare account |
+| Variable | `VITE_SUPABASE_URL` | Public production backend URL, consumed at build time |
+| Variable | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public Supabase publishable key, consumed at build time |
+| Variable | `PRODUCTION_URL` | `https://fcookbook.loldani34.workers.dev` |
+| Variable | `RELEASE_AUTOMATION_ENABLED` | Activation switch; leave absent or disabled throughout preparation |
+
+The Vite values are included in browser assets. Never substitute a Supabase secret/service-role key. Worker runtime variables do not supply Vite's build-time substitutions. CI verification uses inert public values and requires no production credentials.
+
+## Controlled cutover
+
+The following remote changes require concrete owner authorization; this checklist does not execute them.
+
+1. Complete local workflow review, tests, lint/build and deployment dry-run. Review the release publication and retry contracts and their limitations. Inventory current Cloudflare settings and the serving deployment first.
+2. At the agreed cutover window, disable the conflicting Cloudflare production Git build trigger for this Worker. Preserve the currently serving deployment. Inspect any in-flight builds so a late legacy build cannot overwrite a release deployment. Verify the actual dashboard control before changing it; do not delete the Worker.
+3. Integrate and push the reviewed local application/workflows only after authorization and the legacy trigger impact assessment. Keep release automation disabled.
+4. Exercise hosted PR, master and manual CI. Check runner/action compatibility, exact checkout SHA, bot-PR workflow approval, failed-check blocking and read-only CI permissions. Local fixtures do not establish these hosted properties.
+5. Configure the reviewed credentials/variables. After acceptance of the hosted checks and publication gates, explicitly enable release automation. Enabling the variable is not itself a promise that a run is triggered; use the reviewed workflow's documented event/manual entry point.
+6. Review the first Release PR: version **0.1.0**, consistent package/lock/manifest, accurate changelog, green current-head checks. Approve the exact release candidate before merging/publication.
+7. Observe release publication and deployment as separate results. Check retained artifact/provenance, public version metadata, a static asset and a nested route reload. Record the tag, full SHA, artifact digest, workflow run and Cloudflare deployment/version ID.
+
+If deployment fails after release publication, keep the release. Use the reviewed retry path for that existing tag; do not create a second release to retry deployment. A failure before retaining the original artifact may require rerunning the original automatic workflow rather than a manual artifact retry. Follow the implemented workflow's verified recovery contract.
+
+## Acceptance and recovery limits
+
+- The owner reported the remote preparation settings above. The agent has performed no remote mutations, Git writes, release publication or deployment.
+- Local build/packaging checks do not establish Cloudflare token permissions or live routing/cache behavior.
+- A known current deployment and a record of the former Builds settings must exist before cutover. Re-enabling a legacy trigger is a separate deployment policy change; assess the source revision and any queued build before doing so.
+- Manual retry and intentional rollback are different operations. Rollback to an older release requires owner authorization and a separate database compatibility check. Native Cloudflare rollback/static-asset retention has not been verified for this Worker.
+- Public Supabase authorization is enforced by backend Auth/RLS/grants/RPC, independent of browser publication. This work does not change the database or existing account state.
+
+## Official references
+
+Checked 2026-12-04:
+
+- [Cloudflare Builds configuration and sources of truth](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+- [Managing a Worker Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/)
+- [Cloudflare deployment from GitHub Actions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)
+- [GitHub repository Actions permissions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
+- [Token-created workflow events and bot-PR approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+- [Running a workflow manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+- [Immutable release asset restrictions](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+
+## Independent architect verification
+
+Two developer agents implemented the separate release and deployment scopes. The architect inspected the actual scripts, workflow permissions/dependencies, artifact boundaries and tests and requested test-backed corrections before handoff.
+
+Executed locally during this continuation:
+
+- Release-focused verification: 73 tests / 3 files passed.
+- `npm test`: 474 tests / 25 files plus strict test TypeScript passed before the final two artifact preflight cases. This command ran before the owner reserved all full-suite runs for themselves.
+- After the final artifact correction, the architect ran ONLY `vitest run tests/buildRelease.test.ts -t 'rejects (NUL path|file directory collision) corruption'`: 2 passed, 32 outside the filter. The normal tests remain unskipped in source.
+- `npm run lint`, inert-value `npm run build`, `actionlint -shellcheck=` for all four workflows, `git diff --check`, and locked Wrangler `deploy --dry-run --config wrangler.json` passed. Whitespace was also checked for 106 untracked files. The existing bundle-size warning remains; ShellCheck itself is unavailable.
+- Actual pinned Release Please 17.3.0 Manifest fixture execution independently confirmed seven first/subsequent/nonrelease proposals and updater outputs. This is synthetic history, not hosted repository acceptance.
+- Actual local Wrangler/Miniflare serving of an isolated real build with fixture release metadata confirmed JSON/no-store, exact static bytes, nested SPA navigation and HTML fallback for missing JSON. The local server was stopped. This does not validate hosted credentials or edge behavior.
+
+The owner's later test rule is persisted in AGENTS.md: agents run only bounded relevant tests; the owner runs the full regression. Required final owner command, using the project Node/npm toolchain:
+
+```sh
+npm test
+```
+
+The owner subsequently reported the full tests passed on 2026-12-04; no new execution log or count was supplied, so this is owner-reported acceptance. Hosted acceptance is still outstanding. No new full-suite agent run is authorized by historical commands in this document. The owner also reserved every lengthy/resource-intensive command for themselves: agents give its exact command and working directory and wait for the result. This includes installations, broad lint/type/build/audit checks and hosted runs, regardless of command text length. No clean dependency reinstall, fresh audit, UI/browser acceptance, live backend authorization test, hosted Actions execution or actual deployment was performed by this continuation.
