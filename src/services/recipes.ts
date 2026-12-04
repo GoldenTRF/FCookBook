@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { ingredientNameSchema, recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
+import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import type { Category, Ingredient, Recipe, RecipeDraft, RecipeSummary } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
@@ -67,14 +67,6 @@ function searchIngredients(query: string): Promise<Ingredient[]> {
         .range(from, to));
 }
 
-async function createIngredient(name: string): Promise<Ingredient> {
-    const { data, error } = await supabase.rpc('create_ingredient', {
-        p_name: ingredientNameSchema.parse(name)
-    });
-    if (error) throw error;
-    return data;
-}
-
 async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe> {
     const normalized = recipeDraftSchema.parse(draft);
     const { data: recipeId, error } = await supabase.rpc('save_recipe', {
@@ -82,7 +74,7 @@ async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe
         p_title: normalized.title,
         p_description: normalized.description,
         p_category_ids: normalized.category_ids,
-        p_ingredient_ids: normalized.ingredient_ids,
+        p_ingredients: normalized.ingredients,
         p_links: normalized.links
     });
     if (error) throw error;
@@ -107,7 +99,6 @@ export const recipeService = {
     getRecipe,
     listCategories,
     searchIngredients,
-    createIngredient,
     createRecipe: (draft: RecipeDraft): Promise<Recipe> => saveRecipe(null, draft),
     updateRecipe: (id: string, draft: RecipeDraft): Promise<Recipe> => saveRecipe(id, draft),
     deleteRecipe

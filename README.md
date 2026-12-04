@@ -34,6 +34,7 @@ React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix,
 - [Agent workflow and mandatory TDD](AGENTS.md)
 - [Architecture and trust boundaries](docs/architecture.md)
 - [Approved requirements](docs/requirements.md)
+- [Ingredient management requirements](docs/ingredient-management-requirements.md)
 - [Roadmap and acceptance](docs/roadmap.md)
 - [Technical debt](docs/technical-debt.md)
 - [Administration setup, backend inventory and verification](docs/verification/admin-users-preparation-2026-12-04.md)

@@ -2,6 +2,8 @@
 
 Recorded 2026-12-04. Status: Owner-approved design; owner-confirmed Red and automated Green; migration application and live acceptance pending.
 
+The immediate ingredient persistence decision is superseded by [ADR 0008](0008-ingredient-persistence-and-administration.md).
+
 ## Decision
 
 Issue #11 supersedes ADR 0003's shared edit/delete policy. Current approved members may read all recipes and create recipes. Only the creator or a current approved administrator may edit/delete a recipe. PostgreSQL authorization is authoritative; UI controls reflect these permissions.

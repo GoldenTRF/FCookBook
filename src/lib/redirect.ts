@@ -3,7 +3,7 @@ export function safeReturnTo(value: unknown, isAdmin: boolean): string {
         value.startsWith('//') || value.includes('\\') || [...value].some(char => char.charCodeAt(0) < 32)) return '/';
     const pathname = value.split(/[?#]/, 1)[0];
     const memberRoute = /^\/(?:recipes(?:\/[a-zA-Z0-9_-]+(?:\/edit)?)?|random)?$/;
-    if (memberRoute.test(pathname) || (isAdmin && /^\/admin(?:\/users)?$/.test(pathname))) return value;
+    if (memberRoute.test(pathname) || (isAdmin && /^\/admin(?:\/(?:users|ingredients))?$/.test(pathname))) return value;
     return '/';
 }
 

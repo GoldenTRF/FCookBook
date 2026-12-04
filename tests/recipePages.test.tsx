@@ -12,7 +12,7 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
     listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
-    createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 function NavigationProbe({ onReady }: { onReady: (navigate: ReturnType<typeof useNavigate>) => void }) {
@@ -60,6 +60,15 @@ describe('recipe list and detail', () => {
         expect(within(dialog).getByText('Мука')).toBeTruthy();
         expect(within(dialog).getByRole('link', { name: 'Рецепт бабушки' }).getAttribute('href')).toBe('https://example.test/pie');
         expect(service.listRecipes).toHaveBeenCalled();
+    });
+    it('still renders recipe detail when the last ingredient has been removed', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [] }));
+        open(`/recipes/${recipeId}`);
+        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        expect(within(dialog).getByText('Семейный рецепт')).toBeTruthy();
+        expect(within(dialog).queryByText('Мука')).toBeNull();
+        expect(within(dialog).getByRole('link', { name: 'Рецепт бабушки' })).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
     });
     it('uses a URL fallback and treats hostile labels as plain text with safe opener behavior', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ links: [

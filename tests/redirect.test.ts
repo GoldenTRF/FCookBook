@@ -6,8 +6,8 @@ describe('safe post-login destinations', () => {
         'preserves the internal route %s', path => expect(safeReturnTo(path, false)).toBe(path)
     );
     it.each([undefined, null, {}, 42, '//evil.example', 'https://evil.example', '/\\evil.example', '/\nevil.example',
-        '/login', '/register', '/account/status', '/unknown', '/recipes/%2f%2fevil.example', '/admin', '/admin/users'])(
+        '/login', '/register', '/account/status', '/unknown', '/recipes/%2f%2fevil.example', '/admin', '/admin/users', '/admin/ingredients'])(
         'rejects unsafe, irrelevant or unauthorized destination %s', path => expect(safeReturnTo(path, false)).toBe('/')
     );
-    it.each(['/admin', '/admin/users'])('allows %s for approved admins', path => expect(safeReturnTo(path, true)).toBe(path));
+    it.each(['/admin', '/admin/users', '/admin/ingredients?source=login#catalog'])('allows %s for approved admins', path => expect(safeReturnTo(path, true)).toBe(path));
 });

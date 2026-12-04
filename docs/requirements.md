@@ -57,6 +57,8 @@ Deletion requires explicit confirmation naming the account. An authenticated Sup
 
 The owner approved [the detailed recipe requirements](recipe-feature-requirements.md) on 2026-12-04, including listing, creation, editing/deletion, categories, shared ingredients and links. This expands the earlier creation-only feature scope; release publication/version selection remains separate. Title is required (100 UTF-8 bytes), description optional (300 bytes), with at least one category and ingredient (30 bytes per ingredient). Links are optional, absolute HTTP/HTTPS URLs up to 2048 characters, with optional labels up to 100 UTF-8 bytes. The owner applies database changes. Requirements approval does not imply implementation or live verification.
 
+The owner approved [issue #21 ingredient management](ingredient-management-requirements.md). New ingredient names remain local until a recipe is saved. Approved administrators can manage the shared catalog. Catalog deletion may leave a readable recipe with no ingredients, and saving that recipe later requires a selection. Implementation and verification are pending.
+
 ## Engineering/operations
 
 - Simple, secure, maintainable, inexpensive. Supabase and static Cloudflare hosting; no separate server without demonstrated need.

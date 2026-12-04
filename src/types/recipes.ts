@@ -5,10 +5,11 @@ export interface RecipeSummary {
 export interface Category { id: string; name: string }
 export interface Ingredient { id: string; name: string }
 export interface RecipeLink { url: string; label: string }
+export type RecipeIngredientSelection = { id: string } | { name: string };
 export interface Recipe extends RecipeSummary {
     categories: Category[]; ingredients: Ingredient[]; links: RecipeLink[];
 }
 export interface RecipeDraft {
     title: string; description: string;
-    category_ids: string[]; ingredient_ids: string[]; links: RecipeLink[];
+    category_ids: string[]; ingredients: RecipeIngredientSelection[]; links: RecipeLink[];
 }

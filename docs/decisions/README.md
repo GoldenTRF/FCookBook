@@ -11,3 +11,4 @@ Accepted means an owner-approved choice, not that all planned parts are implemen
 | [0005](0005-exact-candidate-publication.md) | Release Please proposals, exact-SHA publication and release artifact retry | Accepted design; local implementation delivered, hosted activation pending |
 | [0006](0006-user-administration-and-deletion.md) | Status administration and server-side Auth account deletion | Owner-approved design; local implementation verified with focused tests; live deployment/acceptance pending |
 | [0007](0007-recipes-and-author-permissions.md) | Shared recipe reads, author/admin edits and atomic persistence | Owner-approved design; Red and automated Green confirmed; application/live acceptance pending |
+| [0008](0008-ingredient-persistence-and-administration.md) | Save-time ingredient persistence and shared catalog administration | Owner-approved design; implementation and verification pending |

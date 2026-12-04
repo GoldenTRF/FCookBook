@@ -16,8 +16,8 @@ const categoryColors: Record<string, string> = {
 export function RecipeChips({ items, categories = false, onRemove, disabled = false }: {
     items: (Category | Ingredient)[]; categories?: boolean; onRemove?: (id: string) => void; disabled?: boolean;
 }) {
-    return <div className="flex flex-wrap gap-2">{items.map(item => <span key={item.id} className={`inline-flex max-w-full items-center gap-1 rounded-full border border-current px-3 py-1 text-sm ${categories ? categoryColors[item.id] ?? 'text-primary' : 'text-primary'}`}>
-        <span className="break-words">{item.name}</span>{onRemove && <button type="button" disabled={disabled} className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full" aria-label={`Удалить ${item.name}`} onClick={() => onRemove(item.id)}><X className="size-4" aria-hidden="true" /></button>}
+    return <div className="flex flex-wrap gap-2">{items.map(item => <span key={item.id} className={`group inline-flex max-w-full items-center gap-1 rounded-full border border-current px-3 py-1 text-sm ${categories ? categoryColors[item.id] ?? 'text-primary' : 'text-primary'}`}>
+        <span className="break-words">{item.name}</span>{onRemove && <button type="button" disabled={disabled} className={`inline-flex min-h-8 min-w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-ring ${categories ? '' : 'text-foreground hover:text-destructive [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100'}`} aria-label={`Удалить ${item.name}`} onClick={() => onRemove(item.id)}><X className="size-4" aria-hidden="true" /></button>}
     </span>)}</div>;
 }
 export function RecipeLinks({ links }: { links: RecipeLink[] }) {

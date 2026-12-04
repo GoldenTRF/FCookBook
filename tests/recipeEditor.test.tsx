@@ -9,9 +9,10 @@ import { categories, ingredientId, makeRecipe, recipeId } from './recipeFixtures
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
+const standaloneWrite = vi.hoisted(() => vi.fn());
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
     listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
-    createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createIngredient: standaloneWrite, createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 function open(path = '/recipes/new', auth = memberAuth()) {
@@ -32,6 +33,15 @@ async function fillRequired() {
     await user.click(await screen.findByRole('option', { name: 'Мука' }));
     return user;
 }
+async function searchIngredient(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Поиск ингредиента' }), name);
+}
+async function selectNewIngredient(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await searchIngredient(user, name);
+    await user.click(await screen.findByRole('button', { name: `Создать «${name.trim()}»` }));
+    return screen.findByRole('button', { name: new RegExp(`Удалить.*${name.trim()}`) });
+}
 beforeEach(() => {
     vi.resetAllMocks();
     service.listCategories.mockResolvedValue(categories);
@@ -40,6 +50,9 @@ beforeEach(() => {
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.createRecipe.mockResolvedValue(makeRecipe());
     service.updateRecipe.mockResolvedValue(makeRecipe());
+    standaloneWrite.mockImplementation((name: string) => Promise.resolve({
+        id: name === 'Корица' ? recipeId : '20000000-0000-4000-8000-000000000003', name
+    }));
 });
 
 describe('recipe editor interactions', () => {
@@ -71,7 +84,7 @@ describe('recipe editor interactions', () => {
     it('submits selected categories and ingredients and opens canonical saved detail', async () => {
         open(); const user = await fillRequired();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith({ title: 'Пирог', description: '', category_ids: ['dessert'], ingredient_ids: [ingredientId], links: [] }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith({ title: 'Пирог', description: '', category_ids: ['dessert'], ingredients: [{ id: ingredientId }], links: [] }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
     });
@@ -81,7 +94,7 @@ describe('recipe editor interactions', () => {
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         expect(await screen.findByRole('alert')).toBeTruthy();
         expect(service.createRecipe).not.toHaveBeenCalled();
-        expect(service.createIngredient).not.toHaveBeenCalled();
+        expect(standaloneWrite).not.toHaveBeenCalled();
     });
     it('does not offer duplicate ingredient creation for an exact normalized match', async () => {
         open(); const user = userEvent.setup();
@@ -90,32 +103,52 @@ describe('recipe editor interactions', () => {
         expect(await screen.findByRole('option', { name: 'Мука' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Создать.*мУкА/i })).toBeNull();
     });
-    it('creates a new shared ingredient immediately and cancel does not save a recipe', async () => {
-        service.searchIngredients.mockResolvedValue([]);
-        service.createIngredient.mockResolvedValue({ id: ingredientId, name: 'Корица' });
+    it('adds a new ingredient locally and cancels creation without a write', async () => {
         open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-        await user.type(await screen.findByRole('textbox', { name: 'Поиск ингредиента' }), 'Корица');
-        await user.click(await screen.findByRole('button', { name: /Создать.*Корица/ }));
-        expect(await screen.findByRole('button', { name: /Удалить.*Корица/ })).toBeTruthy();
-        expect(service.createIngredient).toHaveBeenCalledWith('Корица');
+        await selectNewIngredient(user, 'Корица');
         await user.click(screen.getByRole('button', { name: 'Отмена' }));
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(service.createRecipe).not.toHaveBeenCalled();
         expect(service.deleteRecipe).not.toHaveBeenCalled();
+        expect(standaloneWrite).not.toHaveBeenCalled();
     });
-    it('keeps failed new ingredient creation retryable and never selects a fake identity', async () => {
-        service.searchIngredients.mockResolvedValue([]);
-        service.createIngredient.mockRejectedValueOnce(new Error('private SQL')).mockResolvedValueOnce({ id: ingredientId, name: 'Корица' });
-        open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-        await user.type(await screen.findByRole('textbox', { name: 'Поиск ингредиента' }), 'Корица');
-        await user.click(await screen.findByRole('button', { name: /Создать.*Корица/ }));
-        expect(await screen.findByRole('alert')).toBeTruthy();
+    it('removes a new chip by keyboard, re-adds it and saves only selected names in order', async () => {
+        open(); const user = await fillRequired();
+        const remove = await selectNewIngredient(user, 'Корица');
+        expect(remove.tabIndex).toBe(0);
+        remove.focus();
+        await user.keyboard('{Enter}');
         expect(screen.queryByRole('button', { name: /Удалить.*Корица/ })).toBeNull();
-        expect(document.body.textContent).not.toContain('private SQL');
-        await user.click(screen.getByRole('button', { name: /Создать.*Корица/ }));
-        expect(await screen.findByRole('button', { name: /Удалить.*Корица/ })).toBeTruthy();
+        await selectNewIngredient(user, 'Мёд');
+        await selectNewIngredient(user, '  Корица  ');
+        expect(service.createRecipe).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            ingredients: [{ id: ingredientId }, { name: 'Мёд' }, { name: 'Корица' }]
+        })));
+        expect(standaloneWrite).not.toHaveBeenCalled();
+    });
+    it('does not offer a normalized duplicate of a local name', async () => {
+        service.searchIngredients.mockResolvedValue([]);
+        open(); const user = userEvent.setup();
+        await selectNewIngredient(user, 'Корица');
+        await searchIngredient(user, '  кОРИЦА  ');
+        await waitFor(() => expect(service.searchIngredients).toHaveBeenLastCalledWith('  кОРИЦА  '));
+        await waitFor(() => expect(screen.queryByText(/Поиск…/)).toBeNull());
+        expect(screen.queryByRole('button', { name: /Создать.*кОРИЦА/i })).toBeNull();
+    });
+    it('offers a 30-byte new name and rejects a blank or oversized name', async () => {
+        const user = userEvent.setup();
+        open();
+        await searchIngredient(user, '   ');
+        expect(screen.queryByRole('button', { name: /Создать «/ })).toBeNull();
+        const search = screen.getByRole('textbox', { name: 'Поиск ингредиента' });
+        await user.clear(search);
+        await user.type(search, 'Я'.repeat(15));
+        expect(await screen.findByRole('button', { name: /Создать «/ })).toBeTruthy();
+        await user.type(search, 'Я');
+        expect(await screen.findByText(/не более 30 байт/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Создать «/ })).toBeNull();
     });
     it('ignores obsolete ingredient search responses', async () => {
         const old = deferred<{ id: string; name: string }[]>();
@@ -173,6 +206,7 @@ describe('recipe editor interactions', () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
         service.createRecipe.mockReturnValueOnce(pending.promise);
         open(); const user = await fillRequired();
+        await selectNewIngredient(user, 'Корица');
         const save = screen.getByRole('button', { name: 'Создать' });
         await user.dblClick(save);
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
@@ -181,9 +215,14 @@ describe('recipe editor interactions', () => {
         expect(await screen.findByRole('alert')).toBeTruthy();
         expect(document.body.textContent).not.toContain('private SQL');
         expect((screen.getByRole('textbox', { name: 'Название блюда' }) as HTMLInputElement).value).toBe('Пирог');
+        expect(screen.getByRole('button', { name: /Удалить.*Корица/ })).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(service.createRecipe).toHaveBeenCalledTimes(2);
+        expect(service.createRecipe).toHaveBeenLastCalledWith(expect.objectContaining({
+            ingredients: [{ id: ingredientId }, { name: 'Корица' }]
+        }));
+        expect(standaloneWrite).not.toHaveBeenCalled();
     });
     it('opens the saved recipe read-error state without allowing duplicate create retry', async () => {
         service.createRecipe.mockRejectedValue(new RecipeSavedReadError(recipeId, new Error('private reload')));
@@ -210,14 +249,62 @@ describe('recipe editor interactions', () => {
         expect((screen.getByRole('textbox', { name: 'Название ссылки' }) as HTMLInputElement).value).toBe('Рецепт бабушки');
         await user.clear(title); await user.type(title, 'Новый пирог');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ title: 'Новый пирог', ingredient_ids: [ingredientId], category_ids: ['dessert'] })));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ title: 'Новый пирог', ingredients: [{ id: ingredientId }], category_ids: ['dessert'] })));
         expect(await screen.findByRole('dialog', { name: 'Новый пирог' })).toBeTruthy();
     });
-    it('cancels editing back to the detail without writing', async () => {
+    it('edits an existing recipe by replacing a catalog selection with only the remaining draft name', async () => {
+        const saved = makeRecipe({ ingredients: [{ id: recipeId, name: 'Мёд' }] });
+        service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(saved);
+        service.updateRecipe.mockResolvedValue(saved);
+        open(`/recipes/${recipeId}/edit`);
+        const user = userEvent.setup();
+        await selectNewIngredient(user, 'Корица');
+        await selectNewIngredient(user, 'Мёд');
+        await user.click(screen.getByRole('button', { name: /Удалить.*Корица/ }));
+        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({
+            ingredients: [{ name: 'Мёд' }]
+        }));
+        expect(screen.getByText('Мёд')).toBeTruthy();
+        expect(standaloneWrite).not.toHaveBeenCalled();
+    });
+    it('cancels editing back to the original detail without writing draft ingredients', async () => {
         open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
+        await selectNewIngredient(user, 'Корица');
+        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
         await user.click(await screen.findByRole('button', { name: 'Отмена' }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(screen.getByText('Мука')).toBeTruthy();
+        expect(screen.queryByText('Корица')).toBeNull();
         expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(standaloneWrite).not.toHaveBeenCalled();
+    });
+    it('explains a stale ingredient on edit and saves the corrected draft without losing other fields', async () => {
+        service.updateRecipe.mockRejectedValueOnce({ code: '23503', message: 'private stale reference' });
+        open(`/recipes/${recipeId}/edit`);
+        const user = userEvent.setup();
+        const title = await screen.findByRole('textbox', { name: 'Название блюда' });
+        await user.clear(title);
+        await user.type(title, 'Исправленный рецепт');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        const error = await screen.findByRole('alert');
+        expect(error.textContent).toMatch(/ингредиент/i);
+        expect(error.textContent).toMatch(/удал|замен/i);
+        expect(document.body.textContent).not.toContain('private stale reference');
+        expect((title as HTMLInputElement).value).toBe('Исправленный рецепт');
+        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
+        await selectNewIngredient(user, 'Корица');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(service.updateRecipe).toHaveBeenCalledTimes(2);
+        expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, expect.objectContaining({
+            title: 'Исправленный рецепт', description: 'Семейный рецепт', category_ids: ['dessert'],
+            links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], ingredients: [{ name: 'Корица' }]
+        }));
+        expect(standaloneWrite).not.toHaveBeenCalled();
     });
     it('denies another member editing even when an edit URL is entered directly', async () => {
         open(`/recipes/${recipeId}/edit`, memberAuth({ profile: makeProfile({ id: 'other' }) }));
