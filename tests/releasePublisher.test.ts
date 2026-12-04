@@ -126,6 +126,65 @@ describe('exact-candidate release publisher', () => {
         expect(service.calls.some(call => call.path === `/actions/workflows/ci.yml/runs?head_sha=${'b'.repeat(40)}&event=pull_request&per_page=100&page=1`)).toBe(true);
     });
 
+    it('publishes with empty run PR links when the exact head commit is associated with the release PR', async () => {
+        const service = releaseApi(call => {
+            if (call.path.startsWith('/actions/workflows/ci.yml/runs?')) return { workflow_runs: [{ ...successfulRun(), pull_requests: [] }] };
+            if (call.path === `/commits/${'b'.repeat(40)}/pulls?per_page=100&page=1`) return [candidate()];
+            return undefined;
+        });
+        const { publishRelease } = await publisher();
+        await expect(publishRelease({ repository, revision, token: 'fixture-token', directory: fixture(), fetcher: service.fetcher })).resolves.toEqual({ released: true, tag: 'v0.1.0', revision });
+        expect(service.calls.find(call => call.path === '/git/refs')?.body).toEqual({ ref: 'refs/tags/v0.1.0', sha: revision });
+    });
+
+    it.each(['missing', 'wrong-number', 'wrong-head', 'wrong-head-repository', 'wrong-base-repository', 'wrong-base-branch', 'wrong-head-branch'])('denies empty run PR links with %s commit association', async invalid => {
+        const pull = candidate();
+        if (invalid === 'wrong-number') pull.number = 99;
+        if (invalid === 'wrong-head') pull.head.sha = revision;
+        if (invalid === 'wrong-head-repository') pull.head.repo.full_name = 'other/project';
+        if (invalid === 'wrong-base-repository') pull.base.repo.full_name = 'other/project';
+        if (invalid === 'wrong-base-branch') pull.base.ref = 'other';
+        if (invalid === 'wrong-head-branch') pull.head.ref = 'other';
+        const service = releaseApi(call => {
+            if (call.path.startsWith('/actions/workflows/ci.yml/runs?')) return { workflow_runs: [{ ...successfulRun(), pull_requests: [] }] };
+            if (call.path.startsWith('/commits/')) return invalid === 'missing' ? [] : [pull];
+            return undefined;
+        });
+        const { publishRelease } = await publisher();
+        await expect(publishRelease({ repository, revision, token: 'fixture-token', directory: fixture(), fetcher: service.fetcher })).rejects.toThrow('Successful actual-head CI is required');
+        expect(service.calls.every(call => call.method === 'GET')).toBe(true);
+    });
+
+    it.each(['failure', 'cancelled', 'in_progress'])('does not hide the latest empty-link %s run behind an older linked success', async state => {
+        const service = releaseApi(call => call.path.startsWith('/actions/workflows/ci.yml/runs?') ? {
+            workflow_runs: [{ ...successfulRun(), id: 51, pull_requests: [], status: state === 'in_progress' ? state : 'completed', conclusion: state }, successfulRun()]
+        } : undefined);
+        const { publishRelease } = await publisher();
+        await expect(publishRelease({ repository, revision, token: 'fixture-token', directory: fixture(), fetcher: service.fetcher })).rejects.toThrow('Successful actual-head CI is required');
+        expect(service.calls.every(call => call.method === 'GET')).toBe(true);
+    });
+
+    it('paginates commit associations before publishing an empty-link run', async () => {
+        const service = releaseApi(call => {
+            if (call.path.startsWith('/actions/workflows/ci.yml/runs?')) return { workflow_runs: [{ ...successfulRun(), pull_requests: [] }] };
+            if (call.path === `/commits/${'b'.repeat(40)}/pulls?per_page=100&page=1`) return Array.from({ length: 100 }, (_, index) => ({ ...candidate(), number: 100 + index }));
+            if (call.path === `/commits/${'b'.repeat(40)}/pulls?per_page=100&page=2`) return [candidate()];
+            return undefined;
+        });
+        const { publishRelease } = await publisher();
+        await expect(publishRelease({ repository, revision, token: 'fixture-token', directory: fixture(), fetcher: service.fetcher })).resolves.toEqual({ released: true, tag: 'v0.1.0', revision });
+        expect(service.calls.some(call => call.path === `/commits/${'b'.repeat(40)}/pulls?per_page=100&page=2`)).toBe(true);
+    });
+
+    it('does not publish when the commit association API fails', async () => {
+        const service = releaseApi(call => call.path.startsWith('/actions/workflows/ci.yml/runs?') ? { workflow_runs: [{ ...successfulRun(), pull_requests: [] }] } : undefined);
+        const fetcher: typeof fetch = (input, init) => new URL(String(input)).pathname.includes('/commits/')
+            ? Promise.resolve(new Response('{"message":"unavailable"}', { status: 500 })) : service.fetcher(input, init);
+        const { publishRelease } = await publisher();
+        await expect(publishRelease({ repository, revision, token: 'fixture-token', directory: fixture(), fetcher })).rejects.toThrow('GitHub API request failed (500)');
+        expect(service.calls.every(call => call.method === 'GET')).toBe(true);
+    });
+
     it.each(['revision', 'author', 'branch', 'base', 'head-repository', 'draft', 'label', 'head-sha'])('denies a candidate with invalid %s before any mutation', async invalid => {
         const pull = candidate();
         if (invalid === 'revision') pull.merge_commit_sha = 'c'.repeat(40);
@@ -347,6 +406,10 @@ describe('exact-candidate release publisher', () => {
         const trace = join(directory, 'trace');
         mkdirSync(join(directory, 'scripts'));
         writeFileSync(join(directory, 'scripts/release-publish.mjs'), readFileSync('scripts/release-publish.mjs'));
+        if (mode === 'publish') {
+            mkdirSync(join(directory, '.release-controller/scripts'), { recursive: true });
+            writeFileSync(join(directory, '.release-controller/scripts/release-publish.mjs'), readFileSync('scripts/release-publish.mjs'));
+        }
         writeFileSync(preload, `
             import { appendFileSync } from 'node:fs';
             globalThis.fetch = async (input, init) => {
@@ -373,7 +436,9 @@ describe('exact-candidate release publisher', () => {
     it('emits the exact published tag and verified SHA from the actual workflow run block', () => {
         const directory = fixture();
         mkdirSync(join(directory, 'scripts'));
-        writeFileSync(join(directory, 'scripts/release-publish.mjs'), readFileSync('scripts/release-publish.mjs'));
+        writeFileSync(join(directory, 'scripts/release-publish.mjs'), "throw new Error('Obsolete candidate controller must not execute');\n");
+        mkdirSync(join(directory, '.release-controller/scripts'), { recursive: true });
+        writeFileSync(join(directory, '.release-controller/scripts/release-publish.mjs'), readFileSync('scripts/release-publish.mjs'));
         const preload = join(directory, 'publication-fixture.mjs');
         const output = join(directory, 'output');
         const tagRef = { object: { type: 'commit', sha: revision } };

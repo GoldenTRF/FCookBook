@@ -1,5 +1,7 @@
 # Technical debt and verification limits
 
+Hosted update (2026-12-04): PR/master CI and initial Release Please proposal are owner-accepted. Publication of merged `0.1.0` PR #2 failed because successful CI run `47310440750` has an empty API `pull_requests` association. Recovery needs commit-associated-PR validation and controller code from the trusted event SHA while preserving the candidate snapshot. Deployment remains unverified; see the [cutover record](github-cloudflare-setup.md). Earlier preparation entries below retain their original evidence context.
+
 Snapshot 2026-12-03, updated 2026-12-04 after local PR/CI integration. P0: confirmed critical/blocking defect; P1: resolve or explicitly assess before the intended production release; P2: planned improvement. No P0 implementation defect was established locally. Unknown exposure is neither a proven vulnerability nor permission to dismiss it.
 
 | ID | Priority | Evidence / issue | Resolution and release relevance |

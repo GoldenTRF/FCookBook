@@ -1,6 +1,6 @@
 # GitHub and Cloudflare activation
 
-Date: 2026-12-04. Status: local implementation prepared; the owner reports the full tests passed. Hosted activation and acceptance remain outstanding. [Release process](release-process.md) owns delivery policy; this document is the account setup and cutover checklist.
+Date: 2026-12-04. Status: hosted CI and the initial release proposal passed; first publication is blocked by empty GitHub workflow-run PR associations. Release/deployment acceptance remains incomplete. [Release process](release-process.md) owns delivery policy; this document is the account setup and cutover checklist.
 
 ## Confirmed choices and access
 
@@ -11,12 +11,14 @@ Date: 2026-12-04. Status: local implementation prepared; the owner reports the f
 - Release Please prepares PR/changelog/version changes; the owner approved a separate exact-SHA publication step because the upstream action does not restrict publication to an expected candidate SHA.
 - Before 1.0.0, fix/perf increments patch and feature/breaking changes increment minor. The owner explicitly approved this policy; the usable 1.0.0 transition is a separate product-readiness decision.
 - The owner reported these former automatic Builds settings: repository `GoldenTRF/FCookBook`, production branch `master`, root `/`, build `npm run build`, deploy `npx wrangler deploy`; public origin `https://fcookbook.loldani34.workers.dev`. Preview triggers, Node selection, deployed commit and in-flight build state remain uninspected.
-- The owner reported adding the requested GitHub Actions credentials/variables and configuring Actions permissions. These settings have not been inspected through an authenticated connection; release automation must remain disabled until hosted CI acceptance.
+- The owner reported adding the requested GitHub Actions credentials/variables and configuring Actions permissions. PR #1 and master CI passed. The owner enabled release automation and approved bot PR #2 CI before merging its `0.1.0` proposal. The first publication failed before tag/release creation with `Successful actual-head CI is required.`
+- Owner-supplied GitHub API diagnostics show CI run `47310440750` succeeded for exact PR head `65e37163ec12d5071a1afa2e6b16470f1a898e81`, workflow `.github/workflows/ci.yml`, event `pull_request`, repository `GoldenTRF/FCookBook`, but `pull_requests` is empty. Hosted evidence must not be confused with the mock fixtures that originally assumed a populated association.
+- The owner subsequently confirmed setting `RELEASE_AUTOMATION_ENABLED=false` while the recovery fix is prepared. Keep it disabled through the fix PR and master CI; a later manual Release run must use the corrected master workflow/controller and retain the original merged `0.1.0` candidate SHA.
 - Read-only `git ls-remote --heads --tags origin` on 2026-12-04 found only master at `cfa882a0c56dfedd7e520198947d1949422dfd4c`, with no tags. This does not inventory GitHub draft releases or account settings.
 - GitHub Free/private is the established account constraint. Do not rely on paid branch or environment protections.
 - The GitHub integration was offered but has not been confirmed connected. The local `gh` executable is unavailable. No authenticated Cloudflare integration was found; a read-only local `wrangler whoami` also reported unauthenticated. No login or temporary preview account was created.
 
-The working application and CI are largely uncommitted. The current committed master is setup code, not the complete local application. Preserve and review the existing working tree before an authorized integration.
+The owner integrated the application and workflows through PR #1, then merged Release Please PR #2. A local checkout may still precede those squash merges: update it safely before preparing another PR, preserving any working changes. Do not assume the local branch is based on current hosted master.
 
 Read-only public GETs on 2026-12-04 confirmed the root and `/login` return HTTP 200 HTML. The root has title `f-cookbook` and script `/assets/index-C-m_34Mz.js`. `/version.json` also returns HTTP 200 **HTML**, with `Cache-Control: public, max-age=0, must-revalidate`; it is SPA fallback, not release metadata. No login or Supabase request was made. This establishes a legacy serving baseline, not its commit identity or live authentication acceptance.
 

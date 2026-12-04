@@ -1,5 +1,7 @@
 # Current architecture
 
+Hosted update (2026-12-04): the owner integrated the application/workflows through PR #1 and merged the green `0.1.0` proposal PR #2. Hosted CI and proposals are accepted; publication is blocked by empty workflow-run PR associations and deployment is pending. Legacy Cloudflare Git deployment is disabled, with active version `ee7b853e-1b4b-4e10-9dee-9e2061eefd96` preserved. See the current [cutover record](github-cloudflare-setup.md); older local snapshot statements below describe preparation evidence.
+
 Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration; local master at cfa882a plus uncommitted work. Frontend claims are source-verified; hosted infrastructure below is owner-reported unless stated otherwise. See [requirements](requirements.md), [debt](technical-debt.md) and [ADRs](decisions/README.md).
 
 ## Frontend boundaries

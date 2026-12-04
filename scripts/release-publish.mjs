@@ -32,7 +32,7 @@ function githubRequest({ repository, token, fetcher = fetch }) {
 async function pages(request, path, field) {
   const results = [];
   for (let page = 1; ; page++) {
-    const response = await request(`${path}&per_page=100&page=${page}`);
+    const response = await request(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = field ? response[field] : response;
     results.push(...items);
     if (items.length < 100) return results;
@@ -119,10 +119,18 @@ export async function publishRelease({ repository, revision, token, directory = 
   const runs = await pages(request, `/actions/workflows/ci.yml/runs?head_sha=${candidate.head.sha}&event=pull_request`, 'workflow_runs');
   const latest = runs.filter(run => run.event === 'pull_request' && run.head_sha === candidate.head.sha &&
     run.path === '.github/workflows/ci.yml' && run.head_repository?.full_name === repository &&
-    run.pull_requests?.some(pull => pull.number === candidate.number))
+    Array.isArray(run.pull_requests) && (run.pull_requests.length === 0 || run.pull_requests.some(pull => pull.number === candidate.number)))
     .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
   if (!latest || latest.status !== 'completed' || latest.conclusion !== 'success') {
     throw new Error('Successful actual-head CI is required.');
+  }
+  if (latest.pull_requests.length === 0) {
+    const associated = await pages(request, `/commits/${candidate.head.sha}/pulls`);
+    if (!associated.some(pull => pull.number === candidate.number && pull.head?.sha === candidate.head.sha &&
+      pull.head?.ref === candidate.head.ref && pull.base?.ref === candidate.base.ref &&
+      pull.head?.repo?.full_name === repository && pull.base?.repo?.full_name === repository)) {
+      throw new Error('Successful actual-head CI is required.');
+    }
   }
   await request('/git/ref/heads/master');
   const comparison = await request(`/compare/${revision}...master`);

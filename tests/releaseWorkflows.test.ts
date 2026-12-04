@@ -34,6 +34,17 @@ function releaseWorkflow(): Workflow {
 }
 
 describe('release entry workflow', () => {
+    it('loads the publisher from the trusted event revision while preserving verified candidate files in the working directory', () => {
+        const steps = releaseWorkflow().jobs?.publish?.steps ?? [];
+        expect(steps.filter(step => step.uses?.startsWith('actions/checkout@'))).toEqual([
+            expect.objectContaining({ with: { ref: '${{ needs.select.outputs.revision }}', 'persist-credentials': false } }),
+            expect.objectContaining({ with: { ref: '${{ github.sha }}', path: '.release-controller', 'persist-credentials': false } })
+        ]);
+        const command = steps.find(step => step.id === 'publish');
+        expect(command?.run).toBe('node .release-controller/scripts/release-publish.mjs');
+        expect(command).not.toHaveProperty('working-directory');
+    });
+
     it('stays inactive until explicit cutover and verifies the selected exact SHA before any release action', () => {
         const release = releaseWorkflow();
         expect(release.on).toEqual({ push: { branches: ['master'] }, workflow_dispatch: null });
@@ -78,7 +89,7 @@ describe('release entry workflow', () => {
         expect(publish?.steps?.[0]).toMatchObject({ uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
             with: { ref: '${{ needs.select.outputs.revision }}', 'persist-credentials': false } });
         expect(publish?.steps?.find(step => step.id === 'publish')).toMatchObject({
-            run: 'node scripts/release-publish.mjs', env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', RELEASE_REVISION: '${{ needs.select.outputs.revision }}' }
+            run: 'node .release-controller/scripts/release-publish.mjs', env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', RELEASE_REVISION: '${{ needs.select.outputs.revision }}' }
         });
         expect(release.jobs?.deploy).toMatchObject({
             needs: 'publish', if: "needs.publish.outputs.release_created == 'true'",
