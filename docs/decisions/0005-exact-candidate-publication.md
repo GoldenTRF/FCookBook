@@ -1,6 +1,6 @@
 # ADR 0005: Exact-candidate publication and release deployment
 
-Date: 2026-12-04. Status: Owner-approved design; implemented locally, hosted activation outstanding. Refines [ADR 0004](0004-release-driven-delivery.md). Supersedes its proposed use of unrestricted Release Please publication outputs for deployment.
+Date: 2026-12-04. Status: Owner-approved design; hosted CI/proposals accepted, publication recovery and deployment acceptance pending. Refines [ADR 0004](0004-release-driven-delivery.md). Supersedes its proposed use of unrestricted Release Please publication outputs for deployment.
 
 ## Context
 
@@ -13,6 +13,8 @@ Release Please's action can prepare release PRs and publish merged pending relea
 Use the pinned official Release Please action only for proposing version/changelog PRs. Use a bounded publisher for GitHub tags/releases that selects an authorized Release Please candidate, requires successful verification of its exact revision and writes that full SHA explicitly. Reject ambiguous candidates, inconsistent version files, unsuccessful current-head CI and conflicting tags. Publication recovery must preserve an existing matching tag/release rather than overwrite history.
 
 The owner approved this split explicitly. GitHub's repository-scoped GITHUB_TOKEN is the initial credential; the owner approves bot PR CI runs and reviews/merges the release PR. No unattended App installation or broad PAT is introduced.
+
+Hosted recovery refinement: workflow-run `pull_requests` can be empty even when exact-head PR CI succeeded. In that case require the commit-associated-PR endpoint to confirm the candidate number, full head SHA, source/target repositories and branches. Explicit mismatched associations remain invalid; the newest eligible failed/pending run cannot be bypassed by an older success. Publication controller code comes from the trusted workflow event SHA in a separate checkout, while version/changelog inputs remain in the verified candidate checkout. This permits fixing publication without changing the already accepted release candidate. Existing read permissions suffice; no credential scope is added.
 
 Invoke the reusable deployment workflow directly after publication. Do not depend on a GITHUB_TOKEN-created release event starting another workflow. The deployment resolves the existing published stable tag, verifies the exact SHA and retains a checksummed original asset artifact and provenance before invoking locked Wrangler. Manual retry uses those same bytes. Shared production serialization and stale-candidate rejection protect automatic and manual paths from late downgrades.
 

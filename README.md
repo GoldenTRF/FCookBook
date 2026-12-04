@@ -27,7 +27,7 @@ React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix,
 | `git diff --check` | Tracked-diff whitespace checks |
 | `npx wrangler deploy --dry-run --config wrangler.json` | Packaging check without deployment |
 
-`npx wrangler deploy` is the existing deployment command and requires explicit owner authorization. Local PR/master/manual CI configuration now validates Conventional PR titles and reuses exact-revision lint/test/build checks. Hosted Actions activation and acceptance remain unverified. Release automation and retained-artifact deployment are implemented locally and remain disabled by default; follow the [GitHub/Cloudflare activation checklist](docs/github-cloudflare-setup.md). See [PR/CI verification and activation checks](docs/verification/pr-ci-foundation-2026-12-03.md). The owner-selected target is usable [v1.0.0 with authentication, administration and adding dishes without photos](docs/requirements.md#v100-release-boundary). Intermediate v0.x choices are preparation; publication still requires owner authorization.
+`npx wrangler deploy` requires explicit owner authorization. PR/master CI and the first `0.1.0` release proposal passed on hosted Actions. First publication is blocked by GitHub returning an empty workflow-run PR association despite successful exact-head CI; deployment acceptance is still pending. Follow the [GitHub/Cloudflare activation checklist](docs/github-cloudflare-setup.md) for evidence and recovery. See [PR/CI verification and activation checks](docs/verification/pr-ci-foundation-2026-12-03.md). The owner-selected target is usable [v1.0.0 with authentication, administration and adding dishes without photos](docs/requirements.md#v100-release-boundary).
 
 ## Project knowledge
 
