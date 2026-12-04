@@ -2,6 +2,28 @@
 
 Status: implemented locally on `feat/10-create-admin-dashboard`; focused checks passed. Owner full regression, build/lint, visual acceptance, Deno/runtime validation and live Supabase acceptance remain pending. No remote database objects or accounts have been changed and no function has been deployed by agents.
 
+Latest owner evidence (2026-12-04): the owner deployed `admin-delete-user` and reported that deletion works in the application. This confirms the reported live path, not every isolated authorization/cascade/re-registration scenario below. The PR subsequently failed while importing the router tests without Supabase environment configuration; the local correction and remaining checks are recorded next.
+
+## PR CI import-isolation correction
+
+The router tests mocked `authService` but omitted the new `adminUsersService` dependency. Importing the route graph therefore constructed the real Supabase client. A local `.env.local` hid the mistake; hosted PR tests have no such configuration. This was a test-boundary error, not a requirement to supply production credentials to CI.
+
+The primary agent handled this small correction directly. Baseline `tests/router.test.tsx` passed 17 tests with local configuration. A new executable regression, `loads the route graph without Supabase environment configuration`, clears both Vite Supabase values and resets the module cache before re-importing the actual route graph. Before the correction it failed with the exact hosted error, `Missing Supabase environment variables`, through `src/services/admin-users.ts` → `UsersPage.tsx`. Red command:
+
+```sh
+/tmp/node-v24.23.0-linux-x64/bin/node node_modules/vitest/vitest.mjs run tests/router.test.tsx -t 'loads the route graph without Supabase environment configuration'
+```
+
+Result: **1 failed**, 17 unrelated cases filtered out. The test executed; this was not a zero-discovery/bootstrap failure. The correction mocks only the administrative service boundary alongside the existing auth service mock. Product code, environment validation and workflow credentials are unchanged.
+
+Green command from the repository root:
+
+```sh
+env VITE_SUPABASE_URL= VITE_SUPABASE_PUBLISHABLE_KEY= /tmp/node-v24.23.0-linux-x64/bin/node node_modules/vitest/vitest.mjs run tests/router.test.tsx tests/adminUsers.test.tsx tests/adminUsersService.test.ts
+```
+
+Result: **54 passed, 3 files, 2.44 s**, including clean startup/imports without Supabase configuration, normal routes, admin actions and the independently tested deletion service. The final diff was reviewed; no further refactoring is warranted for the missing boundary mock. `git diff --check` passed. Owner `npm test`, `npm run lint`, `npm run build` and the subsequent hosted PR run remain pending after this correction; agents did not run them. Existing owner-generated `supabase/.temp/` files were not read, changed or staged.
+
 ## Existing evidence
 
 - Working branch: `feat/10-create-admin-dashboard`; clean at task start.

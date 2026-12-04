@@ -5,8 +5,21 @@ import { makeAuth, memberAuth, renderWithAuth } from './renderWithAuth';
 import { makeProfile, makeSession } from './authFixtures';
 
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 
 describe('complete application route structure', () => {
+    it('loads the route graph without Supabase environment configuration', async () => {
+        vi.stubEnv('VITE_SUPABASE_URL', '');
+        vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
+        vi.resetModules();
+        try {
+            const routes = await import('@/app/router');
+            expect(routes.AppRoutes).toBeTypeOf('function');
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
     it.each([
         ['/', 'Главная'], ['/recipes', 'Все рецепты'], ['/recipes/new', 'Добавление рецепта'],
         ['/recipes/pie', 'Просмотр рецепта'], ['/recipes/pie/edit', 'Редактирование рецепта'], ['/random', 'Случайное блюдо']
