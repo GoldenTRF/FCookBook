@@ -83,7 +83,7 @@ describe('release entry workflow', () => {
         const release = releaseWorkflow();
         const publish = release.jobs?.publish;
         expect(publish?.needs).toEqual(['select', 'verify']);
-        expect(publish?.permissions).toEqual({ contents: 'write', issues: 'write', 'pull-requests': 'read', actions: 'read' });
+        expect(publish?.permissions, 'publication must be able to update labels on the merged Release PR').toEqual({ contents: 'write', issues: 'write', 'pull-requests': 'write', actions: 'read' });
         expect(publish?.outputs).toEqual({ release_created: '${{ steps.publish.outputs.release_created }}',
             tag: '${{ steps.publish.outputs.tag }}', revision: '${{ steps.publish.outputs.revision }}' });
         expect(publish?.steps?.[0]).toMatchObject({ uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
