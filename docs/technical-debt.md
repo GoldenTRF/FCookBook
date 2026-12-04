@@ -22,6 +22,8 @@ Snapshot 2026-12-03, updated 2026-12-04 after local PR/CI integration. P0: confi
 
 ## Exposure and evidence
 
+Issue #21 implements ingredient lifecycle and catalog administration after owner-confirmed Red. Green, live authorization and visual acceptance remain pending. Mixed saves and catalog mutations serialize through a transaction advisory lock. See the [implementation record](verification/ingredient-management-implementation-2026-12-04.md).
+
 Initial handover used saved audit evidence; R2 refreshed it before and after the fix and independently verified the final installed tree. The three high entries originally propagated [one ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr); final npm audit reports zero. Miniflare/jsdom resolve external ws 8.23.1; static deployed assets do not run this tooling. The embedded Miniflare copy remains a separate assessment because neither the scoped override nor registry audit rewrites it. No force fix, major downgrade or broad override was used.
 
 [Supabase updateUser](https://supabase.com/docs/reference/javascript/auth-updateuser) supports email updates generally; that does not prove the current project's settings permit invariant bypass. Isolated investigation is required.

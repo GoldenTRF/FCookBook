@@ -6,6 +6,7 @@ import { deferred, makeProfile, makeSession } from './authFixtures';
 import type { UserProfile, UserStatus } from '@/types/auth';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 const service = vi.hoisted(() => ({ getUsers: vi.fn(), reviewUser: vi.fn() }));
 const deletion = vi.hoisted(() => ({ deleteUser: vi.fn() }));
 vi.mock('../src/services/auth', () => ({ authService: service }));
@@ -14,7 +15,7 @@ vi.mock('../src/services/recipes', async () => {
     const { MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
         listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
-        createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+        createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });
 

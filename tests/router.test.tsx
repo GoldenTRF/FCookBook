@@ -6,12 +6,13 @@ import { makeProfile, makeSession } from './authFixtures';
 
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('../src/services/recipes', async () => {
     const { makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
         listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
         listCategories: vi.fn().mockResolvedValue(categories), searchIngredients: vi.fn().mockResolvedValue([]),
-        createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+        createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });
 

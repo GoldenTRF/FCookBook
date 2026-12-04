@@ -42,12 +42,24 @@ export async function waitForLock(container, applicationName) {
 }
 export const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const asUser = n => `SET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${uid(n)}',true);`;
+export const flourId = '20000000-0000-4000-8000-000000000001';
 export const capabilities = `DO $$ BEGIN
     IF to_regprocedure('public.save_recipe(uuid,text,text,text[],uuid[],jsonb)') IS NULL
         OR to_regprocedure('public.get_recipe(uuid)') IS NULL
         OR to_regprocedure('public.delete_recipe(uuid)') IS NULL
         OR to_regprocedure('public.create_ingredient(text)') IS NULL THEN
         RAISE EXCEPTION 'Recipe feature missing: expected authorized recipe and ingredient RPC capabilities';
+    END IF;
+END $$;`;
+export const mixedCapabilities = `DO $$ BEGIN
+    IF to_regprocedure('public.save_recipe(uuid,text,text,text[],jsonb,jsonb)') IS NULL THEN
+        RAISE EXCEPTION 'Missing mixed ingredient RPC: save_recipe with p_ingredients jsonb';
+    END IF;
+END $$;`;
+export const adminIngredientCapabilities = `DO $$ BEGIN
+    IF to_regprocedure('public.rename_ingredient(uuid,text)') IS NULL OR
+       to_regprocedure('public.delete_ingredient(uuid)') IS NULL THEN
+        RAISE EXCEPTION 'Missing ingredient administration RPCs: rename_ingredient and delete_ingredient';
     END IF;
 END $$;`;
 export const helpers = `CREATE FUNCTION pg_temp.assert_true(value boolean, message text) RETURNS void LANGUAGE plpgsql AS $$
@@ -58,8 +70,17 @@ BEGIN
     BEGIN EXECUTE statement; EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS actual = RETURNED_SQLSTATE; END;
     IF actual IS DISTINCT FROM expected THEN RAISE EXCEPTION 'Expected SQLSTATE %, received % for %', expected, coalesce(actual,'success'), left(statement,120); END IF;
 END $$;`;
-export const save = (title = "'Пирог'", extra = {}) => `public.save_recipe(${extra.id ?? 'NULL'},${title},${extra.description ?? "''"},${extra.categories ?? "ARRAY['dessert']::text[]"},${extra.ingredients ?? "ARRAY[(public.create_ingredient('Мука')->>'id')::uuid]"},${extra.links ?? "'[]'::jsonb"})`;
+export const save = (title = "'Пирог'", extra = {}) => `public.save_recipe(
+        p_recipe_id => ${extra.id ?? 'NULL'}, p_title => ${title}, p_description => ${extra.description ?? "''"},
+        p_category_ids => ${extra.categories ?? "ARRAY['dessert']::text[]"},
+        p_ingredient_ids => ${extra.ingredients ?? `ARRAY['${flourId}']::uuid[]`}, p_links => ${extra.links ?? "'[]'::jsonb"})`;
 export const literal = text => "'" + text.replaceAll("'", "''") + "'";
+export const selections = rows => `${literal(JSON.stringify(rows))}::jsonb`;
+export const saveMixed = (title = "'Пирог'", extra = {}) => `public.save_recipe(
+        p_recipe_id => ${extra.id ?? 'NULL'}, p_title => ${title}, p_description => ${extra.description ?? "''"},
+        p_category_ids => ${extra.categories ?? "ARRAY['dessert']::text[]"},
+        p_ingredients => ${extra.ingredients ?? selections([{ name: 'Корица' }])}, p_links => ${extra.links ?? "'[]'::jsonb"})`;
+export const seedFlour = `INSERT INTO public.ingredients(id, name) VALUES ('${flourId}', 'Мука');`;
 export function caseSql(container, body) {
-    return sql(container, `BEGIN; ${capabilities} ${helpers} ${body} ROLLBACK;`);
+    return sql(container, `BEGIN; ${capabilities} ${helpers} ${seedFlour} ${body} ROLLBACK;`);
 }

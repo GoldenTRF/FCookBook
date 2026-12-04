@@ -17,7 +17,7 @@ vi.mock('../src/services/recipes', async () => {
     const { MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
         listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
-        createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+        createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });
 vi.mock('../src/lib/supabase', () => ({ supabase: { auth: {

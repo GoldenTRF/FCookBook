@@ -33,6 +33,11 @@ const linkSchema = z.object({
     label: byteLimitedString(100)
 });
 
+const ingredientSelectionSchema = z.union([
+    z.strictObject({ id: z.uuid() }),
+    z.strictObject({ name: ingredientNameSchema })
+]);
+
 export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object({
     title: byteLimitedString(100).refine(value => value.length > 0, { message: 'Title is required' }),
     description: byteLimitedString(300),
@@ -40,8 +45,10 @@ export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object({
         values => new Set(values).size === values.length,
         { message: 'Categories must be unique' }
     ),
-    ingredient_ids: z.array(z.uuid()).min(1).refine(
-        values => new Set(values).size === values.length,
+    ingredients: z.array(ingredientSelectionSchema).min(1).refine(
+        values => new Set(values.map(value => 'id' in value
+            ? `id:${value.id.toLowerCase()}`
+            : `name:${value.name.toLowerCase()}`)).size === values.length,
         { message: 'Ingredients must be unique' }
     ),
     links: z.array(linkSchema)

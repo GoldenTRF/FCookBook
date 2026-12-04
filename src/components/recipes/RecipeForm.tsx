@@ -21,23 +21,22 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
     const [links, setLinks] = useState<RecipeLink[]>(recipe?.links ?? []);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
-    const [ingredientBusy, setIngredientBusy] = useState(false);
     const savingRef = useRef(false);
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const allowed = profile?.status === 'approved' && (!recipe || canModifyRecipe(profile, recipe.created_by));
-    const disabled = saving || ingredientBusy || !allowed;
+    const disabled = saving || !allowed;
     async function submit(event: FormEvent) {
         event.preventDefault();
         if (savingRef.current || disabled) return;
-        const draft = recipeDraftSchema.safeParse({ title, description, category_ids: categories.map(item => item.id), ingredient_ids: ingredients.map(item => item.id), links });
+        const draft = recipeDraftSchema.safeParse({ title, description, category_ids: categories.map(item => item.id), ingredients: ingredients.map(item => item.id.startsWith('draft:') ? { name: item.name } : { id: item.id }), links });
         if (!draft.success) {
             const messages: Record<string, string> = {};
             const fieldMessages: Record<string, string> = {
                 title: 'Введите название блюда: не более 100 байт.',
                 description: 'Краткое описание должно содержать не более 300 байт.',
                 category_ids: 'Выберите хотя бы одну категорию.',
-                ingredient_ids: 'Выберите хотя бы один ингредиент.',
+                ingredients: 'Выберите хотя бы один ингредиент.',
                 links: 'Проверьте ссылки: абсолютный HTTP(S) URL до 2048 символов, название до 100 байт.'
             };
             for (const issue of draft.error.issues) {
@@ -53,7 +52,9 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
         } catch (error) {
             if (active.current) {
                 if (error instanceof RecipeSavedReadError) navigate(`/recipes/${error.recipeId}`);
-                else setErrors({ form: 'Не удалось сохранить рецепт. Попробуйте ещё раз.' });
+                else setErrors({ form: typeof error === 'object' && error !== null && 'code' in error && error.code === '23503'
+                    ? 'Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.'
+                    : 'Не удалось сохранить рецепт. Попробуйте ещё раз.' });
             }
         } finally { savingRef.current = false; if (active.current) setSaving(false); }
     }
@@ -75,10 +76,10 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                 <CategoryPicker selected={categories} disabled={disabled} onSelect={item => setCategories(current => current.some(value => value.id === item.id) ? current : [...current, item])} />
                 {errors.category_ids && <p id="categories-error" className="text-sm text-destructive">{errors.category_ids}</p>}
             </section>
-            <section aria-labelledby="ingredients-heading" aria-describedby={errors.ingredient_ids ? 'ingredients-error' : undefined} className="space-y-3"><h2 id="ingredients-heading" className="font-medium">Ингредиенты</h2>
+            <section aria-labelledby="ingredients-heading" aria-describedby={errors.ingredients ? 'ingredients-error' : undefined} className="space-y-3"><h2 id="ingredients-heading" className="font-medium">Ингредиенты</h2>
                 <RecipeChips items={ingredients} disabled={disabled} onRemove={id => setIngredients(current => current.filter(item => item.id !== id))} />
-                <IngredientPicker selected={ingredients} disabled={disabled} onBusy={setIngredientBusy} onSelect={item => setIngredients(current => current.some(value => value.id === item.id) ? current : [...current, item])} />
-                {errors.ingredient_ids && <p id="ingredients-error" className="text-sm text-destructive">{errors.ingredient_ids}</p>}
+                <IngredientPicker selected={ingredients} disabled={disabled} onSelect={item => setIngredients(current => current.some(value => value.id === item.id || value.name.trim().toLowerCase() === item.name.trim().toLowerCase()) ? current : [...current, item])} />
+                {errors.ingredients && <p id="ingredients-error" className="text-sm text-destructive">{errors.ingredients}</p>}
             </section>
             <section aria-labelledby="links-heading" aria-describedby={errors.links ? 'links-error' : undefined} className="space-y-3"><h2 id="links-heading" className="font-medium">Ссылки</h2>
                 {links.map((link, index) => <div key={index} className="space-y-3 rounded-xl border p-4">
@@ -91,7 +92,7 @@ export function RecipeForm({ recipe }: { recipe?: Recipe }) {
                 <RecipeLinks links={links} />
             </section>
         </fieldset>
-        <div className="flex justify-between gap-3 border-t pt-5"><Button type="button" variant="destructive" disabled={saving || ingredientBusy} onClick={() => navigate(recipe ? `/recipes/${recipe.id}` : '/recipes')}>Отмена</Button>
+        <div className="flex justify-between gap-3 border-t pt-5"><Button type="button" variant="destructive" disabled={saving} onClick={() => navigate(recipe ? `/recipes/${recipe.id}` : '/recipes')}>Отмена</Button>
             <Button type="submit" disabled={disabled}>{recipe ? 'Сохранить' : 'Создать'}</Button>
         </div>
         {saving && <p role="status" className="text-sm text-muted-foreground">Сохранение…</p>}

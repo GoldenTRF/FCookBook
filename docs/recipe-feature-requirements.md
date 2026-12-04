@@ -1,5 +1,7 @@
 # Recipes — issue #11 requirements
 
+Issue #21 supersedes this document's immediate creation requirements. See [ingredient management](ingredient-management-requirements.md) for save-time persistence and catalog administration.
+
 Status: **Owner-approved requirements; owner-confirmed behavioral Red and automated Green; visual/live acceptance pending.** Prepared 2026-12-04 on `feat/11-add-dish-creation`. All D1–D6 decisions below are agreed. The owner's current feature request expands the earlier minimal adding-dishes scope to listing, categories, editing and deletion. The approved request supersedes ADR 0003's shared edit/delete permissions: approved members read all recipes but modify only their own; approved administrators modify any recipe. Existing current requirements/ADR are maintained consistently by the coordinator.
 
 ## Evidence and protected boundaries

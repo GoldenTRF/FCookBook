@@ -18,6 +18,7 @@ const appLinks = [
 ];
 const adminLinks = [
     { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
+    { to: '/admin/ingredients', label: 'Ингредиенты', icon: BookOpen },
     { to: '/admin/users', label: 'Пользователи', icon: Users },
     { to: '/recipes', label: 'Вернуться к рецептам', icon: BookOpen }
 ];
