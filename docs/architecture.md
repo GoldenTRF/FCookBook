@@ -13,6 +13,7 @@ Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration;
 | src/lib/supabase.ts | Single browser SDK client; two required Vite values |
 | src/services/auth.ts | Username mapping, auth, own profile, complete paginated user listing, review RPC |
 | src/services/admin-users.ts | Browser invocation of confirmed server-side account deletion |
+| src/types/recipes.ts, src/lib/recipe-rules.ts, src/services/recipes.ts | Recipe contracts, UTF-8 validation, complete paginated reads and authorized RPC; distinguish committed saves from failed canonical reads |
 | src/contexts/AuthProvider.tsx | Sessions, verified profile, derived access, loading/error and request revision protection |
 | AuthContext / useAuth | Typed contract and provider-bound hook |
 | src/lib/auth-rules.ts, auth-schemas.ts, auth-errors.ts | Shared rules, Zod validation, safe Russian messages |
@@ -23,7 +24,9 @@ Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration;
 | src/pages/admin/UsersPage.tsx | Status tabs, profile table, review/deletion actions and authoritative refresh |
 | src/components/admin/DeleteUserButton.tsx | Confirmed deletion, pending/error states and rightmost trash action |
 | supabase/functions/admin-delete-user | Server-only Auth deletion with caller-scoped profile reads |
-| PlaceholderPage | Metadata-based recipe/admin-overview placeholders |
+| src/pages/recipes, src/components/recipes | Recipe editor, dictionary pickers, list and blocking detail/deletion dialogs; account-keyed state and stale response protection |
+| supabase/migrations/20261204000100_recipes.sql | Prepared recipe/dictionary schema, approved-only RLS, creator/admin RPC and atomic writes; remote application pending |
+| PlaceholderPage | Home/random-meal/admin-overview placeholders |
 
 AuthProvider internally distinguishes initialization/profile/operation loading and exposes one isLoading. Request/auth/identity revisions prevent stale results from restoring superseded sessions/profiles. Profile ID must match the authenticated user. Auth callbacks are synchronous; profile requests defer beyond the SDK callback lock. Cleanup unsubscribes and invalidates work under StrictMode. Approved/admin flags require the current user's approved profile; role alone is insufficient.
 
@@ -47,7 +50,9 @@ Forms preserve values across operations and prevent duplicate submissions. Missi
 | --- | --- | --- |
 | Guest | /login, /register | Forms |
 | Authenticated | /account/status | Pending/rejected/blocked, profile recovery, refresh/logout |
-| Approved | /, /recipes, /recipes/new, /recipes/:id, /recipes/:id/edit, /random | Placeholders |
+| Approved | /, /random | Placeholders |
+| Approved | /recipes, /recipes/:id | Shared list and blocking detail dialog |
+| Approved | /recipes/new, /recipes/:id/edit | Creation; editing additionally requires creator or approved admin |
 | Approved admin | /admin | Overview placeholder |
 | Approved admin | /admin/users | User administration |
 | Any | * | Not found |
@@ -62,7 +67,7 @@ Issue #9 adds `AppVersion` below the login button and within the shared logout c
 
 ## Backend inventory — owner-provided SQL inspection, not a migration baseline
 
-Issue #10 adds an Edge Function under `supabase/functions`; no migrations or generated DB types exist. On 2026-12-04 the owner supplied catalog screenshots and complete function definitions. Captured objects:
+Issue #10 adds an Edge Function under `supabase/functions`; issue #11 now adds the first prepared recipe migration. No generated DB types exist. On 2026-12-04 the owner supplied catalog screenshots and complete function definitions. Captured existing objects:
 
 - public.user_role: admin/member; public.user_status: pending/approved/rejected/blocked.
 - public.profiles: auth-linked UUID id, unique username, role, status, created_at, reviewed_at, reviewed_by.
@@ -74,7 +79,7 @@ Issue #10 adds an Edge Function under `supabase/functions`; no migrations or gen
 - `handle_new_user` checks the exact synthetic identifier and creates member/pending independently of client metadata. The shown registration trigger runs AFTER INSERT on auth.users.
 - Supabase migration history relation is absent. No remote schema changes were made for issue #10.
 
-The captured inventory is targeted evidence, not a complete replayable baseline. Index inventory beyond shown constraints, unrelated objects, Auth update settings and real authorization/deletion execution are not established by it. Preserve the inspected FK/security contracts; capture a complete baseline before migrations. Future recipes are shared; recipe schema/Storage/Realtime are not implemented.
+The captured inventory is targeted evidence, not a complete replayable baseline. Index inventory beyond shown constraints, unrelated objects, Auth update settings and real authorization/deletion execution are not established by it. Preserve the inspected FK/security contracts. Issue #11's owner SQL inventory lists only `public.profiles` and no migration-history relation. A versioned recipe migration is prepared: six RLS-protected tables, fixed categories, shared ingredients and four authorized RPCs for canonical reads, atomic writes and creator/approved-admin changes. Author deletion nulls the creator reference while preserving recipes. See [contracts](recipe-feature-requirements.md) and [database application/verification](verification/recipes-database-2026-12-04.md). Owner-confirmed isolated Red precedes implementation; Green and remote application are pending. Storage/Realtime remain unimplemented.
 
 ## Infrastructure and verification
 
@@ -83,6 +88,8 @@ Origin identifies GoldenTRF/FCookBook through a local SSH alias. A subsequent re
 Actual config is **wrangler.json**, not jsonc: fcookbook, workers_dev true, compatibility date 2026-12-03, dist assets, SPA fallback. Builds triggers/branch/history are separate remote settings. Vite values are build-time substitutions. Local CI and release preparation now include Release Please configuration, an exact-candidate publisher, retained-artifact deployment code and generated JSON metadata. The reusable/manual deploy workflow is implemented; hosted activation remains outstanding. Final verification evidence is in the [deployment report](verification/deploy-automation-2026-12-04.md). See [ADR 0005](decisions/0005-exact-candidate-publication.md) and [cutover](github-cloudflare-setup.md).
 
 npm test runs Vitest/jsdom/Testing Library plus strict test TS; build runs project TS. Initial handover checks passed 224 tests/15 files; R1/R2 reached 235 tests/17 files. Local R3/R4 integration and the 2026-12-04 continuation independently passed 289 tests/19 files, strict TS, lint/build and dependency-tree/audit. All 50 AuthProvider tests remain. App integration mocks service/client boundaries; no DB/RLS test target exists.
+
+Issue #11 supersedes that earlier test-target inventory: `node tests/recipes-db/run.mjs --container fcookbook-recipes-test-11` now runs real authorization/atomicity/concurrency assertions in a guarded disposable PostgreSQL container. The owner confirmed its initial 25-fail/1-pass Red; post-implementation 26-case Green is pending. The separate recipe/router Vitest package contains 143 cases, initial owner-confirmed Red 101-fail/42-pass. Existing Auth/admin integration fixtures mock the new recipe-service boundary; neither test layer substitutes for owner live Supabase and visual acceptance.
 
 R1 pins Node 24.23.0 and records Node/npm engines without replacing system Node. R2 preserves application dependency versions, repairs AJV placement for its incompatible consumers and uses an exact-Miniflare override for external ws 8.23.1. Real protocol/backpressure regression tests run without sockets using controlled transport. Miniflare's embedded ws code remains a separate risk assessment; see [evidence and override removal condition](verification/dependency-remediation-2026-12-03.md).
 

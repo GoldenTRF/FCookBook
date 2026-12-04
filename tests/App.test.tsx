@@ -4,13 +4,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/contexts/AuthProvider';
 import { ThemeProvider } from '@/contexts/ThemeProvider';
 import App from '@/App';
+import { recipeService } from '@/services/recipes';
 import { makeProfile, makeSession } from './authFixtures';
+import { categories, makeRecipe } from './recipeFixtures';
 
 const mocks = vi.hoisted(() => ({
     service: { getSession: vi.fn(), getProfile: vi.fn(), signIn: vi.fn(), signUp: vi.fn(), signOut: vi.fn() },
     unsubscribe: vi.fn()
 }));
 vi.mock('../src/services/auth', () => ({ authService: mocks.service }));
+vi.mock('../src/services/recipes', async () => {
+    const { MockRecipeSavedReadError } = await import('./recipeFixtures');
+    return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
+        listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
+        createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    } };
+});
 vi.mock('../src/lib/supabase', () => ({ supabase: { auth: {
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe: mocks.unsubscribe } } })
 } } }));
@@ -20,6 +29,10 @@ beforeEach(() => {
     window.history.replaceState({}, '', '/');
     localStorage.clear();
     mocks.service.getSession.mockResolvedValue(null);
+    vi.mocked(recipeService.listRecipes).mockResolvedValue([makeRecipe()]);
+    vi.mocked(recipeService.getRecipe).mockResolvedValue(makeRecipe());
+    vi.mocked(recipeService.listCategories).mockResolvedValue(categories);
+    vi.mocked(recipeService.searchIngredients).mockResolvedValue([]);
 });
 function start(path = '/') {
     window.history.replaceState({}, '', path);

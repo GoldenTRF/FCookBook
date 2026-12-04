@@ -6,6 +6,14 @@ import { makeProfile, makeSession } from './authFixtures';
 
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
+vi.mock('../src/services/recipes', async () => {
+    const { makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
+    return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
+        listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
+        listCategories: vi.fn().mockResolvedValue(categories), searchIngredients: vi.fn().mockResolvedValue([]),
+        createIngredient: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    } };
+});
 
 describe('complete application route structure', () => {
     it('loads the route graph without Supabase environment configuration', async () => {
@@ -21,12 +29,26 @@ describe('complete application route structure', () => {
     });
 
     it.each([
-        ['/', 'Главная'], ['/recipes', 'Все рецепты'], ['/recipes/new', 'Добавление рецепта'],
-        ['/recipes/pie', 'Просмотр рецепта'], ['/recipes/pie/edit', 'Редактирование рецепта'], ['/random', 'Случайное блюдо']
+        ['/', 'Главная'], ['/random', 'Случайное блюдо']
     ])('renders the approved member placeholder %s', (path, title) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(screen.getByRole('heading', { name: title })).toBeTruthy();
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
+        expect(screen.getByTestId('location').textContent).toBe(path);
+    });
+    it.each([
+        ['/recipes', 'heading', 'Все рецепты'], ['/recipes/new', 'textbox', 'Название блюда'],
+        ['/recipes/pie', 'dialog', 'Пирог'], ['/recipes/pie/edit', 'textbox', 'Название блюда']
+    ])('renders the approved recipe route %s', async (path, role, name) => {
+        renderWithAuth(<AppRoutes />, memberAuth(), path);
+        expect(await screen.findByRole(role, { name })).toBeTruthy();
+        expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
+        expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
+        if (path === '/recipes/pie') {
+            expect(screen.queryByRole('navigation')).toBeNull();
+        } else {
+            expect(screen.getAllByRole('navigation')).toHaveLength(1);
+        }
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin page %s in one shell', async (path, title) => {
@@ -43,12 +65,12 @@ describe('complete application route structure', () => {
         expect(screen.getByRole('heading', { name: title })).toBeTruthy();
         expect(screen.queryByRole('navigation')).toBeNull();
     });
-    it('restores the requested nested route after authentication finishes', () => {
+    it('restores the requested nested route after authentication finishes', async () => {
         const { rerenderAuth } = renderWithAuth(<AppRoutes />, makeAuth(), '/recipes/pie/edit?source=saved#ingredients');
         expect(screen.getByTestId('location').textContent).toBe('/login');
         rerenderAuth(memberAuth());
         expect(screen.getByTestId('location').textContent).toBe('/recipes/pie/edit?source=saved#ingredients');
-        expect(screen.getByRole('heading', { name: 'Редактирование рецепта' })).toBeTruthy();
+        expect(await screen.findByRole('textbox', { name: 'Название блюда' })).toBeTruthy();
     });
     it('keeps pending users on status until they are approved without a redirect loop', () => {
         const pending = makeAuth({ session: makeSession(), profile: makeProfile({ status: 'pending' }), isAuthenticated: true });

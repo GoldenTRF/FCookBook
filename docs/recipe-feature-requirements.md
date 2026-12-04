@@ -1,0 +1,188 @@
+# Recipes — issue #11 requirements
+
+Status: **Owner-approved requirements; owner-confirmed behavioral Red and automated Green; visual/live acceptance pending.** Prepared 2026-12-04 on `feat/11-add-dish-creation`. All D1–D6 decisions below are agreed. The owner's current feature request expands the earlier minimal adding-dishes scope to listing, categories, editing and deletion. The approved request supersedes ADR 0003's shared edit/delete permissions: approved members read all recipes but modify only their own; approved administrators modify any recipe. Existing current requirements/ADR are maintained consistently by the coordinator.
+
+## Evidence and protected boundaries
+
+Source inspection: `/recipes`, `/recipes/new`, `/recipes/:id` and `/recipes/:id/edit` currently render placeholders. React/Router, React Hook Form/Zod, Radix and Lucide are available. Supabase Auth/profile guards and the administration backend exist. No recipe service/types/schema/migrations or database integration-test target exist locally. The owner supplied read-only catalog evidence: `public_tables = [profiles]`, `migration_history = NULL`; no existing public recipe tables were reported. Previous profile catalog capture is not a complete replayable database baseline.
+
+Preserve AuthProvider race protection, approved-admin semantics, synthetic username authentication, profile RLS and hard account deletion. Browser permissions are presentation only. Current database authorization must enforce access on every operation, including after the UI becomes stale. Do not add dependencies, Storage, photographs, quantities, cooking steps, search/discovery, Realtime or a general cache without a separate requirement. Ingredient lookup is in scope; recipe search is not.
+
+## Owner-approved decisions
+
+| ID | Decision | Confirmed requirement |
+| --- | --- | --- |
+| D1 | Byte limits versus character counters | **Approved:** UTF-8 byte limits (title 100, description 300, ingredient 30) in browser and database; show used/max **bytes**, including Cyrillic/emoji correctly. |
+| D2 | Required fields | **Approved:** nonblank title required; description and links optional; at least one category and ingredient required. Trim surrounding whitespace on text values; preserve internal whitespace. Empty optional description/label uses the empty string. |
+| D3 | Link policy | **Approved:** absolute HTTP/HTTPS URLs only, maximum 2048 characters; optional label maximum 100 UTF-8 bytes. These are application limits, not a universal URL standard. Preserve submitted link order. |
+| D4 | Deleting a recipe creator's account | **Approved:** keep recipes and shared ingredients; nullable creator reference becomes null. Only approved administrators can modify recipes without a creator. Preserve the existing account deletion flow. |
+| D5 | Backend design | **Approved:** versioned PostgreSQL migration, relational recipe/category/ingredient/link records, current-profile authorization through RLS/authorized RPC and atomic recipe writes. No extra application server. Owner inspects/applies database changes. |
+| D6 | Small UI/lookup details | **Approved:** `Отмена` left, `Создать`/`Сохранить` right; desktop modal 60% of page content width and near-full-width mobile; category `Десерт`; case-insensitive ingredient substring search and case-insensitive trimmed uniqueness. |
+
+**Already specified:** selecting a new ingredient in the picker creates it in the shared database immediately and adds it to the unsaved recipe. Cancelling a recipe does not delete that reusable ingredient. Creation failure must not pretend the ingredient was persisted. Concurrent attempts to create the same normalized name must resolve to the same shared ingredient, not duplicate entries.
+
+**Chosen route/order defaults:** newest recipes first, stable ID tie-breaker; `/recipes/:id` opens the detail modal over the list even on direct navigation; closing or `Назад` goes to `/recipes`; `/recipes/:id/edit` opens a prefilled editor; cancelling editing returns to that recipe detail, cancelling creation returns to `/recipes`. New recipe save opens its detail; edit save returns to the refreshed detail.
+
+No arbitrary maximum number of recipes, links, categories or selected ingredients is approved. The category set is finite. Any additional payload/service limits must be disclosed and approved before dependent implementation.
+
+## A. Database and authorization
+
+Required behavior:
+
+- Only authenticated users with a **current approved profile** can read recipes, category options and shared ingredient data, create dishes or add shared ingredients. Administrator privileges require approved status, as in existing `is_admin()`.
+- The database derives recipe authorship from authenticated identity. A caller cannot forge or later change the creator, bypass field validation, or modify another member's recipe by calling the API directly.
+- Only the current creator or an approved administrator can update/delete a recipe. Deny guests, pending/rejected/blocked accounts and unrelated approved members. Deletion of creator accounts follows D4.
+- Persist title, description, creator, category memberships, selected ingredient memberships and ordered links. Include stable identity and timestamps needed by the chosen API; exact schema still requires the remote inventory; D5 design is approved.
+- Seed exactly these selectable categories: `Завтрак`, `Обед`, `Ужин`, `Первое`, `Второе`, `Закуска`, `Перекус`, `Десерт`, `Напиток` (D6 spelling).
+- Ingredients are a shared reusable dictionary. A recipe cannot attach the same ingredient/category twice. New-ingredient persistence is independent of the later recipe save, as specified above.
+- Recipe create/update must be atomic across the recipe and its memberships/links. An invalid/denied/failed write leaves no partial recipe or partially replaced relationships. Deletion removes recipe-owned relationships and links, while retaining shared categories/ingredients.
+- Enforce agreed UTF-8 byte, empty-value, link and category/ingredient-reference constraints at the backend, not only in form validation.
+- Migration must preserve existing accounts/data/authorization. Capture prerequisites and provide owner execution and rollback/recovery instructions; do not repair migration history or push remotely automatically.
+
+Backend acceptance requires real database tests against an isolated database, including forged requests, status revocation, cross-owner writes, invalid payloads, concurrent ingredient creation, atomic rollback and account deletion compatibility. Mocked frontend SDK tests cannot establish RLS correctness. Establish the minimum DB test mechanism before dependent implementation; the owner runs substantial provisioning/database commands.
+
+### Minimal owner-provided read-only inventory before schema design
+
+Run in the intended Supabase SQL Editor; return results, not secrets:
+
+```sql
+select n.nspname as schema_name, c.relname as object_name, c.relkind,
+       c.relrowsecurity, c.relforcerowsecurity
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm')
+order by c.relname;
+
+select to_regclass('supabase_migrations.schema_migrations') as migration_history;
+```
+
+Completed owner evidence: `public_tables = [profiles]`, `migration_history = NULL`. The new public recipe tables have no name collision in this captured inventory. Preserve captured profile/function contracts; this targeted evidence is not a full database dump.
+
+If recipe-related objects already exist, capture their columns, constraints, grants, policies, triggers and called functions before proposing a migration. If migration history exists, inspect its versions/names separately. The absence of a local migration is not evidence that a remote object is absent.
+
+## B. Domain validation and browser API
+
+- Use the explicit contract below for recipe summaries, full recipes, drafts, categories, ingredients and links. Database authorization remains authoritative.
+- Recipe list returns complete visible results without silent server-limit truncation. Use the newest-first/ID-tie ordering above; use the pagination contract below; do not silently invent a hard recipe cap.
+- Detail reads return the requested recipe, with category/ingredient/link data. Missing/deleted recipes produce an actionable not-found state.
+- Create/update/delete await backend confirmation. Do not announce success or remove data optimistically before the backend accepts the operation.
+- New ingredient lookup returns existing matches; show the entered-value creation option **only** when no exact normalized ingredient exists. Creation selects the returned persistent identity. Existing ingredients are selectable and selected ingredients can be removed from the draft.
+- Input validation covers agreed boundaries, multibyte text, whitespace, optional/empty link labels, safe links and duplicate selections. A missing label displays the URL; a present label displays the label while linking to the URL.
+- Safe Russian errors preserve the editable draft and allow retry; prevent duplicate submissions. Ignore obsolete list/detail/lookup results after navigation, account changes or a newer request. A failed mutation must not fabricate saved state.
+- Never render external labels as HTML. Link navigation must not execute script/data protocols. New-tab behavior, if chosen, must protect the opener.
+
+## C. Creation/editing UI
+
+- Replace only approved recipe placeholders; existing shell/navigation and theme behavior remain.
+- Title and optional description: ordinary labeled input controls, label upper left with clear foreground, agreed usage/max counter upper right in muted color. Accessible association and validation messages are required.
+- Categories: add-category popover with fixed options and multi-select; each selected category is a pill with fully rounded border and text of its own stable color. Provide legible light/dark variants and non-color selection cues.
+- Ingredients: separate section and add-ingredient popover with search. Existing matches and conditional new-value creation option follow B. Selected ingredient chips share one color. Loading/error/no-results and keyboard/touch behavior must work.
+- Links: separate section; allow adding/editing/removing URL and optional label, preserve order, render valid links as accent-colored named buttons using the URL fallback. Exact link limits follow D3.
+- Footer: red `Отмена`, green `Создать`; editing preloads all persisted fields and uses green `Сохранить`. Footer alignment follows D6. Cancel causes no recipe write; previously created shared ingredients remain.
+- Keep fields on validation/API failure; disable conflicting operations during submission; announce errors and success accessibly. Successful creation/update refreshes the visible canonical data.
+
+## D. Recipe list and detail UI
+
+- `Все рецепты` shows the recipes visible to approved users as simple rectangular theme-colored cards, title above short description. Title becomes slightly but visibly brighter on hover; keyboard focus provides an equivalent visible cue.
+- Activating a card opens a blocking modal detail card, dims the background and prevents interaction with background content. Desktop width is 60% of the available page-content container; mobile adaptation follows D6. Long content scrolls inside the available viewport.
+- Upper-left `Назад` includes a default chevron-left icon (no arrow shaft). Display the creation fields as read-only content with category/ingredient/link treatments retained.
+- Only creator/approved administrator sees bottom-left `Удалить` and `Редактировать`. Backend denial still handles stale permissions safely.
+- Delete opens a second accessible confirmation naming the dish. Cancel keeps the dish. Confirm awaits backend deletion, then closes/updates the list. Failure preserves the dish and shows retryable error.
+- Edit opens the prefilled editor; save refreshes detail/list with canonical values. Direct URLs, closing and cancel destinations follow the chosen route defaults above.
+- Include loading, empty, not-found, load/mutation error and retry states. Support keyboard activation, popover/dialog focus management and focus restoration, screen-reader labels, touch, both themes and narrow viewports.
+
+## Shared implementation contract
+
+Names/interfaces below are shared contracts for Test-creator and implementators; implementation files do not exist yet. If inventory reveals conflicting existing objects, coordinator revises the contract before dependent tests/implementation rather than overwriting live objects.
+
+### Types and domain (`src/types/recipes.ts`, `src/lib/recipe-rules.ts`)
+
+```ts
+interface RecipeSummary {
+    id: string; title: string; description: string; created_by: string | null;
+    created_at: string; updated_at: string;
+}
+interface Category { id: string; name: string }
+interface Ingredient { id: string; name: string }
+interface RecipeLink { url: string; label: string }
+interface Recipe extends RecipeSummary {
+    categories: Category[]; ingredients: Ingredient[]; links: RecipeLink[];
+}
+interface RecipeDraft {
+    title: string; description: string;
+    category_ids: string[]; ingredient_ids: string[]; links: RecipeLink[];
+}
+```
+
+Export all types. Fixed category IDs: `breakfast`, `lunch`, `dinner`, `first-course`, `main-course`, `appetizer`, `snack`, `dessert`, `drink`, in the approved Russian display order. Ingredient/recipe IDs are UUID strings. Category display colors live in the UI, not user-editable data.
+
+Export `utf8ByteLength(value: string): number`, `recipeDraftSchema` (Zod schema accepting/normalizing the draft above), and `ingredientNameSchema`. Zod validates required title, byte limits, nonempty unique category/ingredient selections, exact category IDs and links. Ingredient names are nonblank after trimming; matching/uniqueness is case-insensitive after trimming, with original display case retained. URL limit counts Unicode characters; browser and database agree. No title truncation or silent invalid-value coercion. Browser edit authorization derives from the current `useAuth` profile and immutable `created_by`; server repeats authorization independently.
+
+### Browser service (`src/services/recipes.ts`)
+
+Export `recipeService` with Promise methods:
+
+```ts
+listRecipes(): Promise<RecipeSummary[]>;
+getRecipe(id: string): Promise<Recipe | null>;
+listCategories(): Promise<Category[]>;
+searchIngredients(query: string): Promise<Ingredient[]>;
+createIngredient(name: string): Promise<Ingredient>;
+createRecipe(draft: RecipeDraft): Promise<Recipe>;
+updateRecipe(id: string, draft: RecipeDraft): Promise<Recipe>;
+deleteRecipe(id: string): Promise<void>;
+```
+
+SDK boundary errors reject; UI maps them to safe Russian feedback. Missing detail returns null. Create/update return the canonical detail after successful save, not a fabricated local object. If the save RPC confirms an ID but the detail reload fails or returns null, reject with exported `RecipeSavedReadError` carrying readonly `recipeId: string` and the original `cause`. The editor navigates to the saved detail URL for a read retry instead of offering to repeat creation. A detail reload failure after save is a load error, not proof that the write failed. Delete resolves only on confirmed backend success.
+
+List reads `recipes` summary columns with exact count, `created_at DESC, id ASC`; collect bounded range pages (100 requested rows) until exact count is reached, using actual returned length so a smaller server cap does not truncate results. Reject missing count/stalled/incomplete reads and page errors. Categories read in fixed approved order. Ingredient search trims the query, matches literal case-insensitive substrings (escape SQL wildcard characters), sorts `name ASC, id ASC`, paginates completely using the same count contract, and handles an empty query as all dictionary options. No hidden result cap. Search response staleness is handled by the picker caller.
+
+### Database wire contract
+
+Proposed migration owns `recipes`, `recipe_categories`, `ingredients`, `recipe_category_memberships`, `recipe_ingredient_memberships`, `recipe_links`. `recipes.created_by` references `profiles(id) ON DELETE SET NULL`; recipe-owned children cascade on recipe deletion. Category keys are fixed text IDs; shared ingredient IDs are UUIDs; dictionary normalized-name uniqueness is enforced in PostgreSQL. Recipe summaries expose exactly the fields above. Relationship rows preserve uniqueness; links have an ordinal for submitted order. Detail categories use fixed category order; ingredients preserve selected order for editing.
+
+Authenticated clients receive approved-only RLS SELECT on recipe/dictionary/relationship tables and EXECUTE only on authorized RPC; no direct INSERT/UPDATE/DELETE grant on feature tables. RPC functions use explicit authorization, fully qualified objects and a fixed empty search path. Derive author from `auth.uid()`, never payload metadata. Serialize update/delete against the target recipe row so a concurrent delete cannot produce partial replacement data. Subsequent accepted edits may replace the prior saved version; no separate merge/version conflict UI is introduced.
+
+| RPC | Input | Result |
+| --- | --- | --- |
+| `get_recipe` | `p_recipe_id: uuid` | `jsonb` Recipe object, or null if missing |
+| `save_recipe` | `p_recipe_id: uuid or null`, `p_title: text`, `p_description: text`, `p_category_ids: text[]`, `p_ingredient_ids: uuid[]`, `p_links: jsonb` array of `{url,label}` | UUID of the saved recipe; null input ID means create |
+| `delete_recipe` | `p_recipe_id: uuid` | true after successful deletion |
+| `create_ingredient` | `p_name: text` | `jsonb` Ingredient object; an existing normalized match returns the existing identity |
+
+Use SQLSTATE `42501` for denied access, `22023` for invalid payload/references and `P0002` for missing update/delete targets. `get_recipe` still denies nonapproved callers before exposing any object. SDK error objects stay internal to services/UI error mapping; do not display raw SQL details. Validate the entire save payload before committing any recipe/relationship changes. Ingredient creation remains a separate immediate operation. Database and API-agent contracts must be reviewed together before implementation begins.
+
+### UI entry points and shared ownership
+
+`src/pages/recipes/RecipesPage.tsx` exports `RecipesPage` for `/recipes` and `/recipes/:id`; it renders the list and, for an ID, detail dialog over that list. `src/pages/recipes/RecipeEditorPage.tsx` exports `RecipeEditorPage` for `/recipes/new` and `/recipes/:id/edit`; it derives mode from route ID. Pages have no mandatory external props: router/useAuth/service supply state. Internal components may be split by the sole UI owner without inventing a public API for each widget. Keep `/` and `/random` placeholders. Router tests must mock the new service boundary, preserving importability with no Supabase environment configuration.
+
+Use accessible Russian names: `Название блюда`, `Краткое описание`, `Категории`, `Ингредиенты`, `Ссылки`, `Добавить категорию`, `Добавить ингредиент`, `Поиск ингредиента`, `Добавить ссылку`, `Ссылка`, `Название ссылки`, `Отмена`, `Создать`, `Сохранить`, `Назад`, `Удалить`, `Редактировать`. Detail modal accessible name is the recipe title. Ingredient creation result carries the entered ingredient name; category/ingredient removals have names identifying their target. These names provide behavioral test selectors; tests must not depend on arbitrary component structure or private helpers.
+
+## Isolated database test mechanism
+
+Host `psql` is absent; `/usr/bin/docker` is available, but daemon/image availability has not been checked. Use owner-started disposable PostgreSQL (no package dependency/install): Docker container with an explicit test-only name/database, then `docker exec … psql -v ON_ERROR_STOP=1`. Test-creator owns SQL tests and an explicit Node-built-in runner under `tests/recipes-db/`; the database implementator owns only migration SQL. Runner takes the disposable container name explicitly, applies the existing-auth fixture, optionally applies feature migrations when present, then executes real SQL assertions. Missing feature migration must not abort before assertions or count as behavioral Red: bootstrap only legacy contracts, then assertions explicitly diagnose missing feature capabilities. Missing PostgreSQL/tooling is a blocker, not expected Red. No silently skipped DB success.
+
+The legacy fixture recreates only the captured prerequisite contracts: auth users, authenticated role/JWT `auth.uid()`, profile enum/table/FKs and `is_approved()`/`is_admin()` behavior. It does not implement recipe capabilities. Assertions use distinct disposable approved members/admin and denied statuses, set role/JWT identity, and exercise actual SQL reads/RPC/writes. Transaction rollback isolates normal cases; concurrent ingredient creation/update-delete tests use separate psql sessions and explicit cleanup. Verify real constraints, grants/RLS, RPC denial, payload validation, ownership forgery resistance, cross-owner access, atomic failures and creator deletion. Expose an explicit DB test command separately from Vitest; owner provisioning/test commands and expected assertion counts are supplied with the test package. Do not target or reset the production database. This fixture verifies recipe integration with captured Auth SQL contracts; real Supabase Auth deletion remains an owner live acceptance check.
+
+## Acceptance and test grouping
+
+| Group | Required observable scenarios | Appropriate level |
+| --- | --- | --- |
+| Authorization/persistence | Approved creation/read; denied nonapproved access; owner/admin writes; denied other-owner writes/forged author; atomic create/update/delete; account deletion compatibility; ingredient uniqueness | Real isolated PostgreSQL integration; UI guard tests supplement |
+| Validation | Exact boundaries and overflows for ASCII/Cyrillic/emoji; required values; links/labels/fallback; duplicate memberships | Domain unit plus backend integration |
+| API | Correct payload/results; complete pagination; lookup/new ingredient behavior; safe failures; stale responses and duplicate writes | Service contract/integration |
+| Editor | Fields/counters; all category options; ingredient lookup/create/failure; links; cancel; create/edit/save and retained draft | Testing Library component integration |
+| List/detail | Cards/hover-focus styling; modal open/back/focus; owner/admin controls; confirmation success/failure; refresh; missing/loading/empty/error | Component integration and owner visual/live acceptance |
+| Regression | Existing authentication/admin/navigation; route graph with absent Supabase environment configuration | Existing bounded suites plus owner full regression |
+
+Explicit expected test counts can be stated only after the approved test package is written and reviewed. Do not claim predetermined counts are observed results. Missing dependencies/import typos or zero discovered tests are not behavioral Red.
+
+## Agent handoff and execution gates
+
+1. **Doc-validator:** owns this document only. Owner decisions are agreed. Coordinator updates canonical requirements and ADR consistency; the working isolated DB test execution remains a prerequisite for dependent implementation.
+2. **Test-creator:** receives approved requirements and agreed public interfaces; owns new recipe test files and necessary regression-test changes only. It writes tests first, reports exact commands and predicted Red/Green counts; no feature implementation. The owner executes and confirms actual Red before implementation.
+3. **Implementator — database:** owns new migration/DB tests support, schema/RPC/RLS and DB setup documentation. Must first establish the test mechanism against the captured remote inventory. Publishes agreed wire contracts for frontend agents.
+4. **Implementator — domain/API:** owns new recipe types, validation and service files. Depends on agreed DB contract; no route/UI edits.
+5. **Implementator — UI:** owns new recipe components/pages and recipe routing changes. Depends on agreed typed API; no DB/service/test-owned file edits. UI can proceed concurrently only after interfaces are fixed.
+6. **Coordinator:** assigns disjoint file ownership, reviews real changes/tests/security boundaries, integrates documentation, requests corrections and provides commands. No concurrent edits to shared files. New agents handle subsequent owner-reported Red fixes.
+
+The owner's task-specific requested test-package workflow is recorded above; actual Red remains a prerequisite, and no implementation begins before verified Red. Owner executes full/lengthy checks and all remote changes. Final owner regression commands from repository root remain `npm test`, `npm run lint`, `npm run build`; isolated DB setup/testing and live acceptance commands must be added when the approved backend/test mechanism is known. No commit, push, release or deployment is performed by this requirements phase.

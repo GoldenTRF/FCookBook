@@ -9,13 +9,11 @@ import { AccountStatusPage } from '@/pages/auth/AccountStatusPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { UsersPage } from '@/pages/admin/UsersPage';
+import { RecipesPage } from '@/pages/recipes/RecipesPage';
+import { RecipeEditorPage } from '@/pages/recipes/RecipeEditorPage';
 
 const memberPages = [
     { path: '/', title: 'Главная', description: 'Ваша семейная книга любимых рецептов.' },
-    { path: '/recipes', title: 'Все рецепты', description: 'Рецепты, которыми хочется поделиться с близкими.' },
-    { path: '/recipes/new', title: 'Добавление рецепта', description: 'Здесь можно будет сохранить новый семейный рецепт.' },
-    { path: '/recipes/:id', title: 'Просмотр рецепта', description: 'Здесь появятся ингредиенты и шаги приготовления.' },
-    { path: '/recipes/:id/edit', title: 'Редактирование рецепта', description: 'Здесь можно будет дополнить и уточнить рецепт.' },
     { path: '/random', title: 'Случайное блюдо', description: 'Место для вдохновения, когда хочется приготовить что-то новое.' }
 ];
 const adminPages = [
@@ -31,7 +29,13 @@ export function AppRoutes() {
         <Route element={<AuthenticatedRoute />}>
             <Route element={<AuthLayout />}><Route path="/account/status" element={<AccountStatusPage />} /></Route>
             <Route element={<ApprovedRoute />}>
-                <Route element={<AppLayout />}>{memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}</Route>
+                <Route element={<AppLayout />}>
+                    {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
+                    <Route path="/recipes" element={<RecipesPage />} />
+                    <Route path="/recipes/new" element={<RecipeEditorPage />} />
+                    <Route path="/recipes/:id" element={<RecipesPage />} />
+                    <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />
+                </Route>
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/admin/users" element={<UsersPage />} />
