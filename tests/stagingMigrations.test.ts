@@ -51,6 +51,55 @@ esac
 }
 
 describe('staging migration delivery', () => {
+    it.each([0, 19])('gates the staging manifest upload when delivery exits %i', exitCode => {
+        const path = '.github/workflows/staging-migrations.yml';
+        const document = parseDocument(readFileSync(path, 'utf8'));
+        expect(document.errors).toEqual([]);
+        const steps = document.toJS().jobs.deploy.steps;
+        const deliveryIndex = steps.findIndex((step: { name?: string }) => step.name === 'Apply staging migrations');
+        expect(deliveryIndex).toBeGreaterThan(-1);
+        const delivery = steps[deliveryIndex];
+        const upload = steps[deliveryIndex + 1];
+        expect(upload).toMatchObject({
+            uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
+            with: {
+                name: 'fcookbook-staging-migration-manifest',
+                path: '${{ runner.temp }}/staging-migration-manifest.json',
+                'if-no-files-found': 'error',
+                'retention-days': 14
+            }
+        });
+        expect(upload.if).toBeUndefined();
+        expect(upload.env).toBeUndefined();
+        expect(delivery.shell).toBe('bash');
+        expect(delivery['continue-on-error']).toBeUndefined();
+
+        const directory = mkdtempSync(join(tmpdir(), 'stage-manifest-'));
+        try {
+            const manifest = { revision, migrations: migrations.map(({ name, sha256 }) => ({ name, sha256 })) };
+            const output = JSON.stringify(manifest);
+            writeFileSync(join(directory, 'node'), `#!/bin/bash
+[[ "$#" == 1 && "$1" == scripts/deploy-staging-migrations.mjs ]] || exit 99
+if [[ "${exitCode}" == 0 ]]; then printf '%s\\n' '${output}'; fi
+exit ${exitCode}
+`, { mode: 0o700 });
+            const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', delivery.run], {
+                cwd: directory,
+                env: { PATH: `${directory}:${process.env.PATH}`, RUNNER_TEMP: directory },
+                encoding: 'utf8',
+                timeout: 5000
+            });
+            expect(result.error).toBeUndefined();
+            expect(result.status, result.stderr).toBe(exitCode);
+            if (exitCode === 0) {
+                expect(result.stdout.trim()).toBe(output);
+                expect(JSON.parse(readFileSync(join(directory, 'staging-migration-manifest.json'), 'utf8'))).toEqual(manifest);
+            }
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
     it('gates deploy on opt-in master verification and limits its secret to the deploy step', () => {
         const path = '.github/workflows/staging-migrations.yml';
         const parsed = parseDocument(existsSync(path) ? readFileSync(path, 'utf8') : '');
@@ -77,7 +126,8 @@ describe('staging migration delivery', () => {
                             with: { ref: '${{ github.sha }}', 'persist-credentials': false } },
                         { uses: setupNode, with: { 'node-version-file': '.nvmrc' } },
                         { run: 'npx --yes supabase@3.5.0 --version' },
-                        { run: 'node scripts/deploy-staging-migrations.mjs', env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}' } }
+                        { run: expect.stringContaining('node scripts/deploy-staging-migrations.mjs'), env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}' } },
+                        { name: 'Retain the staging migration manifest' }
                     ]
                 }
             }

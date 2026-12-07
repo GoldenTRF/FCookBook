@@ -2,7 +2,7 @@
 
 Date: 2026-12-06. Branch: `chore/supabase-environments`, based on local `master` at `a902f160aed1d74421a020d0eef15b1dd046315c` (package version 0.2.1).
 
-Status. Issue #19 recovery is complete. The owner confirmed isolated Green for the Auth/profile and recipe-grant migrations. [Local replay and production schema comparison](verification/supabase-local-replay-2026-12-07.md) passed for the application objects covered by the manifest. The owner applied all four migrations to staging project `ysncsphnwaizkeilvcvp` and confirmed its migration list, [catalog fingerprint](operations/supabase-staging-schema-verification.md) and [staging Auth smoke check](operations/supabase-staging-auth-smoke.md). Production history registration and hosted delivery remain pending.
+Status. Issue #19 recovery is complete. The owner confirmed isolated Green for the Auth/profile and recipe-grant migrations. [Local replay and production schema comparison](verification/supabase-local-replay-2026-12-07.md) passed for the application objects covered by the manifest. The owner applied all four migrations to staging project `ysncsphnwaizkeilvcvp` and confirmed its migration list, [catalog fingerprint](operations/supabase-staging-schema-verification.md) and [staging Auth smoke check](operations/supabase-staging-auth-smoke.md). The stage delivery workflow passed on GitHub. Production history registration is complete. The [manual production preview](operations/supabase-production-promotion.md) is the next rollout increment.
 
 ## Outcomes
 
@@ -90,6 +90,8 @@ Acceptance: stage targets cannot resolve to production; errors stop subsequent s
 ### P5 — Production promotion and retry
 
 Pilot with an explicit owner-started promotion of an existing selected release. This changes the existing automatic frontend path and must be reconciled before activation; do not leave an automatic bypass around the DB gate. Keep one production serialization scope for migration and frontend retry. Verify artifact/configuration/staleness before DB writes, then recheck as necessary before frontend upload.
+
+The owner approved a manual workflow and a repository-scoped production connection secret. The first increment is a preview by published release tag and successful stage evidence. Observe an actual hosted no-op preview before enabling SQL writes. The pilot preserves the existing frontend workflow while previewing; the later apply increment must gate frontend delivery on the verified migration result.
 
 Require a matching stage-tested migration manifest, expected target identity, remote history, existing migration checksums and release SHA. Reject edited applied migrations, unknown history, changed stage evidence or unexpected schema drift. A CLI dry-run is only a pending-version preview, not SQL validation or proof of schema equality.
 

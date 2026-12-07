@@ -37,6 +37,14 @@ jobs:
       - name: Cache the pinned Supabase CLI
         run: npx --yes supabase@3.5.0 --version
       - name: Apply staging migrations
-        run: node scripts/deploy-staging-migrations.mjs
+        shell: bash
+        run: node scripts/deploy-staging-migrations.mjs | tee "$RUNNER_TEMP/staging-migration-manifest.json"
         env:
           STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      - name: Retain the staging migration manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fcookbook-staging-migration-manifest
+          path: ${{ runner.temp }}/staging-migration-manifest.json
+          if-no-files-found: error
+          retention-days: 14
