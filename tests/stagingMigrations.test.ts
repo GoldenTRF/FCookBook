@@ -1,0 +1,144 @@
+// @vitest-environment node
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseDocument } from 'yaml';
+import { describe, expect, it } from 'vitest';
+
+const revision = 'a'.repeat(40);
+const stageUser = 'postgres.ysncsphnwaizkeilvcvp';
+const host = 'aws-0-eu-west-1.pooler.supabase.com';
+const dummyPassword = 'sample%3Apassword';
+const target = `postgresql://${stageUser}:${dummyPassword}@${host}:5432/postgres`;
+const script = resolve('scripts/deploy-staging-migrations.mjs');
+const migrations = [
+    { name: '20261204000000_profiles.sql', sql: 'SELECT 1;\n', sha256: 'b4e0497804e46e0a0b0b8c31975b062152d551bac49c3c2e80932567b4085dcd' },
+    { name: '20261204000100_recipes.sql', sql: 'SELECT 2;\n', sha256: 'a41109d24069b4822ddc5f367b25d484dc7e839bff338ce7a3e5da641caacda0' }
+];
+
+function runDelivery({ url = target, fail = '', sha = revision, files = migrations } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'stage-migrations-'));
+    try {
+        const migrationDir = join(dir, 'supabase', 'migrations');
+        mkdirSync(migrationDir, { recursive: true });
+        for (const item of [...files].reverse()) writeFileSync(join(migrationDir, item.name), item.sql);
+        writeFileSync(join(dir, 'npx'), `#!/bin/bash
+[[ -z "${'$'}{STAGING_DB_URL+x}" ]] || exit 99
+printf '%s\\n' "$@" >> commands
+printf '%s\\n' --- >> commands
+printf '%s\\n' "$@" 'sample:password' >&2
+printf '%s\\n' "$@" 'sample:password'
+case " $* " in
+    *' --dry-run '*) [[ '${fail}' != preview ]] || exit 18 ;;
+    *' --yes --skip-vault '*) [[ '${fail}' != push ]] || exit 19 ;;
+esac
+`, { mode: 0o700 });
+        const result = spawnSync(process.execPath, [script], {
+            cwd: dir,
+            env: { PATH: `${dir}:${process.env.PATH}`, STAGING_DB_URL: url, GITHUB_SHA: sha },
+            encoding: 'utf8',
+            timeout: 5000
+        });
+        const trace = join(dir, 'commands');
+        return {
+            ...result,
+            calls: existsSync(trace) ? readFileSync(trace, 'utf8').trimEnd().split('\n---').filter(Boolean).map(call => call.trim().split('\n')) : []
+        };
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+describe('staging migration delivery', () => {
+    it('gates deploy on opt-in master verification and limits its secret to the deploy step', () => {
+        const path = '.github/workflows/staging-migrations.yml';
+        const parsed = parseDocument(existsSync(path) ? readFileSync(path, 'utf8') : '');
+        expect(parsed.errors).toEqual([]);
+        const actual = parsed.toJS();
+        expect(actual, 'staging migration workflow exists').toMatchObject({
+            name: 'Staging migrations',
+            on: { push: { branches: ['master'] }, workflow_dispatch: null },
+            permissions: { contents: 'read' },
+            concurrency: { group: 'fcookbook-staging-migrations', 'cancel-in-progress': false },
+            jobs: {
+                verify: {
+                    if: "vars.STAGING_MIGRATIONS_ENABLED == 'true' && github.ref == 'refs/heads/master'",
+                    uses: './.github/workflows/verify.yml',
+                    with: { revision: '${{ github.sha }}' }
+                },
+                deploy: {
+                    needs: 'verify',
+                    steps: [
+                        { uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+                            with: { ref: '${{ github.sha }}', 'persist-credentials': false } },
+                        { uses: 'actions/setup-node@8fccf151e3ba8038c300f83b40c1e94f9c5ce', with: { 'node-version-file': '.nvmrc' } },
+                        { run: 'npx --yes supabase@3.5.0 --version' },
+                        { run: 'node scripts/deploy-staging-migrations.mjs', env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}' } }
+                    ]
+                }
+            }
+        });
+        expect(Object.keys(actual.on)).toEqual(['push', 'workflow_dispatch']);
+        expect(JSON.stringify(actual).match(/secrets\.[A-Z_]+/g)).toEqual(['secrets.STAGING_DB_URL']);
+        expect(actual.jobs.deploy.steps.slice(0, 3).every((step: {env?: unknown}) => step.env === undefined)).toBe(true);
+    });
+
+    it('previews then applies staging migrations and reports the checked-out manifest without child output', () => {
+        const result = runDelivery();
+        expect(result.error).toBeUndefined();
+        const prefix = ['--offline', '--yes', 'supabase@3.5.0', 'db', 'push', `--remote=${target}?sslmode=require`];
+        expect(result.calls).toEqual([
+            [...prefix, '--dry-run', '--skip-vault', '--agent', 'no'],
+            [...prefix, '--yes', '--skip-vault', '--agent', 'no']
+        ]);
+        expect(result.status).toBe(0);
+        const record = result.stdout.trim().split('\n').map(line => {
+            try { return JSON.parse(line); } catch { return null; }
+        }).find(Boolean);
+        expect(record).toEqual({ revision, migrations: migrations.map(({ name, sha256 }) => ({ name, sha256 })) });
+        expect(result.stdout + result.stderr).not.toMatch(/sample(?:%3A|:)password|postgresql:\/\//);
+    });
+
+    it.each([
+        '', 'not-a-url', target.replace('postgresql:', 'https:'), target.replace(stageUser, 'postgres.yzjuwjcurtxiqhfdmfsk'),
+        target.replace(host, `${host}.invalid`), target.replace(':5432', ':6543'), target.replace(/postgres$/, 'other'),
+        target.replace(dummyPassword, ''), `${target}?sslmode=disable`, `${target}?sslmode=require&sslmode=require`,
+        `${target}?host=invalid`, `${target}#ignored`
+    ])('rejects an invalid staging target before invoking the CLI (%s)', url => {
+        const result = runDelivery({ url });
+        expect(result.calls).toEqual([]);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Invalid staging database URL');
+        expect(result.stdout + result.stderr).not.toMatch(/sample(?:%3A|:)password|postgresql:\/\//);
+    });
+
+    it('rejects missing deployment provenance before connecting', () => {
+        const result = runDelivery({ sha: '' });
+        expect(result.calls).toEqual([]);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Invalid staging revision');
+    });
+
+    it.each([
+        { name: 'empty set', files: [] },
+        { name: 'duplicate version', files: [migrations[0], { ...migrations[1], name: '20261204000000_duplicate.sql' }] }
+    ])('rejects a migration manifest with $name before connecting', ({ files }) => {
+        const result = runDelivery({ files });
+        expect(result.calls).toEqual([]);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain('Invalid staging migration manifest');
+    });
+
+    it.each([{ fail: 'preview', exitCode: 18, calls: 1 }, { fail: 'push', exitCode: 19, calls: 2 }])(
+        'stops on $fail failure, reports the exit status and suppresses raw CLI output',
+        ({ fail, exitCode, calls }) => {
+            const result = runDelivery({ fail, url: `${target}?sslmode=require` });
+            expect(result.calls).toHaveLength(calls);
+            expect(result.status).toBe(1);
+            expect(result.stderr).toContain(`Staging migration ${fail} failed (exit ${exitCode}).`);
+            expect(result.stdout).not.toContain(revision);
+            expect(result.stdout + result.stderr).not.toMatch(/sample(?:%3A|:)password|postgresql:\/\//);
+        }
+    );
+});

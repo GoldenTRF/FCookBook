@@ -1,5 +1,7 @@
 # Roadmap
 
+2026-12-06 priority: [Supabase environment separation and migration delivery](supabase-environments-task.md). Task branch created and issue #19 working changes preserved in stash. Prepare a tested reversal of its manually applied SQL, inspect the actual remote schema/history, establish the complete baseline, then add staging and controlled production migration delivery. Remote recovery, resource creation and activation remain pending; older status entries below retain their original evidence context.
+
 Updated 2026-12-04. Targets are intentions, not released scope/date promises. Owner controls acceptance. Future traceability: Issue → branch → PR → commit → release → deployment; no remote issues were created during handover.
 
 ## Current release goal
