@@ -31,6 +31,7 @@ React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix,
 
 ## Project knowledge
 
+- [Supabase environment separation and migration task](docs/supabase-environments-task.md) — staging has the verified migration chain. See the task for CI, staging automation, and production rollout status.
 - [Agent workflow and mandatory TDD](AGENTS.md)
 - [Architecture and trust boundaries](docs/architecture.md)
 - [Approved requirements](docs/requirements.md)

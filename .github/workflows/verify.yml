@@ -56,3 +56,42 @@ jobs:
           VITE_SUPABASE_URL: https://ci-supabase.invalid
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_not_a_real_key
         run: npm run build
+  database:
+    name: Verify database migrations and recipe access
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout validated revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run isolated PostgreSQL checks
+        id: verify-database
+        shell: bash
+        run: |
+          container=fcookbook-recipes-test-baseline
+          container_id=$(docker run --detach --rm --name "$container" \
+            --network none --label fcookbook.recipe-tests=true \
+            --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+          trap 'docker stop "$container_id" >/dev/null || true' EXIT
+
+          # Wait for the TCP server rather than the temporary init server on the local socket.
+          for attempt in {1..30}; do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d recipes_test -t 1; then
+              BASELINE_TEST_CONTAINER="$container" node --test tests/supabase-baseline/auth-profiles.integration.mjs
+              node tests/recipes-db/run.mjs --container "$container"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "PostgreSQL did not become ready within 30 checks" >&2
+          exit 1

@@ -62,6 +62,8 @@ Older-release rollback needs owner approval and separate DB compatibility check.
 
 ## Database migrations — planned
 
+2026-12-06 implementation preparation is tracked in [the Supabase environment task](supabase-environments-task.md) and proposed [ADR 0010](decisions/0010-supabase-environments-and-migrations.md). Existing workflows are unchanged. Production migration delivery must preserve exact-release/stale-candidate checks and share the deployment serialization scope; no SQL-on-master publisher is enabled. Initial remote inventory and tested issue #19 recovery precede baseline/history reconciliation.
+
 Pin Supabase CLI, use Docker-compatible isolated local environment. Capture actual remote schema and migration history; include application objects, grants/RLS and application-owned auth-schema triggers/functions without managed Auth internals/user data. Review definitions/security, then clean replay and allowed/denied-operation tests.
 
 Current CLI docs state schema pull can write remote migration history: it is not automatically read-only. Prefer inspected schema-only dump/read-only catalogs as initial evidence or isolate pull from production. Remote pull history writes, repair and db push need concrete reviewed owner authorization; no blind --yes. Baseline equivalence must be proven before marking anything applied.

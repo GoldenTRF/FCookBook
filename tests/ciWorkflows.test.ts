@@ -163,6 +163,110 @@ describe('reusable verification pipeline', () => {
     });
 });
 
+describe('database verification', () => {
+    const container = 'fcookbook-recipes-test-baseline';
+
+    it('uses the validated revision in a required database job', () => {
+        const database = workflow('verify').jobs?.database;
+        expect(database, 'required database verification job exists').toMatchObject({
+            needs: 'verify', 'runs-on': 'ubuntu-24.04', permissions: { contents: 'read' },
+            steps: [
+                { uses: checkout, with: { ref: '${{ inputs.revision }}', 'persist-credentials': false } },
+                { uses: setupNode, with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false } },
+                { id: 'verify-database', shell: 'bash', run: expect.any(String) }
+            ]
+        });
+        expect(database?.if).toBeUndefined();
+        expect(database?.steps).toHaveLength(3);
+        expect(database?.steps?.every(step => step.if === undefined && step.env === undefined)).toBe(true);
+    });
+
+    it.each([
+        { failure: 'none', status: 0, events: ['create', 'ready', 'ready', 'baseline', 'recipes', 'stop'] },
+        { failure: 'create', status: 21, events: ['create'] },
+        { failure: 'readiness', status: 1, events: ['create', 'ready', 'stop'] },
+        { failure: 'baseline', status: 22, events: ['create', 'ready', 'ready', 'baseline', 'stop'] },
+        { failure: 'recipes', status: 23, events: ['create', 'ready', 'ready', 'baseline', 'recipes', 'stop'] }
+    ])('runs isolated suites and cleans up after $failure', ({ failure, status, events }) => {
+        const run = steps('verify', 'database').find(step => step.id === 'verify-database')?.run;
+        expect(run, 'executable database check exists').toBeTypeOf('string');
+        const directory = mkdtempSync(join(tmpdir(), 'database-verification-'));
+        try {
+            writeFileSync(join(directory, 'docker'), `#!/bin/bash
+case "$1" in
+    run)
+        echo create >> trace
+        if [[ "$FAILURE" == create ]]; then exit 21; fi
+        shift
+        name= network= labels= database= auth= detached= auto_remove=
+        while (( $# > 1 )); do
+            case "$1" in
+                --detach) detached=true; shift ;;
+                --rm) auto_remove=true; shift ;;
+                --name) name="$2"; shift 2 ;;
+                --network) network="$2"; shift 2 ;;
+                --label) labels="$2"; shift 2 ;;
+                --env)
+                    case "$2" in
+                        POSTGRES_DB=recipes_test) database="$2" ;;
+                        POSTGRES_HOST_AUTH_METHOD=trust) auth="$2" ;;
+                        *) exit 99 ;;
+                    esac
+                    shift 2 ;;
+                *) exit 99 ;;
+            esac
+        done
+        [[ "$name" == '${container}' && "$network" == none && "$labels" == fcookbook.recipe-tests=true &&
+           -n "$database" && -n "$auth" && "$detached" == true && "$auto_remove" == true &&
+           "$1" == postgres:17-alpine ]] || exit 99
+        echo fixture-container-id
+        ;;
+    exec)
+        [[ "$2" == '${container}' && "$3" == pg_isready && " $* " == *' -h 127.0.0.1 '* ]] || exit 99
+        echo ready >> trace
+        if [[ "$FAILURE" == readiness || ! -e probing ]]; then
+            : > probing
+            exit 1
+        fi
+        ;;
+    stop)
+        [[ "$2" == fixture-container-id && "$#" == 2 ]] || exit 99
+        echo stop >> trace
+        ;;
+    *) exit 99 ;;
+esac
+`, { mode: 0o700 });
+            writeFileSync(join(directory, 'node'), `#!/bin/bash
+case "$*" in
+    '--test tests/supabase-baseline/auth-profiles.integration.mjs')
+        [[ "$BASELINE_TEST_CONTAINER" == '${container}' ]] || exit 99
+        echo baseline >> trace
+        if [[ "$FAILURE" == baseline ]]; then exit 22; fi
+        ;;
+    'tests/recipes-db/run.mjs --container ${container}')
+        echo recipes >> trace
+        if [[ "$FAILURE" == recipes ]]; then exit 23; fi
+        ;;
+    *) exit 99 ;;
+esac
+`, { mode: 0o700 });
+            writeFileSync(join(directory, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o700 });
+            const result = shell(run!, directory, { PATH: `${directory}:${process.env.PATH}`, FAILURE: failure });
+            expect(result.error).toBeUndefined();
+            expect(result.status, result.stderr).toBe(status);
+            const trace = readFileSync(join(directory, 'trace'), 'utf8').trim().split('\n');
+            if (failure === 'readiness') {
+                const probes = trace.filter(event => event === 'ready');
+                expect(probes.length).toBeGreaterThan(1);
+                expect(probes.length).toBeLessThanOrEqual(60);
+                expect(trace.filter((event, index) => index === 0 || event !== trace[index - 1])).toEqual(events);
+            } else expect(trace).toEqual(events);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+});
+
 describe('CI entry workflow', () => {
     it('runs on every relevant PR-to-master event, integrated master pushes and manual dispatch without path filters', () => {
         expect(workflow('ci').on).toEqual({
