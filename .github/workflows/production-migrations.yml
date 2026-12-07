@@ -1,0 +1,92 @@
+name: Preview production migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Latest published stable release tag to preview
+        required: true
+        type: string
+      staging_run_id:
+        description: Successful Staging migrations run ID with a matching manifest
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fcookbook-production
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: vars.PRODUCTION_MIGRATIONS_ENABLED == 'true' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      revision: ${{ steps.select.outputs.revision }}
+    steps:
+      - name: Checkout trusted release selector
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Resolve published release and exact commit
+        id: select
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/deploy-release.mjs select
+
+  verify:
+    needs: select
+    uses: ./.github/workflows/verify.yml
+    with:
+      revision: ${{ needs.select.outputs.revision }}
+
+  preview:
+    needs: [select, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout trusted preview controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Checkout exact released files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.select.outputs.revision }}
+          path: release
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Match staging artifact to the released migrations
+        id: staging
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          RELEASE_REVISION: ${{ needs.select.outputs.revision }}
+        run: node scripts/preview-production-migrations.mjs evidence
+      - name: Cache the pinned Supabase CLI
+        run: npx --yes supabase@3.5.0 --version
+      - name: Dry-run production migrations
+        env:
+          RELEASE_REVISION: ${{ needs.select.outputs.revision }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          STAGING_EVIDENCE: ${{ steps.staging.outputs.evidence }}
+          PRODUCTION_DB_URL: ${{ secrets.PRODUCTION_DB_URL }}
+        run: node scripts/preview-production-migrations.mjs preview
