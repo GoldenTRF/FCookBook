@@ -55,6 +55,9 @@ describe('staging migration delivery', () => {
         const path = '.github/workflows/staging-migrations.yml';
         const parsed = parseDocument(existsSync(path) ? readFileSync(path, 'utf8') : '');
         expect(parsed.errors).toEqual([]);
+        const verify = parseDocument(readFileSync('.github/workflows/verify.yml', 'utf8'));
+        const setupNode = verify.getIn(['jobs', 'verify', 'steps', 2, 'uses']);
+        expect(setupNode).toMatch(/^actions\/setup-node@[a-f0-9]{40}$/);
         const actual = parsed.toJS();
         expect(actual, 'staging migration workflow exists').toMatchObject({
             name: 'Staging migrations',
@@ -72,7 +75,7 @@ describe('staging migration delivery', () => {
                     steps: [
                         { uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
                             with: { ref: '${{ github.sha }}', 'persist-credentials': false } },
-                        { uses: 'actions/setup-node@8fccf151e3ba8038c300f83b40c1e94f9c5ce', with: { 'node-version-file': '.nvmrc' } },
+                        { uses: setupNode, with: { 'node-version-file': '.nvmrc' } },
                         { run: 'npx --yes supabase@3.5.0 --version' },
                         { run: 'node scripts/deploy-staging-migrations.mjs', env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}' } }
                     ]
