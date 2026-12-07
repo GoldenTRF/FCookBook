@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/GoldenTRF/FCookBook/compare/v0.2.1...v0.2.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** use a valid Node action pin for staging ([#26](https://github.com/GoldenTRF/FCookBook/issues/26)) ([074c318](https://github.com/GoldenTRF/FCookBook/commit/074c31801d7aa551de69b02225f60c0c57695084))
+
 ## [0.2.1](https://github.com/GoldenTRF/FCookBook/compare/v0.2.0...v0.2.1) (2026-12-04)
 
 
