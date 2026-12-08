@@ -63,8 +63,8 @@ describe('production authentication integration', () => {
         ['pending', 'member', 'Заявка на рассмотрении', '/account/status'],
         ['rejected', 'member', 'Заявка отклонена', '/account/status'],
         ['blocked', 'member', 'Аккаунт заблокирован', '/account/status'],
-        ['approved', 'member', 'Главная', '/'],
-        ['approved', 'admin', 'Главная', '/']
+        ['approved', 'member', 'Новости', '/'],
+        ['approved', 'admin', 'Новости', '/']
     ] as const)('routes a signed-in %s %s using its actual profile', async (status, role, title, path) => {
         mocks.service.signIn.mockResolvedValue({ session: makeSession() });
         mocks.service.getProfile.mockResolvedValue(makeProfile({ status, role }));
@@ -123,7 +123,7 @@ describe('production authentication integration', () => {
         start('/account/status');
         await screen.findByRole('heading', { name: 'Заявка на рассмотрении' });
         await userEvent.click(screen.getByRole('button', { name: 'Обновить статус' }));
-        expect(await screen.findByRole('heading', { name: 'Главная' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Новости' })).toBeTruthy();
         expect(mocks.service.getProfile).toHaveBeenCalledTimes(2);
     });
     it('revokes access and provides recovery when a profile refresh fails', async () => {

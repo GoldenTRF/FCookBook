@@ -30,9 +30,10 @@ describe('complete application route structure', () => {
     });
 
     it.each([
-        ['/', 'Главная'], ['/random', 'Случайное блюдо']
-    ])('renders the approved member placeholder %s', (path, title) => {
+        ['/', 'Новости', 'lucide-newspaper'], ['/random', 'Случайный рецепт', 'lucide-book-open']
+    ])('renders the approved member placeholder %s', (path, title, iconClass) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
+        expect(screen.getByRole('main').querySelector(`svg.${iconClass}[aria-hidden="true"]`)).toBeTruthy();
         expect(screen.getByRole('heading', { name: title })).toBeTruthy();
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(path);
@@ -92,12 +93,12 @@ describe('complete application route structure', () => {
         expect(document.body.textContent).not.toContain('private-details');
     });
     it.each([
-        [makeAuth(), '/login'],
-        [memberAuth(), '/'],
-        [makeAuth({ session: makeSession(), isAuthenticated: true, profile: makeProfile({ status: 'pending' }) }), '/account/status']
-    ])('provides a not-found action appropriate to the current account', (auth, destination) => {
+        [makeAuth(), '/login', 'Перейти ко входу'],
+        [memberAuth(), '/', 'К новостям'],
+        [makeAuth({ session: makeSession(), isAuthenticated: true, profile: makeProfile({ status: 'pending' }) }), '/account/status', 'Проверить статус']
+    ])('provides a not-found action appropriate to the current account', (auth, destination, name) => {
         renderWithAuth(<AppRoutes />, auth, '/not-a-real-page');
         expect(screen.getByRole('heading', { name: 'Страница не найдена' })).toBeTruthy();
-        expect(screen.getByRole('link', { name: /На главную|Перейти ко входу|Проверить статус/ }).getAttribute('href')).toBe(destination);
+        expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(destination);
     });
 });
