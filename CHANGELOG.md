@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/GoldenTRF/FCookBook/compare/v0.2.3...v0.3.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** Add My recipes page ([#36](https://github.com/GoldenTRF/FCookBook/issues/36)) ([0b82d31](https://github.com/GoldenTRF/FCookBook/commit/0b82d31ee3b03fdc3a77e06f8a07fc74f9871f18))
+* **ui:** add news page ([#34](https://github.com/GoldenTRF/FCookBook/issues/34)) ([e73b991](https://github.com/GoldenTRF/FCookBook/commit/e73b9915a7ef7197960ebc417ab43b5005f70799))
+* **ui:** Change account block ([#39](https://github.com/GoldenTRF/FCookBook/issues/39)) ([17fd200](https://github.com/GoldenTRF/FCookBook/commit/17fd200b317c8abead5e0fcf6f42f2c3ed3b1bfd))
+
+
+### Bug Fixes
+
+* **ui:** Change version lable for App ([#32](https://github.com/GoldenTRF/FCookBook/issues/32)) ([faad3c1](https://github.com/GoldenTRF/FCookBook/commit/faad3c158c1668de8775c4964434898ca996d3d4))
+* **ui:** Disable Create Recipe page ([#40](https://github.com/GoldenTRF/FCookBook/issues/40)) ([888ac21](https://github.com/GoldenTRF/FCookBook/commit/888ac212edbb181b5b4dae653b33532f04ebbc3d))
+
 ## [0.2.3](https://github.com/GoldenTRF/FCookBook/compare/v0.2.2...v0.2.3) (2026-12-08)
 
 
