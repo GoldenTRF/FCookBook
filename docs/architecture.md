@@ -67,6 +67,8 @@ News and Random Recipe appear as disabled items in the desktop navigation and mo
 
 public/theme-init.js runs before React; ThemeProvider persists light/dark/system in fcookbook-theme and subscribes to OS changes only in system mode, with cleanup/storage-failure tolerance. Semantic warm tokens live in src/index.css; Cyrillic-supporting system fonts need no external provider. AppShell shares desktop sidebar/mobile Radix Sheet. WCAG 2.2 AA is a target; selected checks are not full compliance.
 
+The member navigation uses `Compass` for the shared recipe catalog and `BookOpen` for My Recipes. My Recipes is disabled and skipped in keyboard tab order in both the desktop sidebar and the mobile drawer.
+
 Issue #9 adds `AppVersion` below the login button and within the shared logout component (desktop/mobile, member/admin and account status). Vite bundles the named `version` import from `package.json`; Release Please already updates this value before release builds. The label identifies the loaded bundle, including when the server advances while a tab remains open. It does not fetch `/version.json`, which remains deployment verification metadata. See [focused verification](verification/app-version-ui-2026-12-04.md).
 
 ## Backend inventory — owner-provided SQL inspection, not a migration baseline

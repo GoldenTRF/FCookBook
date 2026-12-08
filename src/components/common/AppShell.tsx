@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Menu, Newspaper, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard, type LucideIcon } from 'lucide-react';
+import { BookOpen, Compass, Menu, Newspaper, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard, type LucideIcon } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
@@ -12,7 +12,8 @@ import { SignOutButton } from './SignOutButton';
 
 const appLinks = [
     { to: '/', label: 'Новости', icon: Newspaper, disabled: true },
-    { to: '/recipes', label: 'Все рецепты', icon: BookOpen },
+    { to: '/recipes', label: 'Все рецепты', icon: Compass },
+    { to: null, label: 'Мои рецепты', icon: BookOpen },
     { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
@@ -26,7 +27,7 @@ const adminLinks = [
 function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
-    const links: { to: string; label: string; icon: LucideIcon; disabled?: boolean }[] =
+    const links: { to: string | null; label: string; icon: LucideIcon; disabled?: boolean }[] =
         admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
@@ -35,8 +36,8 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
             {links.map(({ to, label, icon: Icon, disabled }) => {
                 const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
                 const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
-                if (disabled) {
-                    return <span key={to} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
+                if (disabled || to === null) {
+                    return <span key={to ?? label} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
                         {content}
                     </span>;
                 }

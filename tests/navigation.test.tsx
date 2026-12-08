@@ -31,7 +31,7 @@ describe('application navigation', () => {
     it.each([
         ['desktop', 'Основная навигация'],
         ['mobile', 'Мобильная навигация']
-    ])('keeps both unreleased sections disabled in %s navigation', async (layout, name) => {
+    ])('keeps unreleased sections disabled in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
         if (layout === 'mobile') {
@@ -39,7 +39,7 @@ describe('application navigation', () => {
         }
         const nav = within(screen.getByRole('navigation', { name }));
         const disabledLinks = nav.getAllByRole('link').filter(link => link.getAttribute('aria-disabled') === 'true');
-        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Случайный рецепт']);
+        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Мои рецепты', 'Случайный рецепт']);
         for (const link of disabledLinks) {
             expect(link.getAttribute('href')).toBeNull();
             expect(link.getAttribute('aria-current')).toBeNull();
@@ -57,6 +57,37 @@ describe('application navigation', () => {
         nav.getByRole('link', { name: 'Добавить рецепт' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
+    });
+    it('shows a compass for All Recipes', () => {
+        renderWithAuth(<Shell />, memberAuth(), '/recipes');
+        const catalog = screen.getByRole('link', { name: 'Все рецепты' });
+        expect(catalog.querySelector('svg.lucide-compass')).not.toBeNull();
+    });
+    it('shows My Recipes with a book icon and skips it in keyboard navigation', async () => {
+        renderWithAuth(<Shell />, memberAuth(), '/recipes');
+        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+        const catalog = navigation.getByRole('link', { name: 'Все рецепты' });
+        const myRecipes = navigation.getByRole('link', { name: 'Мои рецепты' });
+
+        expect(myRecipes.querySelector('svg.lucide-book-open')).not.toBeNull();
+        expect(myRecipes.getAttribute('aria-disabled')).toBe('true');
+        expect(myRecipes.hasAttribute('href')).toBe(false);
+        expect(myRecipes.hasAttribute('aria-current')).toBe(false);
+
+        catalog.focus();
+        await userEvent.tab();
+        expect(document.activeElement).toBe(navigation.getByRole('link', { name: 'Добавить рецепт' }));
+    });
+    it('keeps the mobile drawer open and the route unchanged when My Recipes is clicked', async () => {
+        renderWithAuth(<Shell />, memberAuth(), '/recipes');
+        await userEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const dialog = screen.getByRole('dialog', { name: 'Навигация' });
+        const myRecipes = within(dialog).getByRole('link', { name: 'Мои рецепты' });
+        expect(myRecipes.getAttribute('aria-disabled')).toBe('true');
+
+        await userEvent.click(myRecipes);
+        expect(screen.getByRole('dialog', { name: 'Навигация' })).toBe(dialog);
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
     });
     it('marks only recipe creation active on /recipes/new', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/new');
