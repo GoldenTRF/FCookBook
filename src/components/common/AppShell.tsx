@@ -11,16 +11,15 @@ import { AppVersion } from './AppVersion';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
-const appLinks = [
+const appLinks = (isAdmin: boolean) => [
     { to: '/', label: 'Новости', icon: Newspaper, disabled: true },
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
     { to: null, label: 'Мои рецепты', icon: BookOpen },
-    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus, disabled: true },
+    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus, disabled: !isAdmin },
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
 const adminLinks = [
     { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
-    { to: '/admin/ingredients', label: 'Ингредиенты', icon: BookOpen },
     { to: '/admin/users', label: 'Пользователи', icon: Users },
     { to: '/recipes', label: 'Вернуться к рецептам', icon: BookOpen }
 ];
@@ -36,7 +35,7 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
     const links: { to: string | null; label: string; icon: LucideIcon; disabled?: boolean }[] =
-        admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
+        admin ? adminLinks : [...appLinks(isAdmin), ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
         <p className="px-6 pb-3 text-xs font-medium tracking-widest text-muted-foreground">{admin ? 'АДМИНИСТРИРОВАНИЕ' : 'МОЯ КНИГА РЕЦЕПТОВ'}</p>

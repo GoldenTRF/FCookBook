@@ -9,7 +9,6 @@ import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { AccountStatusPage } from '@/pages/auth/AccountStatusPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
-import { IngredientsPage } from '@/pages/admin/IngredientsPage';
 import { UsersPage } from '@/pages/admin/UsersPage';
 import { RecipesPage } from '@/pages/recipes/RecipesPage';
 import { RecipeEditorPage } from '@/pages/recipes/RecipeEditorPage';
@@ -41,7 +40,6 @@ export function AppRoutes() {
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/admin/users" element={<UsersPage />} />
-                    <Route path="/admin/ingredients" element={<IngredientsPage />} />
                 </Route></Route>
             </Route>
         </Route>

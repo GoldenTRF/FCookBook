@@ -96,6 +96,30 @@ describe('application navigation', () => {
         const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
         expect(navigation.queryByRole('link', { current: 'page' })).toBeNull();
     });
+    it.each([
+        ['desktop', 'Основная навигация'],
+        ['mobile', 'Мобильная навигация']
+    ])('opens the recipe editor from %s navigation for approved admins', async (layout, name) => {
+        const user = userEvent.setup();
+        renderWithAuth(<Shell />, memberAuth({ isAdmin: true }), '/recipes');
+        if (layout === 'mobile') {
+            await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        }
+
+        const nav = within(screen.getByRole('navigation', { name }));
+        const createRecipe = nav.getByRole('link', { name: 'Добавить рецепт' });
+        expect(createRecipe.getAttribute('href')).toBe('/recipes/new');
+        expect(createRecipe.getAttribute('aria-disabled')).toBeNull();
+        nav.getByRole('link', { name: 'Все рецепты' }).focus();
+        await user.tab();
+        expect(document.activeElement).toBe(createRecipe);
+        await user.keyboard('{Enter}');
+
+        expect(screen.getByRole('heading', { name: 'Новый рецепт' })).toBeTruthy();
+        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.queryByRole('dialog', { name: 'Навигация' })).toBeNull();
+        expect(screen.getByRole('link', { name: 'Добавить рецепт', current: 'page' })).toBeTruthy();
+    });
     it('keeps the catalog active on recipe detail routes', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/pie');
         expect(screen.getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBe('page');

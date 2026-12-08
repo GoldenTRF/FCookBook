@@ -1,6 +1,6 @@
 # ADR 0008: Ingredient persistence and administration
 
-Status: Owner-approved design. Implementation and verification are pending.
+Status: Historical decision, superseded by [ADR 0011](0011-recipe-owned-ingredients.md).
 
 ## Decision
 

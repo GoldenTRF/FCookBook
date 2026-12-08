@@ -25,27 +25,31 @@ function CategoryOptions({ selected, onSelect }: { selected: Category[]; onSelec
 export function IngredientPicker({ selected, onSelect, disabled }: { selected: Ingredient[]; onSelect: (value: Ingredient) => void; disabled: boolean }) {
     const [open, setOpen] = useState(false);
     return <Popover.Root open={open} onOpenChange={setOpen}><Popover.Trigger asChild><Button type="button" variant="outline" disabled={disabled}>Добавить ингредиент</Button></Popover.Trigger>
-        <Popover.Portal><Popover.Content className={popupClass} align="start" sideOffset={6}><IngredientOptions selected={selected} onSelect={value => { onSelect(value); setOpen(false); }} /><Popover.Arrow className="fill-popover" /></Popover.Content></Popover.Portal>
+        <Popover.Portal><Popover.Content className={popupClass} align="start" sideOffset={6}><IngredientNameInput selected={selected} onSelect={value => { onSelect(value); setOpen(false); }} /><Popover.Arrow className="fill-popover" /></Popover.Content></Popover.Portal>
     </Popover.Root>;
 }
-function IngredientOptions({ selected, onSelect }: { selected: Ingredient[]; onSelect: (value: Ingredient) => void }) {
-    const [query, setQuery] = useState('');
-    const data = useRecipeRead(() => recipeService.searchIngredients(query), query);
-    const normalized = query.trim().toLowerCase();
-    const valid = ingredientNameSchema.safeParse(query);
-    const exact = [...(data.value ?? []), ...selected].some(item => item.name.trim().toLowerCase() === normalized);
-    function create() {
-        if (valid.success && !exact) onSelect({ id: `draft:${normalized}`, name: valid.data });
+function IngredientNameInput({ selected, onSelect }: { selected: Ingredient[]; onSelect: (value: Ingredient) => void }) {
+    const [name, setName] = useState('');
+    const normalized = name.trim().toLowerCase();
+    const valid = ingredientNameSchema.safeParse(name);
+    const duplicate = selected.some(item => item.name.trim().toLowerCase() === normalized);
+    const error = duplicate ? 'Этот ингредиент уже добавлен.'
+        : normalized && !valid.success ? 'Название должно содержать не более 30 байт.' : '';
+    function add() {
+        if (valid.success && !duplicate) onSelect({ id: `draft:${normalized}`, name: valid.data });
     }
     return <>
-        <label htmlFor="ingredient-search" className="text-sm font-medium">Поиск ингредиента</label>
-        <Input id="ingredient-search" value={query} onChange={event => setQuery(event.target.value)} />
-        <p className="text-right text-xs text-muted-foreground">{utf8ByteLength(query)} / 30 байт</p>
-        {data.loading ? <p role="status">Поиск…</p> : data.error ? <ReadError retry={data.retry} /> : <>
-            <div onKeyDown={navigateRecipeOptions} role="listbox" aria-label="Ингредиенты" aria-multiselectable="true" className="max-h-60 overflow-y-auto">{data.value?.map(item => <button type="button" role="option" aria-selected={selected.some(value => value.id === item.id)} key={item.id} className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left hover:bg-muted focus-visible:bg-muted" onClick={() => onSelect(item)}>{item.name}{selected.some(value => value.id === item.id) && <Check aria-hidden="true" className="size-4" />}</button>)}</div>
-            {data.value?.length === 0 && <p className="text-sm text-muted-foreground">Ингредиенты не найдены</p>}
-            {normalized && !valid.success && <p role="alert" className="text-sm text-destructive">Название должно содержать не более 30 байт.</p>}
-            {valid.success && !exact && <Button type="button" onClick={() => void create()} className="h-auto min-h-11 w-full whitespace-normal">Создать «{query.trim()}»</Button>}
-        </>}
+        <label htmlFor="ingredient-name" className="text-sm font-medium">Название ингредиента</label>
+        <Input id="ingredient-name" value={name} onChange={event => setName(event.target.value)}
+            aria-invalid={Boolean(error)} aria-describedby={error ? 'ingredient-name-error' : undefined}
+            onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    add();
+                }
+            }} />
+        <p className="text-right text-xs text-muted-foreground">{utf8ByteLength(name)} / 30 байт</p>
+        {error && <p id="ingredient-name-error" role="alert" className="text-sm text-destructive">{error}</p>}
+        {valid.success && !duplicate && <Button type="button" onClick={add} className="h-auto min-h-11 w-full whitespace-normal">Добавить «{valid.data}»</Button>}
     </>;
 }

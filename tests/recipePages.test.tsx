@@ -11,7 +11,7 @@ import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
+    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
@@ -37,7 +37,6 @@ beforeEach(() => {
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listCategories.mockResolvedValue(categories);
-    service.searchIngredients.mockResolvedValue([]);
     service.deleteRecipe.mockResolvedValue(undefined);
 });
 

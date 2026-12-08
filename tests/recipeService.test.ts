@@ -7,10 +7,9 @@ import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
 
 function queryPages(pages: { data: unknown; count?: number | null; error: unknown }[]) {
     const next = () => Promise.resolve(pages.shift() ?? { data: [], count: 0, error: null });
-    const query = { select: vi.fn(), order: vi.fn(), ilike: vi.fn(), range: vi.fn(next), then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => next().then(resolve, reject) };
+    const query = { select: vi.fn(), order: vi.fn(), range: vi.fn(next), then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => next().then(resolve, reject) };
     query.select.mockReturnValue(query);
     query.order.mockReturnValue(query);
-    query.ilike.mockReturnValue(query);
     sdk.from.mockReturnValue(query);
     return query;
 }
@@ -60,32 +59,10 @@ describe('recipe browser service', () => {
         expect(await recipeService.listCategories()).toEqual(categories);
         expect(sdk.from).toHaveBeenCalledWith('recipe_categories');
     });
-    it('looks up literal trimmed case-insensitive ingredient substrings across all pages', async () => {
-        const a = { id: ingredientId, name: 'Мука 50%_\\' }; const b = { id: recipeId, name: 'мука 50%_\\ ржаная' };
-        const query = queryPages([page([a], 2), page([b], 2)]);
-        expect(await recipeService.searchIngredients('  50%_\\  ')).toEqual([a, b]);
-        expect(sdk.from).toHaveBeenCalledWith('ingredients');
-        expect(query.select).toHaveBeenCalledWith('id,name', { count: 'exact' });
-        expect(query.ilike).toHaveBeenCalledWith('name', '%50\\%\\_\\\\%');
-        expect(query.order.mock.calls).toContainEqual(['name', { ascending: true }]);
-        expect(query.order.mock.calls).toContainEqual(['id', { ascending: true }]);
-        expect(query.range.mock.calls).toEqual([[0, 99], [1, 100]]);
-    });
-    it('returns the entire dictionary for an empty search', async () => {
-        const item = { id: ingredientId, name: 'Мука' }; queryPages([page([item])]);
-        expect(await recipeService.searchIngredients('   ')).toEqual([item]);
-    });
-    it.each([
-        [page([{ id: ingredientId, name: 'Мука' }], null)],
-        [page([{ id: ingredientId, name: 'Мука' }], 2), page([], 2)],
-        [{ data: null, count: 0, error: new Error('lookup failed') }]
-    ])('rejects incomplete ingredient lookup %#', async (...pages) => {
-        queryPages(pages);
-        await expect(recipeService.searchIngredients('му')).rejects.toThrow();
-        expect(sdk.from).toHaveBeenCalledWith('ingredients');
-    });
     it.each(['create', 'update'] as const)('saves %s through atomic RPC and reloads canonical detail', async mode => {
-        const draft = atSaveBoundary(makeDraft({ ingredients: [{ name: '  Корица  ' }, { id: ingredientId }] }));
+        const draft = atSaveBoundary(makeDraft({
+            ingredients: [{ name: '  Корица  ' }, mode === 'create' ? { name: 'Мука' } : { id: ingredientId }]
+        }));
         const canonical = makeRecipe({ title: 'Канонический пирог', ingredients: [
             { id: recipeId, name: 'Корица' }, { id: ingredientId, name: 'Мука' }
         ] });
@@ -94,9 +71,12 @@ describe('recipe browser service', () => {
         expect(result).toEqual(canonical);
         expect(sdk.rpc.mock.calls).toEqual([
             ['save_recipe', { p_recipe_id: mode === 'create' ? null : recipeId, p_title: draft.title, p_description: draft.description,
-                p_category_ids: draft.category_ids, p_ingredients: [{ name: 'Корица' }, { id: ingredientId }], p_links: draft.links }],
+                p_category_ids: draft.category_ids,
+                p_ingredients: [{ name: 'Корица' }, mode === 'create' ? { name: 'Мука' } : { id: ingredientId }],
+                p_links: draft.links }],
             ['get_recipe', { p_recipe_id: recipeId }]
         ]);
+        expect(sdk.from).not.toHaveBeenCalled();
     });
     it.each(['create', 'update'] as const)('does not reload or fabricate state after denied %s', async mode => {
         const error = new Error('denied'); sdk.rpc.mockResolvedValue({ data: null, error });

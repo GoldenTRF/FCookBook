@@ -1,6 +1,6 @@
 # Ingredient management — issue #21
 
-Status: owner-approved requirements. Implementation and verification are pending. This specification supersedes issue #11's immediate ingredient creation behavior.
+Historical issue #21 specification. [ADR 0011](decisions/0011-recipe-owned-ingredients.md) defines the current recipe-owned persistence and supersedes shared catalog lookup and administration. This specification records the earlier replacement of issue #11's immediate ingredient creation behavior.
 
 ## Recipe editor
 
