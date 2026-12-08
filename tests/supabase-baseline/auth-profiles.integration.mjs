@@ -6,6 +6,7 @@ import { assertTestContainer, asUser, helpers, literal, save, seedFlour, sql, ui
 const container = process.env.BASELINE_TEST_CONTAINER;
 const baseline = new URL('../../supabase/migrations/20261204000000_auth_profiles_baseline.sql', import.meta.url);
 const recipeGrantsAlignment = new URL('../../supabase/migrations/20261207000000_align_recipe_api_grants.sql', import.meta.url);
+const recipeCreatorDescription = new URL('../../supabase/migrations/20261208090000_describe_recipe_creator.sql', import.meta.url);
 const readSql = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 function assertRecipeServiceRoleGrants() {
@@ -37,7 +38,8 @@ function assertRecipeServiceRoleGrants() {
 }
 
 before(() => {
-    assert.equal(container, 'fcookbook-recipes-test-baseline', 'Use the dedicated baseline test container');
+    assert.ok(['fcookbook-recipes-test-baseline', 'fcookbook-recipes-test-baseline-creator'].includes(container),
+        'Use a dedicated baseline test container');
     assertTestContainer(container);
     assert.equal(sql(container, 'SELECT current_database();'), 'recipes_test');
     sql(container, readSql('./managed-auth.fixture.sql'));
@@ -119,6 +121,7 @@ test('replaying the migrations from an Auth-only database restores signup and ap
     sql(container, readSql('../../supabase/migrations/20261204000100_recipes.sql'));
     sql(container, readSql('../../supabase/migrations/20261204000200_recipe_ingredients.sql'));
     if (existsSync(recipeGrantsAlignment)) sql(container, readFileSync(recipeGrantsAlignment, 'utf8'));
+    if (existsSync(recipeCreatorDescription)) sql(container, readFileSync(recipeCreatorDescription, 'utf8'));
     sql(container, `
         BEGIN;
         ${helpers}
@@ -143,4 +146,9 @@ test('replaying the migrations from an Auth-only database restores signup and ap
         ROLLBACK;
     `);
     assertRecipeServiceRoleGrants();
+    assert.equal(sql(container, `
+        SELECT col_description(attrelid, attnum)
+        FROM pg_attribute
+        WHERE attrelid = 'public.recipes'::regclass AND attname = 'created_by';
+    `), 'Profile of the recipe creator. Deleting the profile clears this reference and preserves the recipe.');
 });
