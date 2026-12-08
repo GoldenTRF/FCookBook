@@ -3,11 +3,12 @@ export interface RecipeSummary {
     created_at: string; updated_at: string;
 }
 export interface Category { id: string; name: string }
+export interface RecipeListItem extends RecipeSummary { categories: Category[] }
 export interface Ingredient { id: string; name: string }
 export interface RecipeLink { url: string; label: string }
 export type RecipeIngredientSelection = { id: string } | { name: string };
-export interface Recipe extends RecipeSummary {
-    categories: Category[]; ingredients: Ingredient[]; links: RecipeLink[];
+export interface Recipe extends RecipeListItem {
+    ingredients: Ingredient[]; links: RecipeLink[];
 }
 export interface RecipeDraft {
     title: string; description: string;

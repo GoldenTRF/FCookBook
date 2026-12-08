@@ -41,11 +41,20 @@ beforeEach(() => {
 });
 
 describe('recipe list and detail', () => {
-    it('lists title and short description and opens detail by keyboard', async () => {
+    it('shows the photo placeholder, categories and title and opens detail by keyboard', async () => {
+        service.listRecipes.mockResolvedValue([makeRecipe({ categories: [categories[0], categories[7]] })]);
         open(); const user = userEvent.setup();
         expect(await screen.findByRole('heading', { name: 'Все рецепты' })).toBeTruthy();
-        expect(await screen.findByText('Семейный рецепт')).toBeTruthy();
-        const card = screen.getByRole('link', { name: /Пирог/ });
+        const card = await screen.findByRole('link', { name: /Пирог/ });
+        const content = within(card);
+        expect(content.getByText('Placeholder')).toBeTruthy();
+        expect(content.getByAltText('').getAttribute('src')).toBeTruthy();
+        expect(content.getByRole('heading', { name: 'Пирог', level: 2 })).toBeTruthy();
+        expect(content.getByText('Завтрак')).toBeTruthy();
+        expect(content.getByText('Десерт')).toBeTruthy();
+        expect(content.queryByText('Семейный рецепт')).toBeNull();
+        expect(content.queryByText('Мука')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Пирог' })).toBe(card);
         card.focus(); await user.keyboard('{Enter}');
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);

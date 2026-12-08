@@ -7,9 +7,14 @@ import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
 
 function queryPages(pages: { data: unknown; count?: number | null; error: unknown }[]) {
     const next = () => Promise.resolve(pages.shift() ?? { data: [], count: 0, error: null });
-    const query = { select: vi.fn(), order: vi.fn(), range: vi.fn(next), then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => next().then(resolve, reject) };
+    const query = {
+        select: vi.fn(), order: vi.fn(), range: vi.fn(), overrideTypes: vi.fn(),
+        then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => next().then(resolve, reject)
+    };
     query.select.mockReturnValue(query);
     query.order.mockReturnValue(query);
+    query.range.mockReturnValue(query);
+    query.overrideTypes.mockReturnValue(query);
     sdk.from.mockReturnValue(query);
     return query;
 }
@@ -17,15 +22,33 @@ const page = (data: unknown[], count: number | null = data.length) => ({ data, c
 beforeEach(() => vi.resetAllMocks());
 
 describe('recipe browser service', () => {
-    it('collects complete recipes under a smaller server cap using actual page length and stable ordering', async () => {
-        const a = makeRecipe(); const b = makeRecipe({ id: ingredientId }); const c = makeRecipe({ id: 'third' });
-        const query = queryPages([page([a, b], 3), page([c], 3)]);
-        expect(await recipeService.listRecipes()).toEqual([a, b, c]);
+    it('collects each recipe with its categories across shorter pages in stable order', async () => {
+        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '' };
+        const a = { ...metadata, id: recipeId, title: 'Пирог' };
+        const b = { ...metadata, id: 'second', title: 'Рис' };
+        const c = { ...metadata, id: 'third', title: 'Суп' };
+        const query = queryPages([
+            page([
+                { ...a, recipe_category_memberships: [{ category: categories[7] }, { category: categories[0] }] },
+                { ...b, recipe_category_memberships: [] }
+            ], 3),
+            page([{ ...c, recipe_category_memberships: [{ category: null }, { category: categories[3] }] }], 3)
+        ]);
+
+        expect(await recipeService.listRecipes()).toEqual([
+            { ...a, categories: [categories[0], categories[7]] },
+            { ...b, categories: [] },
+            { ...c, categories: [categories[3]] }
+        ]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
-        expect(query.select).toHaveBeenCalledWith('id,title,description,created_by,created_at,updated_at', { count: 'exact' });
+        expect(query.select).toHaveBeenCalledWith(
+            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
+            { count: 'exact' }
+        );
         expect(query.order.mock.calls).toContainEqual(['created_at', { ascending: false }]);
         expect(query.order.mock.calls).toContainEqual(['id', { ascending: true }]);
         expect(query.range.mock.calls).toEqual([[0, 99], [2, 101]]);
+        expect(sdk.rpc).not.toHaveBeenCalled();
     });
     it('returns an empty list only when the backend confirms zero rows', async () => {
         queryPages([page([], 0)]);

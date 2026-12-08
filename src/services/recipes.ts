@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
-import type { Category, Recipe, RecipeDraft, RecipeSummary } from '../types/recipes';
+import type { Category, Recipe, RecipeDraft, RecipeListItem, RecipeSummary } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
     readonly recipeId: string;
@@ -31,13 +31,29 @@ async function collectPages<T>(
     }
 }
 
-function listRecipes(): Promise<RecipeSummary[]> {
-    return collectPages<RecipeSummary>((from, to) => supabase
+interface RecipeListRow extends RecipeSummary {
+    recipe_category_memberships: { category: Category | null }[];
+}
+
+function compareCategories(a: Category, b: Category) {
+    return RECIPE_CATEGORY_IDS.findIndex(id => id === a.id) - RECIPE_CATEGORY_IDS.findIndex(id => id === b.id);
+}
+
+async function listRecipes(): Promise<RecipeListItem[]> {
+    const rows = await collectPages<RecipeListRow>((from, to) => supabase
         .from('recipes')
-        .select('id,title,description,created_by,created_at,updated_at', { count: 'exact' })
+        .select(
+            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
+            { count: 'exact' }
+        )
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
-        .range(from, to));
+        .range(from, to)
+        .overrideTypes<RecipeListRow[], { merge: false }>());
+    return rows.map(({ recipe_category_memberships, ...recipe }) => ({
+        ...recipe,
+        categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
+    }));
 }
 
 async function getRecipe(id: string): Promise<Recipe | null> {
@@ -51,9 +67,7 @@ async function listCategories(): Promise<Category[]> {
     if (error) throw error;
     if (!data) throw new Error('Categories could not be loaded');
     const categories: Category[] = data;
-    return categories.sort((a, b) =>
-        RECIPE_CATEGORY_IDS.findIndex(id => id === a.id) - RECIPE_CATEGORY_IDS.findIndex(id => id === b.id)
-    );
+    return categories.sort(compareCategories);
 }
 
 async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe> {
