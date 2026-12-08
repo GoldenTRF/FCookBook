@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/GoldenTRF/FCookBook/compare/v0.2.2...v0.2.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **db:** describe recipe creator reference ([#30](https://github.com/GoldenTRF/FCookBook/issues/30)) ([28f0c33](https://github.com/GoldenTRF/FCookBook/commit/28f0c33af463bb834d02830cf7ea613f3d35c3e9))
+
 ## [0.2.2](https://github.com/GoldenTRF/FCookBook/compare/v0.2.1...v0.2.2) (2026-12-07)
 
 
