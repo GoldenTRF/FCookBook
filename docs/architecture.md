@@ -69,6 +69,8 @@ public/theme-init.js runs before React; ThemeProvider persists light/dark/system
 
 The member navigation uses `Compass` for the shared recipe catalog and `BookOpen` for My Recipes. My Recipes is disabled and skipped in keyboard tab order in both the desktop sidebar and the mobile drawer.
 
+Add Recipe is disabled in both the desktop sidebar and the mobile drawer and is skipped in keyboard tab order. Approved users can still open the recipe editor directly at `/recipes/new`.
+
 The desktop sidebar places the username, theme trigger, and icon-only sign-out in the account row. The compact header uses a hamburger to open the drawer. Its links and labeled theme and sign-out buttons share the scroll area, and the username remains in the footer.
 
 Issue #9 displays `AppVersion` below the account row in the desktop sidebar and mobile drawer, below the login button, and below the sign-out button on the account status page. Vite bundles the named `version` import from `package.json`. Release Please updates this value before release builds. The label identifies the loaded bundle, including when the server advances while a tab remains open. The server's `/version.json` remains deployment verification metadata. See [focused verification](verification/app-version-ui-2026-12-04.md).

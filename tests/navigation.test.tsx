@@ -32,7 +32,7 @@ describe('application navigation', () => {
     it.each([
         ['desktop', 'Основная навигация'],
         ['mobile', 'Мобильная навигация']
-    ])('keeps unreleased sections disabled in %s navigation', async (layout, name) => {
+    ])('keeps unavailable items disabled in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
         if (layout === 'mobile') {
@@ -40,7 +40,7 @@ describe('application navigation', () => {
         }
         const nav = within(screen.getByRole('navigation', { name }));
         const disabledLinks = nav.getAllByRole('link').filter(link => link.getAttribute('aria-disabled') === 'true');
-        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Мои рецепты', 'Случайный рецепт']);
+        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Мои рецепты', 'Добавить рецепт', 'Случайный рецепт']);
         for (const link of disabledLinks) {
             expect(link.getAttribute('href')).toBeNull();
             expect(link.getAttribute('aria-current')).toBeNull();
@@ -55,7 +55,7 @@ describe('application navigation', () => {
         await user.tab({ shift: true });
         expect(document.activeElement?.getAttribute('href')).toBe('/');
         expect(document.activeElement?.textContent).toContain('FCookBook');
-        nav.getByRole('link', { name: 'Добавить рецепт' }).focus();
+        nav.getByRole('link', { name: 'Все рецепты' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
     });
@@ -77,7 +77,7 @@ describe('application navigation', () => {
 
         catalog.focus();
         await userEvent.tab();
-        expect(document.activeElement).toBe(navigation.getByRole('link', { name: 'Добавить рецепт' }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
     });
     it('keeps the mobile drawer open and the route unchanged when My Recipes is clicked', async () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
@@ -90,10 +90,11 @@ describe('application navigation', () => {
         expect(screen.getByRole('dialog', { name: 'Навигация' })).toBe(dialog);
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
     });
-    it('marks only recipe creation active on /recipes/new', () => {
+    it('opens /recipes/new directly without marking a navigation item current', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/new');
-        expect(screen.getByRole('link', { name: 'Добавить рецепт' }).getAttribute('aria-current')).toBe('page');
-        expect(screen.getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBeNull();
+        expect(screen.getByRole('heading', { name: 'Новый рецепт' })).toBeTruthy();
+        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+        expect(navigation.queryByRole('link', { current: 'page' })).toBeNull();
     });
     it('keeps the catalog active on recipe detail routes', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/pie');
@@ -145,7 +146,7 @@ describe('application navigation', () => {
         expect(logout.classList.contains('w-full')).toBe(true);
         expect(drawer.getByText('member_1')).toBeTruthy();
 
-        drawer.getByRole('link', { name: 'Добавить рецепт' }).focus();
+        drawer.getByRole('link', { name: 'Все рецепты' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(theme);
         await user.keyboard('{Enter}');
@@ -199,9 +200,9 @@ describe('application navigation', () => {
         const dialog = screen.getByRole('dialog', { name: 'Навигация' });
         await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
         expect(within(dialog).getByRole('button', { name: 'Закрыть' })).toBeTruthy();
-        await userEvent.click(within(dialog).getByRole('link', { name: 'Добавить рецепт' }));
+        await userEvent.click(within(dialog).getByRole('link', { name: 'Все рецепты' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(document.activeElement).toBe(trigger);
     });
     it('closes the drawer with Escape and restores focus', async () => {

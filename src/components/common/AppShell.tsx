@@ -15,7 +15,7 @@ const appLinks = [
     { to: '/', label: 'Новости', icon: Newspaper, disabled: true },
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
     { to: null, label: 'Мои рецепты', icon: BookOpen },
-    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
+    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus, disabled: true },
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
 const adminLinks = [
