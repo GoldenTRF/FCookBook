@@ -1,5 +1,7 @@
 # Staging migration automation
 
+The staging automation subsequently passed on GitHub. The same staging project and concurrency group protect the staging step of [production release delivery](supabase-production-promotion.md).
+
 Staging project `ysncsphnwaizkeilvcvp` has four applied migrations. The owner confirmed schema parity, the staging browser smoke check, and Green for application checks and build. The workflow in this branch automates the database portion of staging delivery.
 
 The executable tests first recorded 19 failures for missing workflow and delivery behavior. After implementation, developer and architect independently ran `./node_modules/.bin/vitest run tests/stagingMigrations.test.ts tests/deployWorkflows.test.ts -t 'staging migration delivery|exact-SHA verification'` and observed 20 passing checks and two filtered. Syntax, focused ESLint and `git diff --check` passed. The tests exercise the real delivery script with a simulated CLI. The developer and architect reviewed the target parser, manifest and process boundaries and retained them in one script. The hosted run remains unverified, and the owner's full checks were reported before this workflow change.

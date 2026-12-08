@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { parseDocument } from 'yaml';
 import { describe, expect, it } from 'vitest';
 
 interface Step { id?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown>; if?: string; 'continue-on-error'?: boolean }
-interface Job { if?: string; needs?: string | string[]; uses?: string; with?: Record<string, string>; permissions?: Record<string, string>; steps?: Step[]; outputs?: Record<string, string> }
+interface Job { if?: string; needs?: string | string[]; uses?: string; with?: Record<string, string>; permissions?: Record<string, string>; steps?: Step[]; outputs?: Record<string, string>; concurrency?: Record<string, unknown>; 'continue-on-error'?: boolean }
 interface Workflow { on?: Record<string, unknown>; permissions?: Record<string, string>; concurrency?: Record<string, unknown>; jobs?: Record<string, Job> }
 const path = '.github/workflows/deploy.yml';
 function workflow(): Workflow {
@@ -30,19 +31,20 @@ describe('release deployment workflow', () => {
     it('is disabled by default and accepts only an explicit reusable release or manual retry with one production lock', () => {
         const actual = workflow();
         expect(actual.on).toEqual({
-            workflow_call: { inputs: { tag: { required: true, type: 'string' }, revision: { required: true, type: 'string' } }, secrets: { CLOUDFLARE_API_TOKEN: { required: true } } },
+            workflow_call: { inputs: { tag: { required: true, type: 'string' }, revision: { required: true, type: 'string' } },
+                secrets: { CLOUDFLARE_API_TOKEN: { required: true }, STAGING_DB_URL: { required: false }, PRODUCTION_DB_URL: { required: false } } },
             workflow_dispatch: { inputs: { tag: { description: 'Existing published stable release tag to retry', required: true, type: 'string' } } }
         });
         expect(actual.permissions).toEqual({ contents: 'read' });
         expect(actual.concurrency).toEqual({ group: 'fcookbook-production', 'cancel-in-progress': false });
         expect(actual.jobs?.select?.if).toBe("vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == 'refs/heads/master'");
-        expect(Object.keys(actual.jobs ?? {})).toEqual(['select', 'verify', 'deploy']);
+        expect(Object.keys(actual.jobs ?? {})).toEqual(['select', 'verify', 'staging', 'production', 'deploy']);
     });
 
     it('resolves before exact-SHA verification and runs the locked controller only after that verification succeeds', () => {
         const jobs = workflow().jobs!;
         expect(jobs?.verify).toEqual({ needs: 'select', permissions: { contents: 'read' }, uses: './.github/workflows/verify.yml', with: { revision: '${{ needs.select.outputs.revision }}' } });
-        expect(jobs?.deploy?.needs).toEqual(['select', 'verify']);
+        expect(jobs?.deploy?.needs).toEqual(['select', 'verify', 'production']);
         expect(jobs?.deploy?.permissions).toEqual({ contents: 'write' });
         const select = jobs?.select?.steps ?? [];
         expect(select[0]).toMatchObject({ uses: checkout, with: { ref: '${{ github.sha }}', 'persist-credentials': false } });
@@ -65,5 +67,67 @@ describe('release deployment workflow', () => {
             expect(step.if).toBeUndefined();
             expect(step['continue-on-error']).toBeUndefined();
         }
+    });
+
+    it('requires verified exact-release staging evidence and production success before publishing frontend assets', () => {
+        const jobs = workflow().jobs!;
+        expect(jobs.staging).toMatchObject({
+            needs: ['select', 'verify'],
+            concurrency: { group: 'fcookbook-staging-migrations', 'cancel-in-progress': false },
+            outputs: { evidence: '${{ steps.stage.outputs.evidence }}' }
+        });
+        expect(jobs.production).toMatchObject({ needs: ['select', 'staging'] });
+        for (const job of [jobs.staging, jobs.production, jobs.deploy]) {
+            expect(job.if).toBeUndefined();
+            expect(job['continue-on-error']).toBeUndefined();
+            for (const step of job.steps ?? []) {
+                expect(step.if).toBeUndefined();
+                expect(step['continue-on-error']).toBeUndefined();
+            }
+        }
+
+        const flags = jobs.staging.steps?.[0];
+        expect(flags?.env).toEqual({
+            STAGING_MIGRATIONS_ENABLED: '${{ vars.STAGING_MIGRATIONS_ENABLED }}',
+            PRODUCTION_MIGRATION_APPLY_ENABLED: '${{ vars.PRODUCTION_MIGRATION_APPLY_ENABLED }}'
+        });
+        for (const job of [jobs.staging, jobs.production]) {
+            expect(job.steps?.filter(step => step.uses === checkout)).toEqual([
+                expect.objectContaining({ with: { ref: '${{ github.sha }}', 'persist-credentials': false } }),
+                expect.objectContaining({ with: { ref: '${{ needs.select.outputs.revision }}', path: 'release', 'persist-credentials': false,
+                    'sparse-checkout': '/supabase/migrations/', 'sparse-checkout-cone-mode': false } })
+            ]);
+            expect(job.steps?.at(-2)).toMatchObject({ run: 'npx --yes supabase@3.5.0 --version' });
+        }
+        expect(jobs.staging.steps?.at(-1)).toMatchObject({
+            id: 'stage',
+            run: 'node scripts/deploy-staging-migrations.mjs release',
+            env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}', RELEASE_REVISION: '${{ needs.select.outputs.revision }}' }
+        });
+        expect(jobs.production.steps?.at(-1)).toMatchObject({
+            run: 'node scripts/deploy-production-migrations.mjs',
+            env: { PRODUCTION_DB_URL: '${{ secrets.PRODUCTION_DB_URL }}', STAGING_EVIDENCE: '${{ needs.staging.outputs.evidence }}',
+                RELEASE_TAG: '${{ needs.select.outputs.tag }}', RELEASE_REVISION: '${{ needs.select.outputs.revision }}', GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        });
+        const steps = Object.values(jobs).flatMap(job => job.steps ?? []);
+        expect(steps.filter(step => step.env?.STAGING_DB_URL)).toEqual([jobs.staging.steps?.at(-1)]);
+        expect(steps.filter(step => step.env?.PRODUCTION_DB_URL)).toEqual([jobs.production.steps?.at(-1)]);
+    });
+
+    it('removes the standalone preview dispatch from the shared production queue', () => {
+        expect(existsSync('.github/workflows/production-migrations.yml')).toBe(false);
+    });
+
+    it.each([
+        { staging: 'true', production: '', reason: 'PRODUCTION_MIGRATION_APPLY_ENABLED' },
+        { staging: 'false', production: 'true', reason: 'STAGING_MIGRATIONS_ENABLED' },
+        { staging: 'true', production: 'true', reason: '' }
+    ])('fails before release staging unless both migration flags are explicitly true', ({ staging, production, reason }) => {
+        const guard = workflow().jobs?.staging?.steps?.[0]?.run;
+        expect(guard).toBeTypeOf('string');
+        const result = spawnSync('bash', ['-e', '-c', guard!], { encoding: 'utf8',
+            env: { PATH: process.env.PATH, STAGING_MIGRATIONS_ENABLED: staging, PRODUCTION_MIGRATION_APPLY_ENABLED: production } });
+        expect(result.status).toBe(reason ? 1 : 0);
+        if (reason) expect(result.stderr).toContain(reason + '=true');
     });
 });

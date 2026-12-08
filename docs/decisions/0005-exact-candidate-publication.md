@@ -28,7 +28,7 @@ The custom surface is limited to candidate validation/publication, artifact/prov
 
 Before 1.0.0, the approved policy is fix/perf → patch and feature/breaking → minor. Choosing usable v1.0.0 remains a separate product decision. The initial manifest must not invent a previous release.
 
-The first iteration implements retry of the current release. Intentional rollback, native Worker version recovery, UI display of build metadata and a database migration baseline remain separate work. Frontend deployment must not mutate the database or existing accounts. Retrying a failed deployment does not republish the release.
+The first iteration implements retry of the current release. Intentional rollback, native Worker version recovery and UI display of build metadata remain separate work. The frontend job itself does not mutate the database or existing accounts. [ADR 0010](0010-supabase-environments-and-migrations.md) describes the separately gated database jobs that precede frontend deployment. Retrying a failed deployment keeps the existing published tag.
 
 Postpublication artifact/deployment-record attachment requires mutable GitHub releases. Inspect the account setting before activation. If immutable releases are enabled, adapt to draft → attach → publish as a separately reviewed extension; do not disable immutability automatically or request administrative permissions for the default workflow token.
 

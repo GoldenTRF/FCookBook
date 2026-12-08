@@ -12,6 +12,10 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+      STAGING_DB_URL:
+        required: false
+      PRODUCTION_DB_URL:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -66,8 +70,96 @@ jobs:
     with:
       revision: ${{ needs.select.outputs.revision }}
 
-  deploy:
+  staging:
+    name: Verify release migrations on staging
     needs: [select, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: fcookbook-staging-migrations
+      cancel-in-progress: false
+    outputs:
+      evidence: ${{ steps.stage.outputs.evidence }}
+    steps:
+      - name: Require migration cutover flags
+        shell: bash
+        env:
+          STAGING_MIGRATIONS_ENABLED: ${{ vars.STAGING_MIGRATIONS_ENABLED }}
+          PRODUCTION_MIGRATION_APPLY_ENABLED: ${{ vars.PRODUCTION_MIGRATION_APPLY_ENABLED }}
+        run: |
+          if [[ "$STAGING_MIGRATIONS_ENABLED" != true ]]; then
+            echo 'Set STAGING_MIGRATIONS_ENABLED=true to enable release staging.' >&2
+            exit 1
+          fi
+          if [[ "$PRODUCTION_MIGRATION_APPLY_ENABLED" != true ]]; then
+            echo 'Set PRODUCTION_MIGRATION_APPLY_ENABLED=true to enable release database promotion.' >&2
+            exit 1
+          fi
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Checkout exact released migrations
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.select.outputs.revision }}
+          path: release
+          persist-credentials: false
+          sparse-checkout: /supabase/migrations/
+          sparse-checkout-cone-mode: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Cache the pinned Supabase CLI
+        run: npx --yes supabase@3.5.0 --version
+      - name: Apply and verify staging migrations
+        id: stage
+        env:
+          STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+          RELEASE_REVISION: ${{ needs.select.outputs.revision }}
+        run: node scripts/deploy-staging-migrations.mjs release
+
+  production:
+    name: Promote verified migrations to production
+    needs: [select, staging]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout trusted workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Checkout exact released migrations
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.select.outputs.revision }}
+          path: release
+          persist-credentials: false
+          sparse-checkout: /supabase/migrations/
+          sparse-checkout-cone-mode: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Cache the pinned Supabase CLI
+        run: npx --yes supabase@3.5.0 --version
+      - name: Apply and verify production migrations
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRODUCTION_DB_URL: ${{ secrets.PRODUCTION_DB_URL }}
+          STAGING_EVIDENCE: ${{ needs.staging.outputs.evidence }}
+          RELEASE_TAG: ${{ needs.select.outputs.tag }}
+          RELEASE_REVISION: ${{ needs.select.outputs.revision }}
+          AUTOMATIC_DEPLOY: ${{ inputs.revision != '' && 'true' || 'false' }}
+        run: node scripts/deploy-production-migrations.mjs
+
+  deploy:
+    needs: [select, verify, production]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
