@@ -84,7 +84,7 @@ If recipe-related objects already exist, capture their columns, constraints, gra
 
 ## D. Recipe list and detail UI
 
-- `Все рецепты` shows the recipes visible to approved users as simple rectangular theme-colored cards, title above short description. Title becomes slightly but visibly brighter on hover; keyboard focus provides an equivalent visible cue.
+- `Все рецепты` shows responsive V2 cards for the recipes visible to approved users. Each card has the shared placeholder photo with a 70% black overlay and a centered white outlined `Placeholder` label, followed by category pills and the recipe title. The grid uses one, two, or three columns as space allows. On hover the card border and shadow highlight the card while the title keeps its color. Keyboard focus has its own visible cue.
 - Activating a card opens a blocking modal detail card, dims the background and prevents interaction with background content. Desktop width is 60% of the available page-content container; mobile adaptation follows D6. Long content scrolls inside the available viewport.
 - Upper-left `Назад` includes a default chevron-left icon (no arrow shaft). Display the creation fields as read-only content with category/ingredient/link treatments retained.
 - Only creator/approved administrator sees bottom-left `Удалить` and `Редактировать`. Backend denial still handles stale permissions safely.
@@ -104,10 +104,11 @@ interface RecipeSummary {
     created_at: string; updated_at: string;
 }
 interface Category { id: string; name: string }
+interface RecipeListItem extends RecipeSummary { categories: Category[] }
 interface Ingredient { id: string; name: string }
 interface RecipeLink { url: string; label: string }
-interface Recipe extends RecipeSummary {
-    categories: Category[]; ingredients: Ingredient[]; links: RecipeLink[];
+interface Recipe extends RecipeListItem {
+    ingredients: Ingredient[]; links: RecipeLink[];
 }
 interface RecipeDraft {
     title: string; description: string;
@@ -124,7 +125,7 @@ Export `utf8ByteLength(value: string): number`, `recipeDraftSchema` (Zod schema 
 Export `recipeService` with Promise methods:
 
 ```ts
-listRecipes(): Promise<RecipeSummary[]>;
+listRecipes(): Promise<RecipeListItem[]>;
 getRecipe(id: string): Promise<Recipe | null>;
 listCategories(): Promise<Category[]>;
 searchIngredients(query: string): Promise<Ingredient[]>;
@@ -136,7 +137,7 @@ deleteRecipe(id: string): Promise<void>;
 
 SDK boundary errors reject; UI maps them to safe Russian feedback. Missing detail returns null. Create/update return the canonical detail after successful save, not a fabricated local object. If the save RPC confirms an ID but the detail reload fails or returns null, reject with exported `RecipeSavedReadError` carrying readonly `recipeId: string` and the original `cause`. The editor navigates to the saved detail URL for a read retry instead of offering to repeat creation. A detail reload failure after save is a load error, not proof that the write failed. Delete resolves only on confirmed backend success.
 
-List reads `recipes` summary columns with exact count, `created_at DESC, id ASC`; collect bounded range pages (100 requested rows) until exact count is reached, using actual returned length so a smaller server cap does not truncate results. Reject missing count/stalled/incomplete reads and page errors. Categories read in fixed approved order. Ingredient search trims the query, matches literal case-insensitive substrings (escape SQL wildcard characters), sorts `name ASC, id ASC`, paginates completely using the same count contract, and handles an empty query as all dictionary options. No hidden result cap. Search response staleness is handled by the picker caller.
+List reads `recipes` summary columns and embeds categories through `recipe_category_memberships` in the same request. The exact count, `created_at DESC, id ASC` order, and bounded ranges (100 requested rows) apply to recipes. Advance by the actual returned length until the exact count is reached, and reject missing counts, stalled or incomplete reads, and page errors. Map embedded categories to the fixed approved display order. Ingredient search trims the query, matches literal case-insensitive substrings (escape SQL wildcard characters), sorts `name ASC, id ASC`, paginates completely using the same count contract, and handles an empty query as all dictionary options. No hidden result cap. Search response staleness is handled by the picker caller.
 
 ### Database wire contract
 
