@@ -6,6 +6,7 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 beforeEach(() => localStorage.clear());
@@ -108,13 +109,88 @@ describe('application navigation', () => {
         expect(screen.getByRole('link', { name: 'Вернуться к рецептам' }).getAttribute('href')).toBe('/recipes');
         expect(screen.getAllByRole('navigation')).toHaveLength(1);
     });
-    it('delegates sign-out and safely reports a failure', async () => {
-        const auth = memberAuth({ signOut: vi.fn().mockRejectedValue(new Error('raw-secret-detail')) });
+
+    it('places icon-only desktop logout beside the theme button in the account row', () => {
+        renderWithAuth(<Shell />, memberAuth());
+        const theme = screen.getByRole('button', { name: 'Выбрать тему' });
+        const logout = screen.getByRole('button', { name: 'Выйти' });
+
+        expect(theme.nextElementSibling).toBe(logout);
+        expect(within(theme.parentElement!.parentElement!).getByText('member_1')).toBeTruthy();
+        expect(logout.textContent).toBe('');
+        expect(logout.querySelector('svg.lucide-log-out')?.getAttribute('aria-hidden')).toBe('true');
+        expect(logout.getAttribute('data-variant')).toBe('ghost');
+        expect(logout.getAttribute('data-size')).toBe('icon');
+        expect(logout.className).toBe(theme.className);
+    });
+
+    it('places labelled mobile actions directly after the navigation links and supports keyboard theme selection', async () => {
+        const user = userEvent.setup();
+        renderWithAuth(<Shell />, memberAuth(), '/recipes');
+        const hamburger = screen.getByRole('button', { name: 'Открыть меню' });
+        expect(within(hamburger.closest('header')!).getAllByRole('button')).toEqual([hamburger]);
+        await user.click(hamburger);
+
+        const drawer = within(screen.getByRole('dialog', { name: 'Навигация' }));
+        const nav = drawer.getByRole('navigation', { name: 'Мобильная навигация' });
+        const theme = drawer.getByRole('button', { name: 'Выбрать тему' });
+        const logout = drawer.getByRole('button', { name: 'Выйти' });
+        expect(nav.nextElementSibling?.contains(theme)).toBe(true);
+        expect(within(nav.nextElementSibling as HTMLElement).getAllByRole('button')).toEqual([theme, logout]);
+        expect(theme.textContent).toBe('Выбрать тему');
+        expect(logout.textContent).toBe('Выйти');
+        expect(logout.getAttribute('data-variant')).toBe('outline');
+        expect(logout.querySelector('svg.lucide-log-out')).toBeTruthy();
+        expect(theme.classList.contains('w-full')).toBe(true);
+        expect(logout.classList.contains('w-full')).toBe(true);
+        expect(drawer.getByText('member_1')).toBeTruthy();
+
+        drawer.getByRole('link', { name: 'Добавить рецепт' }).focus();
+        await user.tab();
+        expect(document.activeElement).toBe(theme);
+        await user.keyboard('{Enter}');
+        const light = screen.getByRole('menuitemradio', { name: 'Светлая' });
+        const dark = screen.getByRole('menuitemradio', { name: 'Тёмная' });
+        await waitFor(() => expect(document.activeElement).toBe(light));
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(dark);
+        await user.keyboard('{Enter}');
+        expect(localStorage.getItem('fcookbook-theme')).toBe('dark');
+        expect(document.documentElement.classList.contains('dark')).toBe(true);
+        await waitFor(() => expect(document.activeElement).toBe(theme));
+        await user.tab();
+        expect(document.activeElement).toBe(logout);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(document.activeElement).toBe(hamburger);
+    });
+
+    it.each(['desktop', 'mobile'])('disables %s logout while pending and safely reports a failure', async layout => {
+        const user = userEvent.setup();
+        const request = deferred<void>();
+        const auth = memberAuth({ signOut: vi.fn().mockReturnValueOnce(request.promise).mockResolvedValue(undefined) });
         renderWithAuth(<Shell />, auth);
-        await userEvent.click(screen.getByRole('button', { name: 'Выйти' }));
+        const mobile = layout === 'mobile';
+        if (mobile) await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const layoutScope = mobile ? within(screen.getByRole('dialog', { name: 'Навигация' })) : screen;
+        const theme = layoutScope.getByRole('button', { name: 'Выбрать тему' });
+        await user.click(layoutScope.getByRole('button', { name: 'Выйти' }));
+        const pending = layoutScope.getByRole<HTMLButtonElement>('button', { name: 'Выходим…' });
+        expect(pending.disabled).toBe(true);
+        expect(pending.textContent).toBe(mobile ? 'Выходим…' : '');
         expect(auth.signOut).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('alert').textContent).toBe('Не удалось выполнить действие. Попробуйте позже.');
+        request.reject(new Error('raw-secret-detail'));
+        const alert = await layoutScope.findByRole('alert');
+        expect(alert.textContent).toBe('Не удалось выполнить действие. Попробуйте позже.');
+        if (!mobile) {
+            const row = theme.parentElement!.parentElement!;
+            expect(alert.parentElement).toBe(row.parentElement);
+            expect(row.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
         expect(document.body.textContent).not.toContain('raw-secret-detail');
+        await user.click(layoutScope.getByRole('button', { name: 'Выйти' }));
+        expect(auth.signOut).toHaveBeenCalledTimes(2);
+        expect(layoutScope.queryByRole('alert')).toBeNull();
     });
     it('opens a labelled mobile drawer, moves focus and closes after route selection', async () => {
         renderWithAuth(<Shell />, memberAuth());

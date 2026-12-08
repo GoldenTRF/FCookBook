@@ -13,6 +13,10 @@ vi.mock('../package.json', () => ({ version: '7.8.9' }));
 function expectVersionBelow(button: HTMLElement) {
     const version = within(button.parentElement!).getByText('v7.8.9');
     expect(button.nextElementSibling).toBe(version);
+    expectVersionStyle(version);
+}
+
+function expectVersionStyle(version: HTMLElement) {
     expect(version.classList.contains('text-muted-foreground')).toBe(true);
     expect(version.classList.contains('text-left')).toBe(true);
 }
@@ -22,15 +26,24 @@ describe('application build version (#9)', () => {
         renderWithAuth(<LoginPage />);
         expectVersionBelow(screen.getByRole('button', { name: 'Войти' }));
     });
-    it.each([false, true])('shows the bundled version below desktop logout (admin: %s)', admin => {
+    it.each([false, true])('shows the bundled version below the desktop account row (admin: %s)', admin => {
         renderWithAuth(<AppShell admin={admin} />, memberAuth({ isAdmin: admin }));
-        expectVersionBelow(screen.getByRole('button', { name: 'Выйти' }));
+        const logout = screen.getByRole('button', { name: 'Выйти' });
+        const accountRow = logout.parentElement!.parentElement!;
+        expect(within(accountRow).getByText('member_1')).toBeTruthy();
+        const version = screen.getByText('v7.8.9');
+        expect(accountRow.nextElementSibling).toBe(version);
+        expectVersionStyle(version);
     });
-    it.each([false, true])('shows the bundled version below mobile logout (admin: %s)', async admin => {
+    it.each([false, true])('shows the bundled version at the bottom below the mobile account row (admin: %s)', async admin => {
         renderWithAuth(<AppShell admin={admin} />, memberAuth({ isAdmin: admin }));
         await userEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
-        const drawer = screen.getByRole('dialog', { name: 'Навигация' });
-        expectVersionBelow(within(drawer).getByRole('button', { name: 'Выйти' }));
+        const drawer = within(screen.getByRole('dialog', { name: 'Навигация' }));
+        const accountRow = drawer.getByText('member_1').parentElement!;
+        const version = drawer.getByText('v7.8.9');
+        expect(accountRow.nextElementSibling).toBe(version);
+        expect(version.nextElementSibling).toBeNull();
+        expectVersionStyle(version);
     });
     it('shows the bundled version below logout for an unapproved account', () => {
         renderWithAuth(<AccountStatusPage />, memberAuth({
