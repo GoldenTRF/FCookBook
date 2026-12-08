@@ -10,8 +10,9 @@ import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 const standaloneWrite = vi.hoisted(() => vi.fn());
+const ingredientLookup = vi.hoisted(() => vi.fn());
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: vi.fn(),
+    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: ingredientLookup,
     createIngredient: standaloneWrite, createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
@@ -28,24 +29,22 @@ async function fillRequired() {
     await user.type(await screen.findByRole('textbox', { name: 'Название блюда' }), 'Пирог');
     await user.click(screen.getByRole('button', { name: 'Добавить категорию' }));
     await user.click(await screen.findByRole('option', { name: 'Десерт' }));
-    await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
-    await user.type(await screen.findByRole('textbox', { name: 'Поиск ингредиента' }), 'Мука');
-    await user.click(await screen.findByRole('option', { name: 'Мука' }));
+    await addIngredient(user, 'Мука');
     return user;
 }
-async function searchIngredient(user: ReturnType<typeof userEvent.setup>, name: string) {
+async function typeIngredientName(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-    await user.type(await screen.findByRole('textbox', { name: 'Поиск ингредиента' }), name);
+    await user.type(await screen.findByRole('textbox', { name: 'Название ингредиента' }), name);
 }
-async function selectNewIngredient(user: ReturnType<typeof userEvent.setup>, name: string) {
-    await searchIngredient(user, name);
-    await user.click(await screen.findByRole('button', { name: `Создать «${name.trim()}»` }));
+async function addIngredient(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await typeIngredientName(user, name);
+    await user.click(await screen.findByRole('button', { name: `Добавить «${name.trim()}»` }));
     return screen.findByRole('button', { name: new RegExp(`Удалить.*${name.trim()}`) });
 }
 beforeEach(() => {
     vi.resetAllMocks();
     service.listCategories.mockResolvedValue(categories);
-    service.searchIngredients.mockResolvedValue([{ id: ingredientId, name: 'Мука' }]);
+    ingredientLookup.mockResolvedValue([{ id: ingredientId, name: 'Мука' }]);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.createRecipe.mockResolvedValue(makeRecipe());
@@ -56,6 +55,18 @@ beforeEach(() => {
 });
 
 describe('recipe editor interactions', () => {
+    it('adds a typed name without reading a shared catalog or submitting the recipe', async () => {
+        open(); const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
+        await user.type(await screen.findByRole('textbox', { name: /ингредиента/i }), '  Мука  ');
+        expect(ingredientLookup).not.toHaveBeenCalled();
+        expect(screen.queryByRole('listbox', { name: 'Ингредиенты' })).toBeNull();
+        await user.keyboard('{Enter}');
+        expect(await screen.findByRole('button', { name: /Удалить.*Мука/ })).toBeTruthy();
+        expect(screen.queryByRole('textbox', { name: /ингредиента/i })).toBeNull();
+        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(standaloneWrite).not.toHaveBeenCalled();
+    });
     it('labels ordinary text controls and displays real UTF-8 byte counters', async () => {
         open(); const user = userEvent.setup();
         await user.type(await screen.findByRole('textbox', { name: 'Название блюда' }), 'Я🍰');
@@ -84,11 +95,11 @@ describe('recipe editor interactions', () => {
     it('submits selected categories and ingredients and opens canonical saved detail', async () => {
         open(); const user = await fillRequired();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith({ title: 'Пирог', description: '', category_ids: ['dessert'], ingredients: [{ id: ingredientId }], links: [] }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith({ title: 'Пирог', description: '', category_ids: ['dessert'], ingredients: [{ name: 'Мука' }], links: [] }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
     });
-    it('allows existing ingredient removal without changing the shared dictionary', async () => {
+    it('removes a draft ingredient and blocks saving an empty list', async () => {
         open(); const user = await fillRequired();
         await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
         await user.click(screen.getByRole('button', { name: 'Создать' }));
@@ -96,16 +107,18 @@ describe('recipe editor interactions', () => {
         expect(service.createRecipe).not.toHaveBeenCalled();
         expect(standaloneWrite).not.toHaveBeenCalled();
     });
-    it('does not offer duplicate ingredient creation for an exact normalized match', async () => {
-        open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-        await user.type(await screen.findByRole('textbox', { name: 'Поиск ингредиента' }), '  мУкА  ');
-        expect(await screen.findByRole('option', { name: 'Мука' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Создать.*мУкА/i })).toBeNull();
+    it('rejects a typed duplicate of an ingredient already saved in the recipe', async () => {
+        open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
+        await typeIngredientName(user, '  мУкА  ');
+        expect(screen.getByRole('alert').textContent).toBe('Этот ингредиент уже добавлен.');
+        await user.keyboard('{Enter}');
+        expect(screen.queryByRole('button', { name: /Добавить.*мУкА/i })).toBeNull();
+        expect(screen.getAllByRole('button', { name: /Удалить.*Мука/ })).toHaveLength(1);
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('adds a new ingredient locally and cancels creation without a write', async () => {
         open(); const user = userEvent.setup();
-        await selectNewIngredient(user, 'Корица');
+        await addIngredient(user, 'Корица');
         await user.click(screen.getByRole('button', { name: 'Отмена' }));
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(service.createRecipe).not.toHaveBeenCalled();
@@ -114,63 +127,40 @@ describe('recipe editor interactions', () => {
     });
     it('removes a new chip by keyboard, re-adds it and saves only selected names in order', async () => {
         open(); const user = await fillRequired();
-        const remove = await selectNewIngredient(user, 'Корица');
+        const remove = await addIngredient(user, 'Корица');
         expect(remove.tabIndex).toBe(0);
         remove.focus();
         await user.keyboard('{Enter}');
         expect(screen.queryByRole('button', { name: /Удалить.*Корица/ })).toBeNull();
-        await selectNewIngredient(user, 'Мёд');
-        await selectNewIngredient(user, '  Корица  ');
+        await addIngredient(user, 'Мёд');
+        await addIngredient(user, '  Корица  ');
         expect(service.createRecipe).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            ingredients: [{ id: ingredientId }, { name: 'Мёд' }, { name: 'Корица' }]
+            ingredients: [{ name: 'Мука' }, { name: 'Мёд' }, { name: 'Корица' }]
         })));
         expect(standaloneWrite).not.toHaveBeenCalled();
     });
-    it('does not offer a normalized duplicate of a local name', async () => {
-        service.searchIngredients.mockResolvedValue([]);
+    it('rejects a normalized duplicate of a name already added to the draft', async () => {
         open(); const user = userEvent.setup();
-        await selectNewIngredient(user, 'Корица');
-        await searchIngredient(user, '  кОРИЦА  ');
-        await waitFor(() => expect(service.searchIngredients).toHaveBeenLastCalledWith('  кОРИЦА  '));
-        await waitFor(() => expect(screen.queryByText(/Поиск…/)).toBeNull());
-        expect(screen.queryByRole('button', { name: /Создать.*кОРИЦА/i })).toBeNull();
+        await addIngredient(user, 'Корица');
+        await typeIngredientName(user, '  кОРИЦА  ');
+        expect(screen.getByRole('alert').textContent).toBe('Этот ингредиент уже добавлен.');
+        expect(screen.queryByRole('button', { name: /Добавить.*кОРИЦА/i })).toBeNull();
+        expect(screen.getAllByRole('button', { name: /Удалить.*Корица/ })).toHaveLength(1);
     });
     it('offers a 30-byte new name and rejects a blank or oversized name', async () => {
         const user = userEvent.setup();
         open();
-        await searchIngredient(user, '   ');
-        expect(screen.queryByRole('button', { name: /Создать «/ })).toBeNull();
-        const search = screen.getByRole('textbox', { name: 'Поиск ингредиента' });
-        await user.clear(search);
-        await user.type(search, 'Я'.repeat(15));
-        expect(await screen.findByRole('button', { name: /Создать «/ })).toBeTruthy();
-        await user.type(search, 'Я');
+        await typeIngredientName(user, '   ');
+        expect(screen.queryByRole('button', { name: /Добавить «/ })).toBeNull();
+        const input = screen.getByRole('textbox', { name: 'Название ингредиента' });
+        await user.clear(input);
+        await user.type(input, 'Я'.repeat(15));
+        expect(await screen.findByRole('button', { name: /Добавить «/ })).toBeTruthy();
+        await user.type(input, 'Я');
         expect(await screen.findByText(/не более 30 байт/)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Создать «/ })).toBeNull();
-    });
-    it('ignores obsolete ingredient search responses', async () => {
-        const old = deferred<{ id: string; name: string }[]>();
-        service.searchIngredients.mockImplementation(query => query.trim() === 'м' ? old.promise : Promise.resolve([{ id: ingredientId, name: 'Рис' }]));
-        open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-        const input = await screen.findByRole('textbox', { name: 'Поиск ингредиента' });
-        await user.type(input, 'м');
-        await waitFor(() => expect(service.searchIngredients).toHaveBeenCalledWith('м'));
-        await user.clear(input); await user.type(input, 'рис');
-        expect(await screen.findByRole('option', { name: 'Рис' })).toBeTruthy();
-        await act(async () => old.resolve([{ id: recipeId, name: 'Молоко' }]));
-        expect(screen.queryByRole('option', { name: 'Молоко' })).toBeNull();
-    });
-    it('shows lookup failure safely and permits retry with the entered search intact', async () => {
-        service.searchIngredients.mockRejectedValueOnce(new Error('private lookup'));
-        open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-        expect(await screen.findByRole('alert')).toBeTruthy();
-        expect(document.body.textContent).not.toContain('private lookup');
-        await user.click(screen.getByRole('button', { name: /Повторить/ }));
-        expect(await screen.findByRole('option', { name: 'Мука' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Добавить «/ })).toBeNull();
     });
     it('adds, edits and removes ordered optional links', async () => {
         open(); const user = await fillRequired();
@@ -206,7 +196,7 @@ describe('recipe editor interactions', () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
         service.createRecipe.mockReturnValueOnce(pending.promise);
         open(); const user = await fillRequired();
-        await selectNewIngredient(user, 'Корица');
+        await addIngredient(user, 'Корица');
         const save = screen.getByRole('button', { name: 'Создать' });
         await user.dblClick(save);
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
@@ -220,7 +210,7 @@ describe('recipe editor interactions', () => {
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(service.createRecipe).toHaveBeenCalledTimes(2);
         expect(service.createRecipe).toHaveBeenLastCalledWith(expect.objectContaining({
-            ingredients: [{ id: ingredientId }, { name: 'Корица' }]
+            ingredients: [{ name: 'Мука' }, { name: 'Корица' }]
         }));
         expect(standaloneWrite).not.toHaveBeenCalled();
     });
@@ -252,14 +242,14 @@ describe('recipe editor interactions', () => {
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ title: 'Новый пирог', ingredients: [{ id: ingredientId }], category_ids: ['dessert'] })));
         expect(await screen.findByRole('dialog', { name: 'Новый пирог' })).toBeTruthy();
     });
-    it('edits an existing recipe by replacing a catalog selection with only the remaining draft name', async () => {
+    it('replaces a saved ingredient with a new name', async () => {
         const saved = makeRecipe({ ingredients: [{ id: recipeId, name: 'Мёд' }] });
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(saved);
         service.updateRecipe.mockResolvedValue(saved);
         open(`/recipes/${recipeId}/edit`);
         const user = userEvent.setup();
-        await selectNewIngredient(user, 'Корица');
-        await selectNewIngredient(user, 'Мёд');
+        await addIngredient(user, 'Корица');
+        await addIngredient(user, 'Мёд');
         await user.click(screen.getByRole('button', { name: /Удалить.*Корица/ }));
         await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
         expect(service.updateRecipe).not.toHaveBeenCalled();
@@ -273,7 +263,7 @@ describe('recipe editor interactions', () => {
     });
     it('cancels editing back to the original detail without writing draft ingredients', async () => {
         open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
-        await selectNewIngredient(user, 'Корица');
+        await addIngredient(user, 'Корица');
         await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
         await user.click(await screen.findByRole('button', { name: 'Отмена' }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
@@ -296,7 +286,7 @@ describe('recipe editor interactions', () => {
         expect(document.body.textContent).not.toContain('private stale reference');
         expect((title as HTMLInputElement).value).toBe('Исправленный рецепт');
         await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
-        await selectNewIngredient(user, 'Корица');
+        await addIngredient(user, 'Корица');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(service.updateRecipe).toHaveBeenCalledTimes(2);
@@ -329,10 +319,10 @@ describe('recipe editor interactions', () => {
         open(); const user = userEvent.setup();
         const trigger = await screen.findByRole('button', { name: 'Добавить ингредиент' });
         trigger.focus(); await user.keyboard('{Enter}');
-        const search = await screen.findByRole('textbox', { name: 'Поиск ингредиента' });
-        await waitFor(() => expect(document.activeElement).toBe(search));
+        const input = await screen.findByRole('textbox', { name: 'Название ингредиента' });
+        await waitFor(() => expect(document.activeElement).toBe(input));
         await user.keyboard('{Escape}');
-        expect(screen.queryByRole('textbox', { name: 'Поиск ингредиента' })).toBeNull();
+        expect(screen.queryByRole('textbox', { name: 'Название ингредиента' })).toBeNull();
         expect(document.activeElement).toBe(trigger);
     });
 });

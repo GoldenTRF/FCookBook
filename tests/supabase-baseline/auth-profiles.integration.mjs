@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
-import { assertTestContainer, asUser, helpers, literal, save, seedFlour, sql, uid } from '../recipes-db/support.mjs';
+import { assertTestContainer, asUser, flourId, helpers, literal, save, saveMixed, seedFlour, selections, sql, uid } from '../recipes-db/support.mjs';
 
 const container = process.env.BASELINE_TEST_CONTAINER;
 const baseline = new URL('../../supabase/migrations/20261204000000_auth_profiles_baseline.sql', import.meta.url);
 const recipeGrantsAlignment = new URL('../../supabase/migrations/20261207000000_align_recipe_api_grants.sql', import.meta.url);
 const recipeCreatorDescription = new URL('../../supabase/migrations/20261208090000_describe_recipe_creator.sql', import.meta.url);
+const scopedIngredients = new URL('../../supabase/migrations/20261208100000_scope_ingredients.sql', import.meta.url);
+const catalogCleanup = new URL('../../supabase/migrations/20261208110000_remove_ingredient_catalog.sql', import.meta.url);
 const readSql = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 function assertRecipeServiceRoleGrants() {
@@ -151,4 +153,141 @@ test('replaying the migrations from an Auth-only database restores signup and ap
         FROM pg_attribute
         WHERE attrelid = 'public.recipes'::regclass AND attname = 'created_by';
     `), 'Profile of the recipe creator. Deleting the profile clears this reference and preserves the recipe.');
+});
+
+test('upgrading shared ingredients preserves recipe order and copies independent values with defaults', () => {
+    sql(container, `
+        BEGIN;
+        ${seedFlour}
+        INSERT INTO public.ingredients(name) VALUES ('Яйцо'), ('Не используется');
+        ${asUser(1)}
+        SELECT ${saveMixed("'Legacy cake'", { ingredients: selections([{ name: 'Яйцо' }, { id: flourId }]) })};
+        RESET ROLE;
+        ${asUser(2)}
+        SELECT ${save("'Legacy bread'")};
+        COMMIT;
+    `);
+    if (existsSync(scopedIngredients)) sql(container, readFileSync(scopedIngredients, 'utf8'));
+
+    sql(container, `
+        BEGIN;
+        ${helpers}
+        ${asUser(2)}
+        SELECT public.get_recipe(id)->'ingredients' AS cake FROM public.recipes WHERE title = 'Legacy cake' \\gset
+        SELECT public.get_recipe(id)->'ingredients' AS bread FROM public.recipes WHERE title = 'Legacy bread' \\gset
+        SELECT pg_temp.assert_true(:'cake'::jsonb->0->>'name' = 'Яйцо'
+            AND :'cake'::jsonb->1->>'name' = 'Мука' AND jsonb_array_length(:'cake'::jsonb) = 2,
+            'backfill preserves ingredient spelling and position');
+        SELECT pg_temp.assert_true(:'bread'::jsonb->0->>'name' = 'Мука'
+            AND :'bread'::jsonb->0->'quantity' = '1'::jsonb
+            AND :'bread'::jsonb->0->>'unit' = 'ч' || chr(92) || 'л',
+            'legacy recipe ingredient has separate numeric quantity and unit defaults');
+        SELECT pg_temp.assert_true(:'cake'::jsonb->1->>'id' <> :'bread'::jsonb->0->>'id',
+            'two recipes that shared a catalog ingredient now have independent identities');
+        SELECT pg_temp.assert_true((SELECT count(*) FROM public.ingredients) = 0, 'existing browser lookup has no global suggestions');
+        SELECT pg_temp.expect_state('SELECT * FROM public.recipe_ingredients', '42501');
+        SELECT pg_temp.expect_state('DELETE FROM public.recipe_ingredients', '42501');
+        SELECT pg_temp.expect_state('SELECT * FROM public.legacy_recipe_ingredient_catalog', '42501');
+        SELECT pg_temp.expect_state(${literal(`SELECT public.rename_ingredient('${flourId}', 'Другое')`)}, '42501');
+        SELECT pg_temp.expect_state(${literal(`SELECT public.delete_ingredient('${flourId}')`)}, '42501');
+        RESET ROLE;
+        SELECT pg_temp.assert_true((SELECT count(*) FROM public.legacy_recipe_ingredient_catalog) = 3,
+            'migration retains old names, including unreferenced names, in the closed archive');
+        SET LOCAL ROLE anon;
+        SELECT pg_temp.expect_state('SELECT * FROM public.ingredients', '42501');
+        ROLLBACK;
+    `);
+});
+
+test('recipe saves keep independent names and values through edits, rejection and deletion', () => {
+    const name = 'Картошка';
+    const read = id => `public.get_recipe(:'${id}'::uuid)`;
+    const edit = (recipe, ingredients) => saveMixed("'Updated bread'", { id: recipe, ingredients });
+    const forged = edit('%L::uuid', "jsonb_build_array(jsonb_build_object('id', %L))");
+    sql(container, `
+        BEGIN;
+        ${helpers}
+        ${asUser(2)}
+        SELECT ${saveMixed("'Potatoes'", { ingredients: selections([{ name, quantity: 2.5, unit: ' кг ' }]) })} AS admin_recipe \\gset
+        SELECT ${read('admin_recipe')}->'ingredients'->0->>'id' AS admin_ingredient \\gset
+        SELECT pg_temp.assert_true(${read('admin_recipe')}->'ingredients'->0 =
+            jsonb_build_object('id', :'admin_ingredient', 'name', 'Картошка', 'quantity', 2.5, 'unit', 'кг'),
+            'explicit quantity and unit are stored as separate values');
+        RESET ROLE;
+        ${asUser(1)}
+        SELECT ${saveMixed("'Other potatoes'", { ingredients: selections([{ name: 'картошка' }]) })} AS member_recipe \\gset
+        SELECT ${read('member_recipe')}->'ingredients'->0->>'id' AS member_ingredient \\gset
+        SELECT pg_temp.assert_true(:'member_ingredient' <> :'admin_ingredient'
+            AND ${read('member_recipe')}->'ingredients'->0->>'name' = 'картошка'
+            AND ${read('member_recipe')}->'ingredients'->0->'quantity' = '1'::jsonb
+            AND ${read('member_recipe')}->'ingredients'->0->>'unit' = 'ч' || chr(92) || 'л',
+            'same ingredient name is independent across member and administrator recipes');
+        SELECT ${saveMixed("'More potatoes'", { ingredients: selections([{ name: 'картошка' }]) })} AS second_member_recipe \\gset
+        SELECT pg_temp.assert_true(${read('second_member_recipe')}->'ingredients'->0->>'id' <> :'member_ingredient',
+            'same member can use the same name in another recipe');
+        SELECT pg_temp.expect_state(format(${literal(`SELECT ${forged}`)}, :'member_recipe', :'admin_ingredient'), '23503');
+        SELECT pg_temp.expect_state(format(${literal(`SELECT ${forged}`)}, :'admin_recipe', :'admin_ingredient'), '42501');
+        SELECT ${read('member_recipe')} AS before_edit \\gset
+        ${[
+            [{ name, quantity: 0 }], [{ name, quantity: '2' }], [{ name, unit: '   ' }],
+            [{ name }, { name: 'картошка' }]
+        ].map(rows => `SELECT pg_temp.expect_state(format(${literal(`SELECT ${edit('%L::uuid', selections(rows))}`)}, :'member_recipe'), '22023');`).join('\n')}
+        SELECT pg_temp.assert_true(${read('member_recipe')} = :'before_edit'::jsonb,
+            'invalid edits preserve ingredients and all recipe data');
+        RESET ROLE;
+        ${asUser(2)}
+        SELECT ${edit(":'admin_recipe'::uuid", "jsonb_build_array(jsonb_build_object('id', :'admin_ingredient'))")};
+        SELECT pg_temp.assert_true(${read('admin_recipe')}->'ingredients'->0->'quantity' = '2.5'::jsonb
+            AND ${read('admin_recipe')}->'ingredients'->0->>'unit' = 'кг', 'id-only edit preserves existing values');
+        SELECT ${save("'Legacy client edit'", { id: ":'admin_recipe'::uuid", ingredients: "ARRAY[:'admin_ingredient'::uuid]" })};
+        SELECT pg_temp.assert_true(${read('admin_recipe')}->>'title' = 'Legacy client edit'
+            AND ${read('admin_recipe')}->'ingredients'->0->'quantity' = '2.5'::jsonb,
+            'legacy save accepts a current recipe-scoped ID and preserves quantity');
+        SELECT public.delete_recipe(:'admin_recipe');
+        SELECT pg_temp.assert_true(${read('member_recipe')} = :'before_edit'::jsonb, 'deleting one recipe leaves the other intact');
+        RESET ROLE;
+        SELECT pg_temp.assert_true(NOT EXISTS (SELECT FROM public.recipe_ingredients WHERE id = :'admin_ingredient'),
+            'ingredient rows are deleted together with their recipe');
+        UPDATE public.profiles SET status = 'blocked' WHERE id = '${uid(1)}';
+        ${asUser(1)}
+        SELECT pg_temp.expect_state(format('SELECT public.get_recipe(%L::uuid)', :'member_recipe'), '42501');
+        SELECT pg_temp.expect_state(${literal(`SELECT ${saveMixed()}`)}, '42501');
+        ROLLBACK;
+    `);
+});
+
+test('catalog cleanup removes legacy objects and preserves working recipe ingredients', () => {
+    const existingRecipes = `
+        BEGIN;
+        ${asUser(2)}
+        SELECT jsonb_agg(public.get_recipe(id) ORDER BY id) FROM public.recipes;
+        ROLLBACK;
+    `;
+    const beforeCleanup = sql(container, existingRecipes);
+    if (existsSync(catalogCleanup)) sql(container, readFileSync(catalogCleanup, 'utf8'));
+
+    sql(container, `
+        BEGIN;
+        ${helpers}
+        SELECT pg_temp.assert_true(to_regclass('public.ingredients') IS NULL
+            AND to_regclass('public.legacy_recipe_ingredient_catalog') IS NULL
+            AND to_regclass('public.legacy_recipe_ingredient_memberships') IS NULL,
+            'obsolete ingredient relations are removed');
+        SELECT pg_temp.assert_true(to_regprocedure('public.create_ingredient(text)') IS NULL
+            AND to_regprocedure('public.rename_ingredient(uuid,text)') IS NULL
+            AND to_regprocedure('public.delete_ingredient(uuid)') IS NULL,
+            'obsolete ingredient procedures are removed');
+        ${asUser(2)}
+        SELECT ${saveMixed("'After cleanup'")} AS recipe_id \\gset
+        SELECT public.get_recipe(:'recipe_id')->'ingredients'->0->>'id' AS ingredient_id \\gset
+        SELECT ${saveMixed("'Edited after cleanup'", {
+            id: ":'recipe_id'::uuid",
+            ingredients: "jsonb_build_array(jsonb_build_object('id', :'ingredient_id'), jsonb_build_object('name', 'Мёд'))"
+        })};
+        SELECT pg_temp.assert_true(public.get_recipe(:'recipe_id')->'ingredients'->0->>'id' = :'ingredient_id'
+            AND public.get_recipe(:'recipe_id')->'ingredients'->1->>'name' = 'Мёд',
+            'recipe editor can add new names and keep existing ingredients after cleanup');
+        ROLLBACK;
+    `);
+    assert.equal(sql(container, existingRecipes), beforeCleanup, 'all migrated recipes and their ingredient values are preserved');
 });

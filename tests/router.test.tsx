@@ -11,7 +11,7 @@ vi.mock('../src/services/recipes', async () => {
     const { makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
         listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
-        listCategories: vi.fn().mockResolvedValue(categories), searchIngredients: vi.fn().mockResolvedValue([]),
+        listCategories: vi.fn().mockResolvedValue(categories),
         createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });

@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
-import type { Category, Ingredient, Recipe, RecipeDraft, RecipeSummary } from '../types/recipes';
+import type { Category, Recipe, RecipeDraft, RecipeSummary } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
     readonly recipeId: string;
@@ -56,17 +56,6 @@ async function listCategories(): Promise<Category[]> {
     );
 }
 
-function searchIngredients(query: string): Promise<Ingredient[]> {
-    const literalQuery = query.trim().replace(/[\\%_]/g, '\\$&');
-    return collectPages<Ingredient>((from, to) => supabase
-        .from('ingredients')
-        .select('id,name', { count: 'exact' })
-        .ilike('name', `%${literalQuery}%`)
-        .order('name', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to));
-}
-
 async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe> {
     const normalized = recipeDraftSchema.parse(draft);
     const { data: recipeId, error } = await supabase.rpc('save_recipe', {
@@ -98,7 +87,6 @@ export const recipeService = {
     listRecipes,
     getRecipe,
     listCategories,
-    searchIngredients,
     createRecipe: (draft: RecipeDraft): Promise<Recipe> => saveRecipe(null, draft),
     updateRecipe: (id: string, draft: RecipeDraft): Promise<Recipe> => saveRecipe(id, draft),
     deleteRecipe

@@ -27,3 +27,56 @@ Expected result is a healthy local stack after applying the four migrations in t
 The local Auth API check used a synthetic account to verify pending profile creation and metadata isolation. The owner then applied the ACL migration to the running stack and MCP/API-side catalog comparison confirmed local and production schema parity for the application objects covered by the manifest. The PostgreSQL fixture remains useful for checking approved-member writes and Auth deletion.
 
 See the [Supabase CLI local development guide](https://supabase.com/docs/guides/local-development/cli/getting-started).
+
+## Recipe-owned ingredients
+
+Run these commands from the FCookBook repository root. To keep the test accounts and recipes in your existing isolated stack, set `FCOOKBOOK_REPLAY_DIR` to its original local project directory. Copy the current migration chain and apply only the pending versions.
+
+```zsh
+: "${FCOOKBOOK_REPLAY_DIR:?Set this to your existing local Supabase project directory}"
+cp supabase/migrations/*.sql "$FCOOKBOOK_REPLAY_DIR/supabase/migrations/"
+npx --yes supabase@3.5.0 migration list --workdir "$FCOOKBOOK_REPLAY_DIR"
+```
+
+Confirm the target is `local stack (127.0.0.1:54322)` for the existing Docker setup. Then apply the pending migrations and verify the list again.
+
+```zsh
+npx --yes supabase@3.5.0 migration up --workdir "$FCOOKBOOK_REPLAY_DIR"
+npx --yes supabase@3.5.0 migration list --workdir "$FCOOKBOOK_REPLAY_DIR"
+```
+
+Expect versions `20261208100000` and `20261208110000` in both columns. A stack with the first version already applied runs only the cleanup. To start with an empty local database, use the temporary-workspace initialization above, copy `supabase/migrations/*.sql` into it and run `start` with its `--workdir`. The stack applies the full chain when it starts. See the [Supabase CLI reference](https://supabase.com/docs/reference/cli/introduction).
+
+Use the loopback API URL and local publishable key printed by `supabase start` or `supabase status` for the Vite process. With default ports, the command is as follows.
+
+```zsh
+VITE_SUPABASE_URL=http://127.0.0.1:54321 \
+VITE_SUPABASE_PUBLISHABLE_KEY='<local publishable key>' npm run dev
+```
+
+Sign in with an existing approved test administrator. For a fresh local stack, register a disposable account named `local_recipe_admin` through the app, then run this query in the local Studio SQL Editor. Sign back in after the query returns the disposable account.
+
+```sql
+UPDATE public.profiles
+SET role = 'admin', status = 'approved'
+WHERE username = 'local_recipe_admin' AND role = 'member' AND status = 'pending'
+RETURNING username, role, status;
+```
+
+1. Open **Добавить рецепт** from the administrator menu on desktop and in the mobile drawer. Add a category, enter `Картошка` in **Название ингредиента** and add it to the draft. Save the recipe.
+2. Create a second recipe with the same ingredient name. Reopen both details and check their ingredient names and order. Open and save an existing migrated recipe to verify that its ingredient IDs remain usable after reload.
+3. Confirm independent IDs and separate default fields in local Studio. Substitute the exact titles of the two test recipes if they differ from the example.
+
+```sql
+SELECT r.title, i.id, i.name, i.quantity, i.unit, i.ordinal
+FROM public.recipe_ingredients i
+JOIN public.recipes r ON r.id = i.recipe_id
+WHERE r.title IN ('Ingredient test A', 'Ingredient test B')
+ORDER BY r.title, i.ordinal;
+```
+
+Expect different ingredient IDs, `quantity = 1` and `unit = 'ч\л'` for the two test rows. Removing the ingredient from one recipe, while retaining at least one ingredient there, should leave the other recipe's row intact. In Studio, confirm the two `legacy_recipe_ingredient_*` tables and the `ingredients` view are gone. The administration menu should no longer offer a global ingredient page.
+
+The storage migration initially produced two expected failures on the previous schema. Existing recipe data lacked separate quantity and unit, and an explicit quantity/unit save was rejected. Before cleanup, its test failed on the three remaining catalog relations. With both migrations present, all five checks passed with `BASELINE_TEST_CONTAINER=fcookbook-recipes-test-baseline node --test tests/supabase-baseline/auth-profiles.integration.mjs`.
+
+The editor test initially failed because typing requested the shared catalog. Five navigation and return-path checks failed because the old catalog was still accessible. The combined targeted run passed all 184 tests with `npx --no-install vitest run tests/adminIngredients.test.tsx tests/recipeService.test.ts tests/router.test.tsx tests/redirect.test.ts tests/navigation.test.tsx tests/recipeEditor.test.tsx tests/App.test.tsx tests/recipePages.test.tsx tests/adminUsers.test.tsx`. The real localhost browser flow and owner-run `npm test`, `npm run lint` and `npm run build` remain pending.

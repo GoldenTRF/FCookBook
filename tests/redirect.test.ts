@@ -9,5 +9,8 @@ describe('safe post-login destinations', () => {
         '/login', '/register', '/account/status', '/unknown', '/recipes/%2f%2fevil.example', '/admin', '/admin/users', '/admin/ingredients'])(
         'rejects unsafe, irrelevant or unauthorized destination %s', path => expect(safeReturnTo(path, false)).toBe('/')
     );
-    it.each(['/admin', '/admin/users', '/admin/ingredients?source=login#catalog'])('allows %s for approved admins', path => expect(safeReturnTo(path, true)).toBe(path));
+    it.each(['/admin', '/admin/users', '/admin/users?source=login#list'])('allows %s for approved admins', path => expect(safeReturnTo(path, true)).toBe(path));
+    it('rejects the retired catalog as a post-login destination for an administrator', () => {
+        expect(safeReturnTo('/admin/ingredients?source=bookmark#catalog', true)).toBe('/');
+    });
 });

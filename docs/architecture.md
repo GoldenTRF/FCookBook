@@ -26,7 +26,7 @@ Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration;
 | src/pages/admin/UsersPage.tsx | Status tabs, profile table, review/deletion actions and authoritative refresh |
 | src/components/admin/DeleteUserButton.tsx | Confirmed deletion, pending/error states and rightmost trash action |
 | supabase/functions/admin-delete-user | Server-only Auth deletion with caller-scoped profile reads |
-| src/pages/recipes, src/components/recipes | Recipe editor, dictionary pickers, list and blocking detail/deletion dialogs; account-keyed state and stale response protection |
+| src/pages/recipes, src/components/recipes | Recipe editor, category picker, ingredient name entry, list and blocking detail/deletion dialogs; account-keyed state and stale response protection |
 | supabase/migrations/20261204000100_recipes.sql | Prepared recipe/dictionary schema, approved-only RLS, creator/admin RPC and atomic writes; remote application pending |
 | PlaceholderPage | News, Random Recipe and administration overview placeholders |
 
@@ -69,7 +69,7 @@ public/theme-init.js runs before React; ThemeProvider persists light/dark/system
 
 The member navigation uses `Compass` for the shared recipe catalog and `BookOpen` for My Recipes. My Recipes is disabled and skipped in keyboard tab order in both the desktop sidebar and the mobile drawer.
 
-Add Recipe is disabled in both the desktop sidebar and the mobile drawer and is skipped in keyboard tab order. Approved users can still open the recipe editor directly at `/recipes/new`.
+Add Recipe is available to approved administrators in the desktop sidebar and mobile drawer. Other approved users can open the recipe editor directly at `/recipes/new`; their disabled navigation item is skipped in keyboard tab order.
 
 The desktop sidebar places the username, theme trigger, and icon-only sign-out in the account row. The compact header uses a hamburger to open the drawer. Its links and labeled theme and sign-out buttons share the scroll area, and the username remains in the footer.
 
@@ -91,7 +91,7 @@ Issue #10 adds an Edge Function under `supabase/functions`; issue #11 now adds t
 
 The captured inventory is targeted evidence, not a complete replayable baseline. Index inventory beyond shown constraints, unrelated objects, Auth update settings and real authorization/deletion execution are not established by it. Preserve the inspected FK/security contracts. Issue #11's owner SQL inventory lists only `public.profiles` and no migration-history relation. A versioned recipe migration is prepared: six RLS-protected tables, fixed categories, shared ingredients and four authorized RPCs for canonical reads, atomic writes and creator/approved-admin changes. Author deletion nulls the creator reference while preserving recipes. See [contracts](recipe-feature-requirements.md) and [database application/verification](verification/recipes-database-2026-12-04.md). Owner-confirmed isolated Red precedes implementation; Green and remote application are pending. Storage/Realtime remain unimplemented.
 
-Issue #21 implements save-time dictionary persistence and approved-administrator catalog mutations through a follow-up migration. Mixed saves and catalog mutations share transaction advisory serialization, with ordered ingredient row locks before recipe locks. The browser submits ordered ID/name selections and exposes `/admin/ingredients`. See [ADR 0008](decisions/0008-ingredient-persistence-and-administration.md) for the compatibility boundary and [verification](verification/ingredient-management-implementation-2026-12-04.md) for pending Green and rollout.
+Issue #41 stores ordered ingredients in `recipe_ingredients` with separate name, quantity and unit. The recipe RPC reads them through shared recipe detail and writes them atomically under the target recipe lock. The editor adds typed names to its draft and uses database defaults on save. The follow-up migration removes the old catalog, archived memberships, empty lookup view and global catalog RPCs. See [ADR 0011](decisions/0011-recipe-owned-ingredients.md) and the [local acceptance runbook](operations/supabase-local-replay.md#recipe-owned-ingredients).
 
 ## Infrastructure and verification
 
