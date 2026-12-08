@@ -11,7 +11,7 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 vi.mock('../package.json', () => ({ version: '7.8.9' }));
 
 function expectVersionBelow(button: HTMLElement) {
-    const version = within(button.parentElement!).getByText('Версия 7.8.9');
+    const version = within(button.parentElement!).getByText('v7.8.9');
     expect(button.nextElementSibling).toBe(version);
     expect(version.classList.contains('text-muted-foreground')).toBe(true);
     expect(version.classList.contains('text-left')).toBe(true);
