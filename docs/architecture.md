@@ -28,7 +28,7 @@ Evidence snapshot: 2026-12-03, updated 2026-12-04 after local PR/CI integration;
 | supabase/functions/admin-delete-user | Server-only Auth deletion with caller-scoped profile reads |
 | src/pages/recipes, src/components/recipes | Recipe editor, dictionary pickers, list and blocking detail/deletion dialogs; account-keyed state and stale response protection |
 | supabase/migrations/20261204000100_recipes.sql | Prepared recipe/dictionary schema, approved-only RLS, creator/admin RPC and atomic writes; remote application pending |
-| PlaceholderPage | Home/random-meal/admin-overview placeholders |
+| PlaceholderPage | News, Random Recipe and administration overview placeholders |
 
 AuthProvider internally distinguishes initialization/profile/operation loading and exposes one isLoading. Request/auth/identity revisions prevent stale results from restoring superseded sessions/profiles. Profile ID must match the authenticated user. Auth callbacks are synchronous; profile requests defer beyond the SDK callback lock. Cleanup unsubscribes and invalidates work under StrictMode. Approved/admin flags require the current user's approved profile; role alone is insufficient.
 
@@ -52,7 +52,7 @@ Forms preserve values across operations and prevent duplicate submissions. Missi
 | --- | --- | --- |
 | Guest | /login, /register | Forms |
 | Authenticated | /account/status | Pending/rejected/blocked, profile recovery, refresh/logout |
-| Approved | /, /random | Placeholders |
+| Approved | /, /random | News and Random Recipe placeholders |
 | Approved | /recipes, /recipes/:id | Shared list and blocking detail dialog |
 | Approved | /recipes/new, /recipes/:id/edit | Creation; editing additionally requires creator or approved admin |
 | Approved admin | /admin | Overview placeholder |
@@ -60,6 +60,8 @@ Forms preserve values across operations and prevent duplicate submissions. Missi
 | Any | * | Not found |
 
 AuthenticatedRoute → ApprovedRoute → AdminRoute compose with Outlet. Already verified access survives operation/token loading. Safe return validation accepts known internal destinations with query/hash and rejects external/protocol-relative URLs, backslashes, control characters, auth loops and unauthorized admin destinations. Hosting must support browser-history SPA fallback.
+
+News and Random Recipe appear as disabled items in the desktop navigation and mobile drawer. Approved users can still open both placeholder routes directly. News at `/` is the default destination after login.
 
 ## Theme/UI
 

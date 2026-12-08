@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, House, Menu, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard } from 'lucide-react';
+import { BookOpen, Menu, Newspaper, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard, type LucideIcon } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
@@ -11,10 +11,10 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
 const appLinks = [
-    { to: '/', label: 'Главная', icon: House },
+    { to: '/', label: 'Новости', icon: Newspaper, disabled: true },
     { to: '/recipes', label: 'Все рецепты', icon: BookOpen },
     { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
-    { to: '/random', label: 'Случайное блюдо', icon: Shuffle }
+    { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
 const adminLinks = [
     { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
@@ -26,18 +26,26 @@ const adminLinks = [
 function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
-    const links = admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
+    const links: { to: string; label: string; icon: LucideIcon; disabled?: boolean }[] =
+        admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
         <p className="px-6 pb-3 text-xs font-medium tracking-widest text-muted-foreground">{admin ? 'АДМИНИСТРИРОВАНИЕ' : 'МОЯ КНИГА РЕЦЕПТОВ'}</p>
         <nav aria-label={mobile ? 'Мобильная навигация' : 'Основная навигация'} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
-            {links.map(({ to, label, icon: Icon }) => {
+            {links.map(({ to, label, icon: Icon, disabled }) => {
+                const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
+                const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
+                if (disabled) {
+                    return <span key={to} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
+                        {content}
+                    </span>;
+                }
                 const active = to === '/recipes'
                     ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
                     : pathname === to;
                 return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
-                    className={cn('flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>
-                    <Icon aria-hidden="true" className="size-5 shrink-0" />{label}
+                    className={cn(className, 'hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>
+                    {content}
                 </Link>;
             })}
         </nav>

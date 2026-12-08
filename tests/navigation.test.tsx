@@ -12,7 +12,7 @@ beforeEach(() => localStorage.clear());
 
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
-        <Route path="/" element={<h1>Главная страница</h1>} />
+        <Route path="/" element={<h1>Новости</h1>} />
         <Route path="/recipes" element={<h1>Каталог</h1>} />
         <Route path="/recipes/new" element={<h1>Новый рецепт</h1>} />
         <Route path="/recipes/:id" element={<h1>Рецепт</h1>} />
@@ -27,7 +27,36 @@ describe('application navigation', () => {
         expect(screen.getByText('member_1')).toBeTruthy();
         expect(screen.queryByRole('link', { name: 'Администрирование' })).toBeNull();
         expect(screen.getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBe('page');
-        expect(screen.getByRole('link', { name: 'Главная' }).getAttribute('aria-current')).toBeNull();
+    });
+    it.each([
+        ['desktop', 'Основная навигация'],
+        ['mobile', 'Мобильная навигация']
+    ])('keeps both unreleased sections disabled in %s navigation', async (layout, name) => {
+        const user = userEvent.setup();
+        renderWithAuth(<Shell />, memberAuth(), '/recipes');
+        if (layout === 'mobile') {
+            await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        }
+        const nav = within(screen.getByRole('navigation', { name }));
+        const disabledLinks = nav.getAllByRole('link').filter(link => link.getAttribute('aria-disabled') === 'true');
+        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Случайный рецепт']);
+        for (const link of disabledLinks) {
+            expect(link.getAttribute('href')).toBeNull();
+            expect(link.getAttribute('aria-current')).toBeNull();
+            await user.click(link);
+            expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        }
+        if (layout === 'mobile') {
+            expect(screen.getByRole('dialog', { name: 'Навигация' })).toBeTruthy();
+        }
+
+        nav.getByRole('link', { name: 'Все рецепты' }).focus();
+        await user.tab({ shift: true });
+        expect(document.activeElement?.getAttribute('href')).toBe('/');
+        expect(document.activeElement?.textContent).toContain('FCookBook');
+        nav.getByRole('link', { name: 'Добавить рецепт' }).focus();
+        await user.tab();
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
     });
     it('marks only recipe creation active on /recipes/new', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/new');

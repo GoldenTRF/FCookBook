@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router';
+import { Newspaper } from 'lucide-react';
 import { GuestRoute, AuthenticatedRoute, ApprovedRoute, AdminRoute } from '@/routes/auth-guards';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -14,8 +15,8 @@ import { RecipesPage } from '@/pages/recipes/RecipesPage';
 import { RecipeEditorPage } from '@/pages/recipes/RecipeEditorPage';
 
 const memberPages = [
-    { path: '/', title: 'Главная', description: 'Ваша семейная книга любимых рецептов.' },
-    { path: '/random', title: 'Случайное блюдо', description: 'Место для вдохновения, когда хочется приготовить что-то новое.' }
+    { path: '/', title: 'Новости', description: 'Ваша семейная книга любимых рецептов.', icon: Newspaper },
+    { path: '/random', title: 'Случайный рецепт', description: 'Место для вдохновения, когда хочется приготовить что-то новое.' }
 ];
 const adminPages = [
     { path: '/admin', title: 'Администрирование', description: 'Настройки и управление семейной книгой рецептов.' }
@@ -31,7 +32,7 @@ export function AppRoutes() {
             <Route element={<AuthLayout />}><Route path="/account/status" element={<AccountStatusPage />} /></Route>
             <Route element={<ApprovedRoute />}>
                 <Route element={<AppLayout />}>
-                    {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
+                    {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} icon={page.icon} />} />)}
                     <Route path="/recipes" element={<RecipesPage />} />
                     <Route path="/recipes/new" element={<RecipeEditorPage />} />
                     <Route path="/recipes/:id" element={<RecipesPage />} />
