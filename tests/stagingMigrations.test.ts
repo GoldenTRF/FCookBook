@@ -17,10 +17,10 @@ const migrations = [
     { name: '20261204000100_recipes.sql', sql: 'SELECT 2;\n', sha256: 'a41109d24069b4822ddc5f367b25d484dc7e839bff338ce7a3e5da641caacda0' }
 ];
 
-function runDelivery({ url = target, fail = '', sha = revision, files = migrations } = {}) {
+function runDelivery({ url = target, fail = '', sha = revision, files = migrations, release = false, preview = '', verification = 'Remote database is up to date.' } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'stage-migrations-'));
     try {
-        const migrationDir = join(dir, 'supabase', 'migrations');
+        const migrationDir = join(dir, release ? 'release' : '', 'supabase', 'migrations');
         mkdirSync(migrationDir, { recursive: true });
         for (const item of [...files].reverse()) writeFileSync(join(migrationDir, item.name), item.sql);
         writeFileSync(join(dir, 'npx'), `#!/bin/bash
@@ -30,19 +30,22 @@ printf '%s\\n' --- >> commands
 printf '%s\\n' "$@" 'sample:password' >&2
 printf '%s\\n' "$@" 'sample:password'
 case " $* " in
-    *' --dry-run '*) [[ '${fail}' != preview ]] || exit 18 ;;
-    *' --yes --skip-vault '*) [[ '${fail}' != push ]] || exit 19 ;;
+    *' --dry-run '*)
+        [[ '${fail}' != preview ]] || exit 18
+        if [[ -f pushed ]]; then printf '%s\n' '${verification}'; else printf '%s\n' '${preview}'; fi ;;
+    *' --yes --skip-vault '*) : > pushed; [[ '${fail}' != push ]] || exit 19 ;;
 esac
 `, { mode: 0o700 });
-        const result = spawnSync(process.execPath, [script], {
+        const output = join(dir, 'outputs');
+        const result = spawnSync(process.execPath, [script, ...(release ? ['release'] : [])], {
             cwd: dir,
-            env: { PATH: `${dir}:${process.env.PATH}`, STAGING_DB_URL: url, GITHUB_SHA: sha },
+            env: { PATH: `${dir}:${process.env.PATH}`, STAGING_DB_URL: url, GITHUB_SHA: release ? 'f'.repeat(40) : sha, RELEASE_REVISION: sha, GITHUB_OUTPUT: output },
             encoding: 'utf8',
             timeout: 5000
         });
         const trace = join(dir, 'commands');
         return {
-            ...result,
+            ...result, evidence: existsSync(output) ? readFileSync(output, 'utf8').trim() : '',
             calls: existsSync(trace) ? readFileSync(trace, 'utf8').trimEnd().split('\n---').filter(Boolean).map(call => call.trim().split('\n')) : []
         };
     } finally {
@@ -194,4 +197,38 @@ exit ${exitCode}
             expect(result.stdout + result.stderr).not.toMatch(/sample(?:%3A|:)password|postgresql:\/\//);
         }
     );
+});
+
+describe('staging for a selected release', () => {
+    const pending = 'Would push these migrations:\n' + migrations.map(item => ' • ' + item.name).join('\n');
+    const prefix = ['--offline', '--yes', 'supabase@3.5.0', 'db', 'push', '--remote=' + target + '?sslmode=require'];
+    const suffix = ['--skip-vault', '--agent', 'no', '--workdir', 'release'];
+
+    it('uses the exact release files and records same-run evidence only after checking staging history', () => {
+        const result = runDelivery({ release: true, preview: pending });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.calls).toEqual([[...prefix, '--dry-run', ...suffix], [...prefix, '--yes', ...suffix], [...prefix, '--dry-run', ...suffix]]);
+        expect(JSON.parse(result.evidence.replace(/^evidence=/, ''))).toEqual({ revision, migrations: migrations.map(({ name, sha256 }) => ({ name, sha256 })) });
+        expect(result.stdout + result.stderr).not.toMatch(/sample(?:%3A|:)password|postgresql:\/\//);
+    });
+
+    it('records evidence without rewriting an already-current staging database', () => {
+        const result = runDelivery({ release: true, preview: 'Remote database is up to date.' });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.calls).toEqual([[...prefix, '--dry-run', ...suffix]]);
+        expect(result.evidence).toContain(revision);
+    });
+
+    it.each([
+        { input: { fail: 'preview' }, calls: 1 },
+        { input: { preview: pending.replace(migrations[0].name, '20261204000000_other.sql') }, calls: 1 },
+        { input: { fail: 'push' }, calls: 2 },
+        { input: { verification: pending }, calls: 3 }
+    ])('never records staging evidence on a divergent history or failed application', ({ input, calls }) => {
+        const result = runDelivery({ release: true, preview: pending, ...input });
+        expect(result.status).toBe(1);
+        expect(result.calls).toHaveLength(calls);
+        expect(result.evidence).toBe('');
+        expect(result.stdout + result.stderr).not.toMatch(/sample(?:%3A|:)password|postgresql:\/\//);
+    });
 });

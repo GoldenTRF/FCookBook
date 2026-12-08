@@ -124,3 +124,5 @@ jobs:
       revision: ${{ needs.publish.outputs.revision }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      PRODUCTION_DB_URL: ${{ secrets.PRODUCTION_DB_URL }}

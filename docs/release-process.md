@@ -36,7 +36,7 @@ Release selection enumerates pending merged Release PRs and requires a single ap
 
 Simplest initial token proposal: narrowly scoped repository GITHUB_TOKEN; enable Actions PR creation. Current GitHub docs permit opened/synchronize/reopened token-created PR workflows in an approval-required state: owner starts Release PR CI. Test actual behavior here. If unattended CI is required, use repository-scoped GitHub App installation token instead of broad PAT. Local workflows use GITHUB_TOKEN; its hosted permissions and bot-PR approval behavior remain unverified. Prefer this manual-approval option for the current single-owner workflow; an App adds installation/key maintenance in exchange for unattended runs.
 
-Use the bounded publisher outputs to invoke deploy directly (release_created also signals recovered matching publication); do not depend on token-created release events starting another workflow. Publication and deployment are separate states. A deploy failure preserves the release and retries deployment, not publication.
+Use the bounded publisher outputs to invoke deploy directly (`release_created` also signals recovered matching publication). Publication and deployment are separate states. A deploy failure preserves the GitHub release and the existing live site. Retry the same published tag.
 
 ### Deployment and metadata
 
@@ -60,9 +60,9 @@ The initial manual dispatch selects the existing latest stable published tag for
 
 Older-release rollback needs owner approval and separate DB compatibility check. Frontend rollback does not roll back schema. No deleted tags, master rewrite or automatic destructive down-migration.
 
-## Database migrations — planned
+## Database migrations in release delivery
 
-2026-12-06 implementation preparation is tracked in [the Supabase environment task](supabase-environments-task.md) and proposed [ADR 0010](decisions/0010-supabase-environments-and-migrations.md). Existing workflows are unchanged. Production migration delivery must preserve exact-release/stale-candidate checks and share the deployment serialization scope; no SQL-on-master publisher is enabled. Initial remote inventory and tested issue #19 recovery precede baseline/history reconciliation.
+Database preparation is tracked in [the Supabase environment task](supabase-environments-task.md) and [ADR 0010](decisions/0010-supabase-environments-and-migrations.md). The release deployment verifies the exact source revision, runs its SQL on staging, checks the migration manifest and applies pending production SQL before the frontend job. The same gate applies to a manual deployment retry. Production migration delivery uses the deployment serialization scope and a separate owner-enabled flag. See [activation and recovery](operations/supabase-production-promotion.md).
 
 Pin Supabase CLI, use Docker-compatible isolated local environment. Capture actual remote schema and migration history; include application objects, grants/RLS and application-owned auth-schema triggers/functions without managed Auth internals/user data. Review definitions/security, then clean replay and allowed/denied-operation tests.
 

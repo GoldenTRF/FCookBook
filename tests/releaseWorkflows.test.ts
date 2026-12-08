@@ -16,6 +16,7 @@ interface Job {
     uses?: string;
     with?: Record<string, unknown>;
     permissions?: Record<string, string>;
+    secrets?: Record<string, string>;
     steps?: Step[];
     outputs?: Record<string, string>;
 }
@@ -95,6 +96,11 @@ describe('release entry workflow', () => {
             needs: 'publish', if: "needs.publish.outputs.release_created == 'true'",
             uses: './.github/workflows/deploy.yml', permissions: { contents: 'write', actions: 'read' },
             with: { tag: '${{ needs.publish.outputs.tag }}', revision: '${{ needs.publish.outputs.revision }}' }
+        });
+        expect(release.jobs?.deploy?.secrets).toEqual({
+            CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+            STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}',
+            PRODUCTION_DB_URL: '${{ secrets.PRODUCTION_DB_URL }}'
         });
         const select = release.jobs?.select?.steps;
         expect(select?.[0]).toMatchObject({ uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',

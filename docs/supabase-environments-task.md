@@ -2,7 +2,7 @@
 
 Date: 2026-12-06. Branch: `chore/supabase-environments`, based on local `master` at `a902f160aed1d74421a020d0eef15b1dd046315c` (package version 0.2.1).
 
-Status. Issue #19 recovery is complete. The owner confirmed isolated Green for the Auth/profile and recipe-grant migrations. [Local replay and production schema comparison](verification/supabase-local-replay-2026-12-07.md) passed for the application objects covered by the manifest. The owner applied all four migrations to staging project `ysncsphnwaizkeilvcvp` and confirmed its migration list, [catalog fingerprint](operations/supabase-staging-schema-verification.md) and [staging Auth smoke check](operations/supabase-staging-auth-smoke.md). The stage delivery workflow passed on GitHub. Production history registration is complete. The [manual production preview](operations/supabase-production-promotion.md) is the next rollout increment.
+Status. Issue #19 recovery is complete. The owner confirmed isolated Green for the Auth/profile and recipe-grant migrations. [Local replay and production schema comparison](verification/supabase-local-replay-2026-12-07.md) passed for the application objects covered by the manifest. The owner applied all four migrations to staging project `ysncsphnwaizkeilvcvp` and confirmed its migration list, [catalog fingerprint](operations/supabase-staging-schema-verification.md) and [staging Auth smoke check](operations/supabase-staging-auth-smoke.md). The stage delivery workflow passed on GitHub. Production history registration is complete. The owner chose [release-integrated production migration delivery](operations/supabase-production-promotion.md) after two manual preview runs failed during GitHub startup. Hosted acceptance of the new path is pending.
 
 ## Outcomes
 
@@ -89,11 +89,11 @@ Acceptance: stage targets cannot resolve to production; errors stop subsequent s
 
 ### P5 — Production promotion and retry
 
-Pilot with an explicit owner-started promotion of an existing selected release. This changes the existing automatic frontend path and must be reconciled before activation; do not leave an automatic bypass around the DB gate. Keep one production serialization scope for migration and frontend retry. Verify artifact/configuration/staleness before DB writes, then recheck as necessary before frontend upload.
+Use the existing release deployment workflow for production SQL and frontend delivery. The exact published revision must pass verification and staging SQL, followed by production SQL under the same production serialization scope as a frontend retry. Check the latest stable tag before DB writes and again before uploading frontend assets. Both automatic and manual frontend deployment require the same DB gate.
 
-The owner approved a manual workflow and a repository-scoped production connection secret. The first increment is a preview by published release tag and successful stage evidence. Observe an actual hosted no-op preview before enabling SQL writes. The pilot preserves the existing frontend workflow while previewing; the later apply increment must gate frontend delivery on the verified migration result.
+The owner approved a repository-scoped production connection secret for the preview increment and requested release integration after the manual startup failures. Actual production application uses a separate explicit opt-in variable. Setting it and publishing the candidate release are separate owner actions. Observe the first hosted release with a compatible SQL change and verify both deployment outcomes.
 
-Require a matching stage-tested migration manifest, expected target identity, remote history, existing migration checksums and release SHA. Reject edited applied migrations, unknown history, changed stage evidence or unexpected schema drift. A CLI dry-run is only a pending-version preview, not SQL validation or proof of schema equality.
+The release gate verifies the staging manifest against the release SHA and file checksums, checks target identity and rejects divergent version history or an unrecognized CLI plan. This comparison is between the checked-out files used by the two jobs. Review applied files as immutable and inspect schema drift separately. A CLI dry-run reports pending versions.
 
 For compatible releases: migration preflight → pending migrations → SQL/API checks → required compatible Edge Functions → frontend deployment → smoke verification. Incompatible changes need a separate phased rollout; never infer that DB-first is universally safe. Do not deploy frontend after a DB failure. Successful migrations remain recorded when a later operation fails; retry verifies state and applies only pending versions. Record DB success separately from frontend success, including uncertain outcomes after a disconnected client.
 
@@ -105,7 +105,7 @@ GitHub Free/private has no protected Environments for production secrets. Manual
 
 Document backup retention, restoration rehearsal, tolerated data loss/downtime, schema drift handling, migration ownership and compatibility windows. Avoid routine manual Dashboard schema changes after cutover; urgent fixes must be captured as reviewed migrations before the next promotion.
 
-Acceptance: one authorized publisher; real stage promotion and owner-authorized production rehearsal observed; no duplicate Git/Cloudflare/Supabase integration applying SQL on `master` pushes. Restore and frontend rollback compatibility documented. On successful schema commit prefer a forward corrective migration; restoring a backup can discard later user writes and requires its own plan.
+Acceptance: one authorized publisher; real stage and production migration outcomes observed in the release run; no independent production DB deployment triggered by an ordinary `master` push. Restore and frontend rollback compatibility documented. On successful schema commit prefer a forward corrective migration; restoring a backup can discard later user writes and requires its own plan.
 
 ## Verification matrix
 
