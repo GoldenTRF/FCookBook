@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { AppLogo } from './AppLogo';
+import { AppVersion } from './AppVersion';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
@@ -24,6 +25,13 @@ const adminLinks = [
     { to: '/recipes', label: 'Вернуться к рецептам', icon: BookOpen }
 ];
 
+function AccountName({ username }: { username?: string }) {
+    return <div className="flex min-w-0 flex-1 items-center gap-3">
+        <UserRound aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+        <span className="truncate text-sm font-medium">{username}</span>
+    </div>;
+}
+
 function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
@@ -32,31 +40,41 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
         <p className="px-6 pb-3 text-xs font-medium tracking-widest text-muted-foreground">{admin ? 'АДМИНИСТРИРОВАНИЕ' : 'МОЯ КНИГА РЕЦЕПТОВ'}</p>
-        <nav aria-label={mobile ? 'Мобильная навигация' : 'Основная навигация'} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
-            {links.map(({ to, label, icon: Icon, disabled }) => {
-                const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
-                const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
-                if (disabled || to === null) {
-                    return <span key={to ?? label} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3">
+            <nav aria-label={mobile ? 'Мобильная навигация' : 'Основная навигация'} className="space-y-1">
+                {links.map(({ to, label, icon: Icon, disabled }) => {
+                    const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
+                    const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
+                    if (disabled || to === null) {
+                        return <span key={to ?? label} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
+                            {content}
+                        </span>;
+                    }
+                    const active = to === '/recipes'
+                        ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
+                        : pathname === to;
+                    return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+                        className={cn(className, 'hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>
                         {content}
-                    </span>;
-                }
-                const active = to === '/recipes'
-                    ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
-                    : pathname === to;
-                return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
-                    className={cn(className, 'hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>
-                    {content}
-                </Link>;
-            })}
-        </nav>
+                    </Link>;
+                })}
+            </nav>
+            {mobile && <div className="mt-1 space-y-2">
+                <ThemeSwitcher labelled />
+                <SignOutButton showVersion={false} />
+            </div>}
+        </div>
         <div className="space-y-4 p-5">
             <Separator />
-            <div className="flex min-w-0 items-center gap-3"><UserRound aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{profile?.username}</span>
-                <ThemeSwitcher />
-            </div>
-            <SignOutButton />
+            {mobile ? <div className="space-y-2">
+                <AccountName username={profile?.username} />
+                <AppVersion />
+            </div> : <div className="space-y-2">
+                <SignOutButton renderInline={logout => <div className="flex items-center gap-3">
+                    <AccountName username={profile?.username} />
+                    <div className="flex shrink-0 gap-2"><ThemeSwitcher />{logout}</div>
+                </div>} />
+            </div>}
         </div>
     </div>;
 }

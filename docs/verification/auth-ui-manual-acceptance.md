@@ -27,6 +27,7 @@ Status: **Core flows accepted by the owner on 2026-12-03.** The owner chose manu
 | A11 | If existing admin/member accounts are available, open `/admin/users` | Approved admin sees the admin placeholder; member is redirected away. Current UI cannot approve users yet | Pending |
 | A12 | If existing nonapproved accounts are available, inspect their access without changing status | Status page and recipe access denied; do not mutate account status just to complete this check | Pending |
 | A13 | Check theme controls, keyboard and a narrow viewport | Usable forms, visible focus/errors, theme persistence, no obstructed controls | Pending |
+| A14 | Compare the desktop account row with Navigation V2, then open the mobile drawer in light and dark modes | Desktop shows username, theme and icon-only sign-out in one row. The closed mobile header shows the hamburger as its only button. Open menu lists pages, labeled theme and labeled sign-out in that order. Switching theme keeps the drawer open. The loaded build version is below the account row at the bottom in both layouts. | Pending |
 
 Only the owner performs live signup/signin here. The developer/architect may continue independent dependency work. Prior mocked browser verification does not mark any row passed. The owner's general success response does not establish duplicate-name handling, every role transition, remote RLS or email-update protection.
 
