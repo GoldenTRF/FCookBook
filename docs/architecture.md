@@ -22,6 +22,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | `src/lib/supabase.ts` | The single browser SDK client, built from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` |
 | `src/services/auth.ts` | Username mapping; sign-in, sign-up and sign-out; the user's own profile; complete paginated user listing; the `review_user` RPC |
 | `src/services/admin-users.ts` | Calls the server-side account deletion |
+| `src/services/update-notifications.ts`, `src/lib/versions.ts` | Account-wide News acknowledgement (`get_update_acknowledgement`, `acknowledge_update`), the deployed version from `/version.json`, and plain `X.Y.Z` comparison ([ADR 0009](decisions/0009-update-notifier.md)) |
 | `src/services/recipes.ts`, `src/types/recipes.ts`, `src/lib/recipe-rules.ts` | Recipe contracts, character-limit validation (exported `*_MAX_LENGTH` constants), complete paginated listing, and the `get_recipe`, `save_recipe` and `delete_recipe` RPCs. A save that committed but whose canonical re-read failed is reported separately as `RecipeSavedReadError`. |
 | `src/contexts/AuthProvider.tsx`, `AuthContext`, `useAuth` | Session, verified profile, derived access, loading and error state, and request revision protection |
 | `src/lib/auth-rules.ts`, `auth-schemas.ts`, `auth-errors.ts` | Shared rules, Zod validation and safe Russian error messages |
@@ -32,7 +33,9 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | `src/pages/auth` | Login, registration, account status and profile recovery |
 | `src/pages/admin/UsersPage.tsx`, `src/components/admin` | User administration and confirmed account deletion |
 | `src/pages/recipes`, `src/components/recipes` | Recipe list with cards; a dialog for recipe detail and deletion; the editor with category and ingredient pickers |
-| `PlaceholderPage` | Placeholder pages for News, Random Recipe and the administration overview |
+| `src/pages/news`, `src/components/news`, `src/content/news.ts` | The News page built from bundled release notes ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) |
+| `src/layouts/UpdateNotifierLayout.tsx`, `NewsIndicatorProvider`, `useNewerDeployment`, `UpdatePrompt` | Unread-News dot and the blocking new-version prompt for approved users ([ADR 0009](decisions/0009-update-notifier.md)) |
+| `PlaceholderPage` | Placeholder pages for Random Recipe and the administration overview |
 
 ## Authentication and access
 
@@ -54,7 +57,8 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | --- | --- | --- |
 | Guest | `/login`, `/register` | Forms |
 | Authenticated | `/account/status` | Pending, rejected or blocked state; profile recovery; refresh and logout |
-| Approved | `/`, `/random` | News and Random Recipe placeholders |
+| Approved | `/news`, `/random` | News and the Random Recipe placeholder |
+| Approved | `/` | Redirects to `/recipes`, the home page since issue #19 |
 | Approved | `/recipes`, `/recipes/:id` | Shared list, with recipe detail in a blocking dialog |
 | Approved | `/recipes/new`, `/recipes/:id/edit` | Creation for all approved users; editing also requires the creator or an approved admin |
 | Approved | `/my-recipes`, `/my-recipes/new`, `/my-recipes/:id`, `/my-recipes/:id/edit` | The current user's own recipes, with the same detail and editor dialogs over this list (issue #48) |
@@ -75,8 +79,8 @@ Hosting provides the SPA fallback through `wrangler.json`.
 
 The member navigation appears in the desktop sidebar and in the mobile drawer (a Radix Sheet):
 
-- **Новости** (`/`): disabled. The route can still be opened directly, and it is the default destination after login.
-- **Все рецепты** (`/recipes`): active.
+- **Новости** (`/news`): active. A red dot marks it, and the mobile menu button, while the account has not seen News for the current version (issue #19).
+- **Все рецепты** (`/recipes`): active. It is the home page: `/` and the default destination after login redirect here.
 - **Мои рецепты** (`/my-recipes`): active. It is current on every `/my-recipes` path.
 - **Добавить рецепт** (`/recipes/new`): active for every approved user.
 - **Случайный рецепт** (`/random`): disabled.
@@ -121,12 +125,14 @@ The migrations in `supabase/migrations` make up the complete application schema 
 | `20261208100000_scope_ingredients` | Creates recipe-owned `recipe_ingredients` and migrates existing memberships into it |
 | `20261208110000_remove_ingredient_catalog` | Drops the retired catalog, its archive tables and catalog RPCs |
 | `20261209100000_count_text_limits_in_characters` | Counts recipe text limits in characters. Validated table checks: title 1–100 (safety bound), description ≤ 1000, ingredient name 1–30. `save_recipe` enforces the product limits: title 1–50, description ≤ 1000, ingredient name 1–30, link label ≤ 30. No `NOT VALID` constraints |
+| `20261209120000_update_acknowledgements` | `update_acknowledgements` (one highest seen version per account), the approved own-account RPCs `get_update_acknowledgement` and `acknowledge_update` (never lowers the version), and a `0.3.0` backfill for accounts approved at migration time (issue #19) |
 
 All tables have RLS enabled. Direct reads follow these rules:
 
 - Recipe, category, category-membership and link tables: SELECT only for approved users, through `is_approved()`.
 - `profiles`: a user can read their own row, which lets pending users see their status; approved administrators can read all rows.
 - `recipe_ingredients`: no direct grants. It is read only through `get_recipe`, which checks approval itself.
+- `update_acknowledgements`: no direct grants. It is read and written only through its own-account RPCs, which check approval.
 
 Writes go through SECURITY DEFINER RPCs with an empty `search_path`. These RPCs check creator or approved-admin rights and lock the target recipe. There are no generated database types.
 

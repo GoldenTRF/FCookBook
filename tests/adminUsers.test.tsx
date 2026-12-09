@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
+import { recipeService } from '@/services/recipes';
 import { deferred, makeProfile, makeSession } from './authFixtures';
 import type { UserProfile, UserStatus } from '@/types/auth';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
@@ -32,6 +33,9 @@ const approved = makeProfile({
 beforeEach(() => {
     vi.resetAllMocks();
     service.getUsers.mockResolvedValue([approved]);
+    // The root redirects to All recipes (UN-09), where an account that loses admin access lands.
+    vi.mocked(recipeService.listRecipes).mockResolvedValue([]);
+    vi.mocked(recipeService.listCategories).mockResolvedValue([]);
 });
 
 describe('administration users', () => {
@@ -267,7 +271,7 @@ describe('administration users', () => {
         service.getUsers.mockReturnValue(request.promise);
         const { rerenderAuth } = renderWithAuth(<AppRoutes />, administrator, '/admin/users');
         rerenderAuth(memberAuth());
-        expect(screen.getByTestId('location').textContent).toBe('/');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
         await act(async () => request.resolve([approved]));
         expect(screen.queryByRole('table', { name: 'Пользователи' })).toBeNull();
         expect(screen.queryByRole('row', { name: /approved_member/ })).toBeNull();

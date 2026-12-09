@@ -13,7 +13,8 @@ const pairs = [
     ['muted-foreground', 'card', 4.5], ['primary-foreground', 'primary', 4.5],
     ['primary-foreground', 'primary-hover', 4.5], ['primary', 'card', 4.5],
     ['accent-foreground', 'accent', 4.5], ['destructive', 'card', 4.5],
-    ['sidebar-foreground', 'sidebar-active-item', 4.5], ['input', 'card', 3], ['ring', 'card', 3]
+    ['sidebar-foreground', 'sidebar-active-item', 4.5], ['input', 'card', 3], ['ring', 'card', 3],
+    ['warning', 'card', 3]
 ] as const;
 
 describe.each(['light', 'dark'])('%s semantic color contrast', mode => {
@@ -24,5 +25,17 @@ describe.each(['light', 'dark'])('%s semantic color contrast', mode => {
         expect(tokens[background], `Missing background token: ${background}`).toBeDefined();
         const [low, high] = [luminance(tokens[foreground]), luminance(tokens[background])].sort((a, b) => a - b);
         expect((high + 0.05) / (low + 0.05)).toBeGreaterThanOrEqual(minimum);
+    });
+});
+
+// UN-07 (issue #19): the update prompt's warning icon uses a semantic --warning token in both themes. It is
+// also held to the 3:1 non-text contrast pair above (owner chose the darker light value for contrast).
+describe('warning token', () => {
+    it.each([['light', ':root {', '#B8860B'], ['dark', '.dark {', '#F2C94C']])('UN-07 defines --warning for the %s theme', (_mode, selector, value) => {
+        const block = css.split(selector)[1].split('}')[0];
+        expect(block).toMatch(new RegExp(`--warning:\\s*${value};`, 'i'));
+    });
+    it('UN-07 maps --warning to the Tailwind color-warning utility', () => {
+        expect(css).toMatch(/--color-warning:\s*var\(--warning\);/);
     });
 });

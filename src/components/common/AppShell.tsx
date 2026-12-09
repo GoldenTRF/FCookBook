@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, Compass, Menu, Newspaper, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard, type LucideIcon } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useNewsIndicator } from '@/hooks/useNewsIndicator';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -12,12 +13,21 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
 const appLinks = [
-    { to: '/', label: 'Новости', icon: Newspaper },
+    { to: '/news', label: 'Новости', icon: Newspaper },
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
     { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen },
     { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
+const newsLink = appLinks[0].to;
+const newsIndicatorClass = 'size-2.5 shrink-0 rounded-full bg-destructive';
+const withNewsIndicator = (name: string) => `${name}, есть новости`;
+
+// Decorative dot for unread News (issue #19); the state reaches assistive technology through its owner's name.
+function NewsIndicator({ className }: { className?: string }) {
+    return <span data-slot="news-indicator" aria-hidden="true" className={cn(newsIndicatorClass, className)} />;
+}
+
 const adminLinks = [
     { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
     { to: '/admin/users', label: 'Пользователи', icon: Users },
@@ -34,6 +44,7 @@ function AccountName({ username }: { username?: string }) {
 function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
+    const hasNews = useNewsIndicator() && !admin;
     const links: { to: string; label: string; icon: LucideIcon; disabled?: boolean }[] =
         admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -53,9 +64,13 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
                         ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
                         : to === '/my-recipes' ? (pathname === to || pathname.startsWith('/my-recipes/'))
                         : pathname === to;
+                    const unread = hasNews && to === newsLink;
                     return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+                        aria-label={unread ? withNewsIndicator(label) : undefined}
                         className={cn(className, 'hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>
                         {content}
+                        {/* `mr-1` plus the item's `px-3` puts the dot 16px from the item's right edge (UN-04). */}
+                        {unread && <NewsIndicator className="ml-auto mr-1" />}
                     </Link>;
                 })}
             </nav>
@@ -81,6 +96,7 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
 
 export function AppShell({ admin = false }: { admin?: boolean }) {
     const [open, setOpen] = useState(false);
+    const hasNews = useNewsIndicator() && !admin;
     return <div className="min-h-svh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
         <aside className="sticky top-0 hidden h-svh border-r lg:block"><Sidebar admin={admin} /></aside>
@@ -88,7 +104,11 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
             <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3 lg:hidden">
                 <AppLogo />
                 <Sheet open={open} onOpenChange={setOpen}>
-                    <SheetTrigger asChild><Button variant="outline" size="icon" aria-label="Открыть меню"><Menu aria-hidden="true" /></Button></SheetTrigger>
+                    <SheetTrigger asChild><Button variant="outline" size="icon" className="relative" aria-label={hasNews ? withNewsIndicator('Открыть меню') : 'Открыть меню'}>
+                        <Menu aria-hidden="true" />
+                        {/* Centred on the button's top-right corner (UN-05). */}
+                        {hasNews && <NewsIndicator className="absolute -top-[5px] -right-[5px]" />}
+                    </Button></SheetTrigger>
                     <SheetContent side="left" className="w-[min(20rem,calc(100vw-1rem))] gap-0 p-0">
                         <SheetHeader className="sr-only"><SheetTitle>Навигация</SheetTitle><SheetDescription>Разделы семейной книги рецептов</SheetDescription></SheetHeader>
                         <Sidebar admin={admin} mobile onNavigate={() => setOpen(false)} />
