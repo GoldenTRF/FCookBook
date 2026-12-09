@@ -7,19 +7,9 @@ export const categories: Category[] = [
     ['first-course', 'Первое'], ['main-course', 'Второе'], ['appetizer', 'Закуска'],
     ['snack', 'Перекус'], ['dessert', 'Десерт'], ['drink', 'Напиток']
 ].map(([id, name]) => ({ id, name }));
-type Draft = Pick<RecipeDraft, 'title' | 'description' | 'category_ids' | 'links'> & {
-    ingredients: ({ id: string } | { name: string })[];
-};
-
-export function makeDraft(overrides: Partial<Draft> = {}): Draft {
+export function makeDraft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
     return { title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
-        ingredients: [{ id: ingredientId }], links: [], ...overrides };
-}
-
-// Feed a valid legacy ID into the old save path so Red can observe its RPC call.
-export function atSaveBoundary(draft = makeDraft()): Draft & RecipeDraft {
-    const bridge = { ...draft, ingredient_ids: [ingredientId] };
-    return bridge;
+        ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [], ...overrides };
 }
 export function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
     return { id: recipeId, title: 'Пирог', description: 'Семейный рецепт', created_by: 'member-1',

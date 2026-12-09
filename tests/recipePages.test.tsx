@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { Route, Routes, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
-import { RecipeEditorPage } from '../src/pages/recipes/RecipeEditorPage';
 import { recipeService } from '../src/services/recipes';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
@@ -25,7 +24,7 @@ function open(path = '/recipes', auth = memberAuth()) {
     const rendered = renderWithAuth(<><Routes>
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/recipes/:id" element={<RecipesPage />} />
-        <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />
+        <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
     </Routes><NavigationProbe onReady={value => { navigate = value; }} /></>, auth, path);
     return { ...rendered, navigate: (destination: string) => {
         if (!navigate) throw new Error('Router navigation is not ready');
@@ -377,5 +376,120 @@ describe('recipe detail V2', () => {
         const back = within(dialog).getByRole('button', { name: 'Назад' });
         expect(back.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
         expect(within(dialog).getByRole('heading', { name: 'Очень'.repeat(30) }).className).toContain('break-words');
+    });
+});
+
+// Spec: docs/ui-specs/create-dish-v2-v3.md (frozen), UI-037 and UI-047..UI-049. jsdom has no layout, so spacing,
+// line wrapping and horizontal overflow are asserted as class contracts and need a browser check.
+describe('recipe detail Markdown description', () => {
+    async function openDescription(description: string) {
+        service.getRecipe.mockResolvedValue(makeRecipe({ description }));
+        open(`/recipes/${recipeId}`);
+        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        return within(dialog).getByRole('region', { name: 'Описание' });
+    }
+    const body = (section: HTMLElement) => section.querySelector<HTMLElement>('[data-slot="recipe-markdown"]');
+    const requiredBody = (section: HTMLElement) => {
+        const element = body(section);
+        if (!element) throw new Error('Markdown description body is not rendered');
+        return element;
+    };
+    const classList = (element: Element | null) => element?.className.split(/\s+/) ?? [];
+
+    it('UI-037 shows a Markdown and HTML-looking title literally in the detail and the list card', async () => {
+        const title = '**Паста** <b>x</b>';
+        service.listRecipes.mockResolvedValue([makeRecipe({ title })]);
+        service.getRecipe.mockResolvedValue(makeRecipe({ title }));
+        open(`/recipes/${recipeId}`);
+        const dialog = await screen.findByRole('dialog', { name: title });
+        expect(within(dialog).getByRole('heading', { name: title, level: 2 }).textContent).toBe(title);
+        expect(dialog.querySelector('h2 strong, h2 b')).toBeNull();
+        const card = await screen.findByText(title, { selector: 'a h2' });
+        expect(card.querySelector('strong, b')).toBeNull();
+    });
+    it('UI-047 renders bold, italic and a bullet list from the description', async () => {
+        const section = await openDescription('**Жирный** и *курсив*\n\n- один\n- два');
+        expect(within(section).getByText('Жирный').tagName).toBe('STRONG');
+        expect(within(section).getByText('курсив').tagName).toBe('EM');
+        const list = within(section).getByRole('list');
+        expect(list.tagName).toBe('UL');
+        expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual(['один', 'два']);
+        expect(within(section).queryByText(/\*\*/)).toBeNull();
+    });
+    it('UI-047 renders the remaining GFM elements of the approved set', async () => {
+        const section = await openDescription([
+            '~~старое~~ и `код`', '', '1. первый', '2. второй', '', '> цитата', '', '```', 'блок кода', '```', '', '---', '',
+            '| A | B |', '| --- | --- |', '| 1 | 2 |', '', '- [x] готово', '- [ ] не готово'
+        ].join('\n'));
+        expect(within(section).getByText('старое').tagName).toBe('DEL');
+        expect(within(section).getByText('код').tagName).toBe('CODE');
+        expect(section.querySelector('ol')?.textContent).toContain('первый');
+        expect(within(section).getByText('цитата').closest('blockquote')).not.toBeNull();
+        expect(within(section).getByText('блок кода').closest('pre')).not.toBeNull();
+        expect(section.querySelector('hr')).not.toBeNull();
+        expect(within(section).getByRole('table')).toBeTruthy();
+        expect(within(section).getByRole('columnheader', { name: 'A' })).toBeTruthy();
+        expect(within(section).getByRole('cell', { name: '2' })).toBeTruthy();
+        expect(within(section).getByText('готово').closest('li')).not.toBeNull();
+        for (const checkbox of section.querySelectorAll('input')) expect(checkbox.disabled).toBe(true);
+    });
+    it('UI-047 renders headings as bold paragraphs without heading elements in the section', async () => {
+        const section = await openDescription('# Шаг\n\n###### Мелкий');
+        for (const text of ['Шаг', 'Мелкий']) {
+            const element = within(section).getByText(text);
+            expect(element.tagName).toBe('P');
+            expect(element.className).toContain('font-bold');
+        }
+        expect(within(section).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Описание']);
+    });
+    it('UI-047 labels footnotes in Russian for screen readers only, without a heading element', async () => {
+        const section = await openDescription('Текст[^1]\n\n[^1]: Примечание');
+        expect(within(section).queryByText('Footnotes')).toBeNull();
+        const label = within(section).getByText('Сноски');
+        expect(classList(label)).toContain('sr-only');
+        expect(label.tagName).toBe('P');
+        expect(within(section).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Описание']);
+    });
+    it('UI-047 keeps a single newline as a visible line break', async () => {
+        const section = await openDescription('строка 1\nстрока 2');
+        const paragraph = within(section).getByText(/строка 1/);
+        expect(paragraph.tagName).toBe('P');
+        expect(paragraph.textContent).toBe('строка 1\nстрока 2');
+        expect(requiredBody(section).className).toContain('[&_p]:whitespace-pre-line');
+    });
+    it.each(['', '   \n  '])('UI-047 shows "Описание не добавлено" for the description %j', async description => {
+        const section = await openDescription(description);
+        expect(within(section).getByText('Описание не добавлено')).toBeTruthy();
+        expect(body(section)).toBeNull();
+    });
+    it('UI-048 creates no raw HTML elements and no images', async () => {
+        const section = await openDescription('<img src=x onerror=alert(1)>\n\n<script>alert(1)</script>\n\n<iframe src="https://x"></iframe> <b>жир</b>\n\n![фото](https://x/y.png)');
+        for (const tag of ['img', 'script', 'iframe', 'b']) expect(section.querySelector(tag)).toBeNull();
+        expect(section.textContent).not.toContain('фото');
+    });
+    it('UI-048 opens http links in a new tab and gives unsafe schemes no navigable href', async () => {
+        const section = await openDescription('[сайт](https://example.com) [почта](mailto:a@example.com) [x](javascript:alert(1)) [y](/admin) [z](data:text/html,hi)');
+        const site = within(section).getByRole('link', { name: 'сайт' });
+        expect(site.getAttribute('href')).toBe('https://example.com');
+        expect(site.getAttribute('target')).toBe('_blank');
+        expect(site.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(classList(site)).toEqual(expect.arrayContaining(['text-primary', 'underline', 'underline-offset-2']));
+        expect(within(section).getByRole('link', { name: 'почта' }).getAttribute('href')).toBe('mailto:a@example.com');
+        for (const name of ['x', 'y', 'z']) {
+            expect(within(section).queryByRole('link', { name })).toBeNull();
+            expect(within(section).getByText(name)).toBeTruthy();
+        }
+        for (const link of section.querySelectorAll('a')) expect(link.getAttribute('href')).toMatch(/^(https?:|mailto:)/);
+    });
+    it('UI-049 styles Markdown blocks with tokens, 8px gaps and inner horizontal scrolling (class contract)', async () => {
+        const section = await openDescription('абзац\n\n`код`\n\n```\nблок\n```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
+        const markdown = requiredBody(section);
+        expect(classList(markdown)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2', 'text-sm/[22.75px]', 'text-foreground',
+            'break-words', 'min-w-0', '[&_ul]:list-disc', '[&_ol]:list-decimal', '[&_ul]:pl-5', '[&_ol]:pl-5',
+            '[&_blockquote]:border-l-2', '[&_blockquote]:border-border', '[&_blockquote]:pl-3', '[&_blockquote]:text-muted-foreground',
+            '[&_code]:bg-muted', '[&_code]:rounded-[5px]', '[&_code]:px-1', '[&_pre]:overflow-x-auto', '[&_pre]:px-3', '[&_pre]:py-2',
+            '[&_hr]:border-border', '[&_th]:border-border', '[&_td]:border-border', '[&_th]:px-2', '[&_td]:py-1', '[&_th]:font-medium']));
+        expect(within(section).getByRole('table').parentElement?.className).toContain('overflow-x-auto');
+        expect(markdown.outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:bg|text|border)-(?:red|blue|green|gray|slate|zinc|neutral|stone|amber|orange|yellow)-\d/i);
     });
 });

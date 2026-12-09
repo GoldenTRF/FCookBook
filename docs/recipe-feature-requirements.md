@@ -2,6 +2,14 @@
 
 The ingredient requirements in this document are superseded. Issue #21 replaced immediate ingredient creation, and issue #41 ([ADR 0011](decisions/0011-recipe-owned-ingredients.md)) then replaced the shared catalog with recipe-owned ingredients. The listing, permission, category and link requirements remain current.
 
+The UI requirements are also partly superseded. The frozen UI specifications [dish-detail-v2](ui-specs/dish-detail-v2.md) (issue #46) and [create-dish-v2](ui-specs/create-dish-v2.md) (issue #47) replace the following parts:
+
+- D1 and the byte parts of D3, line 48 and the `utf8ByteLength` contract: on 2026-12-09 the owner moved the limits to characters in the browser and in the database (title 1–50, description ≤ 1000, ingredient name 1–30, link label ≤ 30; migration `20261209100000_count_text_limits_in_characters`). The form shows a fixed "N / M символов" counter while the field has focus, see [create-dish-v2-v3](ui-specs/create-dish-v2-v3.md);
+- the plain-text description: it is Markdown source and the detail view renders it (create-dish-v2-v3 UI-047 to UI-049);
+- the D6 modal sizes;
+- section C and the detail layout in section D;
+- the `RecipeEditorPage` entry point: `/recipes/new` and `/recipes/:id/edit` now render `RecipesPage` with the editor over the list.
+
 Status: **Owner-approved requirements; owner-confirmed behavioral Red and automated Green; visual/live acceptance pending.** Prepared 2026-12-04 on `feat/11-add-dish-creation`. All D1–D6 decisions below are agreed. The owner's current feature request expands the earlier minimal adding-dishes scope to listing, categories, editing and deletion. The approved request supersedes ADR 0003's shared edit/delete permissions: approved members read all recipes but modify only their own; approved administrators modify any recipe. Existing current requirements/ADR are maintained consistently by the coordinator.
 
 ## Evidence and protected boundaries

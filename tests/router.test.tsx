@@ -39,14 +39,16 @@ describe('complete application route structure', () => {
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     it.each([
-        ['/recipes', 'heading', 'Все рецепты'], ['/recipes/new', 'textbox', 'Название блюда'],
-        ['/recipes/pie', 'dialog', 'Пирог'], ['/recipes/pie/edit', 'textbox', 'Название блюда']
+        ['/recipes', 'heading', 'Все рецепты'], ['/recipes/new', 'dialog', 'Создать блюдо'],
+        ['/recipes/pie', 'dialog', 'Пирог'], ['/recipes/pie/edit', 'dialog', 'Редактировать блюдо']
     ])('renders the approved recipe route %s', async (path, role, name) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(await screen.findByRole(role, { name })).toBeTruthy();
         expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
         expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
-        if (path === '/recipes/pie') {
+        if (role === 'dialog') {
+            // UI-003 (create-dish-v2): detail, create and edit are modal dialogs over the list.
+            expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();
             expect(screen.queryByRole('navigation')).toBeNull();
         } else {
             expect(screen.getAllByRole('navigation')).toHaveLength(1);

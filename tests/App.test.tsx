@@ -90,14 +90,14 @@ describe('production authentication integration', () => {
         start('/recipes/pie/edit?origin=saved#notes');
         await screen.findByRole('heading', { name: 'Вход' });
         await login();
-        expect(await screen.findByRole('heading', { name: 'Редактирование рецепта' })).toBeTruthy();
+        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(window.location.pathname + window.location.search + window.location.hash).toBe('/recipes/pie/edit?origin=saved#notes');
     });
     it('restores an approved session directly on a nested route', async () => {
         mocks.service.getSession.mockResolvedValue(makeSession());
         mocks.service.getProfile.mockResolvedValue(makeProfile());
         start('/recipes/pie/edit');
-        expect(await screen.findByRole('heading', { name: 'Редактирование рецепта' })).toBeTruthy();
+        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(window.location.pathname).toBe('/recipes/pie/edit');
     });
     it('registers a pending account and displays the approval page', async () => {

@@ -9,6 +9,7 @@ const recipeGrantsAlignment = new URL('../../supabase/migrations/20261207000000_
 const recipeCreatorDescription = new URL('../../supabase/migrations/20261208090000_describe_recipe_creator.sql', import.meta.url);
 const scopedIngredients = new URL('../../supabase/migrations/20261208100000_scope_ingredients.sql', import.meta.url);
 const catalogCleanup = new URL('../../supabase/migrations/20261208110000_remove_ingredient_catalog.sql', import.meta.url);
+const characterLimits = new URL('../../supabase/migrations/20261209100000_count_text_limits_in_characters.sql', import.meta.url);
 const readSql = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 function assertRecipeServiceRoleGrants() {
@@ -290,4 +291,131 @@ test('catalog cleanup removes legacy objects and preserves working recipe ingred
         ROLLBACK;
     `);
     assert.equal(sql(container, existingRecipes), beforeCleanup, 'all migrated recipes and their ingredient values are preserved');
+});
+
+test('text limits count characters and keep existing over-limit rows unchanged', () => {
+    const legacyId = '30000000-0000-4000-8000-000000000001';
+    const authoredId = '30000000-0000-4000-8000-000000000002';
+    const legacy = `public.get_recipe('${legacyId}'::uuid)`;
+    const read = `public.get_recipe(:'recipe_id'::uuid)`;
+    const link = label => `jsonb_build_array(jsonb_build_object('url', 'https://example.test', 'label', ${label}))`;
+    const ingredient = name => `jsonb_build_array(jsonb_build_object('name', ${name}, 'quantity', 1, 'unit', 'шт'))`;
+    const legacyRow = `SELECT jsonb_build_object('title', title, 'description', description) || jsonb_build_object(
+        'links', (SELECT jsonb_agg(label ORDER BY ordinal) FROM public.recipe_links WHERE recipe_id = '${legacyId}'),
+        'ingredients', (SELECT jsonb_agg(name ORDER BY ordinal) FROM public.recipe_ingredients WHERE recipe_id = '${legacyId}'))
+        FROM public.recipes WHERE id = '${legacyId}';`;
+    // Rows valid under the byte limits but over the new character limits (Latin title and label of 60 characters).
+    sql(container, `
+        BEGIN;
+        INSERT INTO public.recipes (id, title, description, created_by)
+            VALUES ('${legacyId}', repeat('L', 60), repeat('Я', 150), '${uid(1)}');
+        INSERT INTO public.recipe_category_memberships (recipe_id, category_id) VALUES ('${legacyId}', 'dessert');
+        INSERT INTO public.recipe_ingredients (recipe_id, name, ordinal) VALUES ('${legacyId}', repeat('Я', 15), 0);
+        INSERT INTO public.recipe_links (recipe_id, ordinal, url, label) VALUES ('${legacyId}', 0, 'https://example.test', repeat('l', 60));
+        ${signup(14, 'limits_author@fcookbook.invalid')};
+        INSERT INTO public.recipes (id, title, created_by) VALUES ('${authoredId}', repeat('L', 60), '${uid(14)}');
+        INSERT INTO public.recipe_links (recipe_id, ordinal, url, label) VALUES ('${authoredId}', 0, 'https://example.test', repeat('l', 60));
+        COMMIT;
+    `);
+    const beforeMigration = sql(container, legacyRow);
+    try {
+        if (existsSync(characterLimits)) sql(container, readFileSync(characterLimits, 'utf8'));
+        assert.equal(sql(container, legacyRow), beforeMigration, 'the migration does not rewrite existing over-limit rows');
+
+        // ON DELETE SET NULL writes a new row version of the author's recipe; the table check must not block it.
+        sql(container, `
+            BEGIN;
+            ${helpers}
+            DELETE FROM auth.users WHERE id = '${uid(14)}';
+            SELECT pg_temp.assert_true((SELECT created_by IS NULL AND title = repeat('L', 60)
+                    AND (SELECT label FROM public.recipe_links WHERE recipe_id = '${authoredId}') = repeat('l', 60)
+                FROM public.recipes WHERE id = '${authoredId}'),
+                'deleting the author of an over-limit recipe keeps the recipe and its text and clears the author');
+            ROLLBACK;
+        `);
+
+        sql(container, `
+            BEGIN;
+            ${helpers}
+            ${signup(10, 'limits_other@fcookbook.invalid')};
+            ${signup(11, 'limits_pending@fcookbook.invalid')};
+            ${signup(12, 'limits_rejected@fcookbook.invalid')};
+            ${signup(13, 'limits_blocked@fcookbook.invalid')};
+            UPDATE public.profiles SET status = 'approved' WHERE id = '${uid(10)}';
+            UPDATE public.profiles SET status = 'rejected' WHERE id = '${uid(12)}';
+            UPDATE public.profiles SET status = 'blocked' WHERE id = '${uid(13)}';
+            ${asUser(1)}
+            SELECT ${saveMixed("repeat('Я', 50)", {
+                description: "repeat('Я', 1000)", ingredients: ingredient("repeat('Я', 30)"), links: link("repeat('Я', 30)")
+            })} AS recipe_id \\gset
+            SELECT pg_temp.assert_true(char_length(${read}->>'title') = 50 AND char_length(${read}->>'description') = 1000
+                AND char_length(${read}->'ingredients'->0->>'name') = 30 AND char_length(${read}->'links'->0->>'label') = 30,
+                'Cyrillic text at the character limits is saved although it exceeds the old byte limits');
+            SELECT ${saveMixed("repeat('🍰', 50)", {
+                id: ":'recipe_id'::uuid", ingredients: ingredient("repeat('🍰', 30)"), links: link("repeat('🍰', 30)")
+            })};
+            SELECT pg_temp.assert_true(char_length(${read}->>'title') = 50 AND char_length(${read}->'links'->0->>'label') = 30,
+                'the database counts characters (code points), not bytes');
+            SELECT ${read} AS before_invalid \\gset
+            ${[
+                ["repeat('Я', 51)", {}], ["repeat('a', 51)", {}], ["repeat('🍰', 51)", {}],
+                ["'Пирог'", { description: "repeat('Я', 1001)" }],
+                ["'Пирог'", { ingredients: ingredient("repeat('Я', 31)") }],
+                ["'Пирог'", { ingredients: ingredient("repeat('a', 31)") }],
+                ["'Пирог'", { links: link("repeat('Я', 31)") }],
+                ["'Пирог'", { links: link("repeat('a', 31)") }]
+            ].map(([title, extra]) => `SELECT pg_temp.expect_state(format(${literal(`SELECT ${saveMixed(title, { id: '%L::uuid', ...extra })}`)}, :'recipe_id'), '22023');`).join('\n')}
+            SELECT pg_temp.assert_true(${read} = :'before_invalid'::jsonb, 'rejected edits leave the recipe unchanged');
+            SELECT pg_temp.expect_state(${literal(`SELECT ${saveMixed("repeat('Я', 51)")}`)}, '22023');
+
+            SELECT pg_temp.expect_state(${literal(`SELECT ${saveMixed("repeat('L', 60)", { id: `'${legacyId}'::uuid` })}`)}, '22023');
+            SELECT pg_temp.expect_state(${literal(`SELECT ${saveMixed("'Пирог'", { id: `'${legacyId}'::uuid`, links: link("repeat('l', 60)") })}`)}, '22023');
+            SELECT ${saveMixed("'Укороченный'", { id: `'${legacyId}'::uuid`, links: link("'Короткая подпись'") })};
+            SELECT pg_temp.assert_true(${legacy}->>'title' = 'Укороченный' AND ${legacy}->'links'->0->>'label' = 'Короткая подпись',
+                'the creator can edit an over-limit recipe once its text fits the new limits');
+            RESET ROLE;
+
+            SET LOCAL ROLE anon;
+            SELECT pg_temp.expect_state(${literal(`SELECT ${saveMixed()}`)}, '42501');
+            RESET ROLE;
+            ${[11, 12, 13].map(user => `${asUser(user)} SELECT pg_temp.expect_state(${literal(`SELECT ${saveMixed()}`)}, '42501'); RESET ROLE;`).join('\n')}
+            ${asUser(10)}
+            SELECT pg_temp.expect_state(format(${literal(`SELECT ${saveMixed("'Чужой'", { id: '%L::uuid' })}`)}, :'recipe_id'), '42501');
+            SELECT ${saveMixed("repeat('Я', 50)")} AS other_recipe \\gset
+            RESET ROLE;
+            ${asUser(2)}
+            SELECT ${saveMixed("'Правка администратора'", { id: ":'recipe_id'::uuid" })};
+            SELECT pg_temp.assert_true(${read}->>'title' = 'Правка администратора', 'an approved administrator edits any recipe');
+            RESET ROLE;
+
+            UPDATE public.recipes SET title = repeat('Я', 100) WHERE id = '${legacyId}';
+            SELECT pg_temp.expect_state(${literal("UPDATE public.recipes SET title = repeat('Я', 101) WHERE id = '" + legacyId + "'")}, '23514');
+            SELECT pg_temp.expect_state(${literal("UPDATE public.recipes SET title = repeat('L', 101) WHERE id = '" + legacyId + "'")}, '23514');
+            SELECT pg_temp.expect_state(${literal("UPDATE public.recipes SET description = repeat('Я', 1001) WHERE id = '" + legacyId + "'")}, '23514');
+            SELECT pg_temp.expect_state(${literal("UPDATE public.recipe_ingredients SET name = repeat('Я', 31) WHERE recipe_id = '" + legacyId + "'")}, '23514');
+            SELECT pg_temp.expect_state(${literal("UPDATE public.recipes SET title = ' x' WHERE id = '" + legacyId + "'")}, '23514');
+            SELECT pg_temp.expect_state(${literal("UPDATE public.recipe_ingredients SET name = '' WHERE recipe_id = '" + legacyId + "'")}, '23514');
+            UPDATE public.recipes SET title = repeat('Я', 50), description = repeat('Я', 1000) WHERE id = '${legacyId}';
+            UPDATE public.recipe_ingredients SET name = repeat('Я', 30) WHERE recipe_id = '${legacyId}';
+            SELECT pg_temp.assert_true(NOT EXISTS (
+                SELECT FROM pg_constraint WHERE conrelid IN ('public.recipes'::regclass, 'public.recipe_ingredients'::regclass)
+                    AND pg_get_constraintdef(oid) LIKE '%octet_length%'), 'no byte-length table constraint remains');
+            SELECT pg_temp.assert_true(position('octet_length' IN pg_get_functiondef(
+                'public.save_recipe(uuid,text,text,text[],jsonb,jsonb)'::regprocedure)) = 0, 'save_recipe has no byte-length check');
+            SELECT pg_temp.assert_true((SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=""']
+                FROM pg_proc p WHERE p.oid = 'public.save_recipe(uuid,text,text,text[],jsonb,jsonb)'::regprocedure),
+                'save_recipe stays SECURITY DEFINER with an empty search_path');
+            SELECT pg_temp.assert_true(has_function_privilege('authenticated', 'public.save_recipe(uuid,text,text,text[],jsonb,jsonb)', 'EXECUTE')
+                AND NOT has_function_privilege('anon', 'public.save_recipe(uuid,text,text,text[],jsonb,jsonb)', 'EXECUTE')
+                AND NOT has_function_privilege('service_role', 'public.save_recipe(uuid,text,text,text[],jsonb,jsonb)', 'EXECUTE'),
+                'save_recipe execute grants are unchanged');
+            SELECT pg_temp.assert_true(NOT EXISTS (
+                SELECT FROM pg_constraint WHERE conrelid IN ('public.recipes'::regclass, 'public.recipe_ingredients'::regclass)
+                    AND NOT convalidated), 'every recipe text constraint is validated');
+            ROLLBACK;
+        `);
+    } finally {
+        sql(container, `DELETE FROM public.recipes WHERE id IN ('${legacyId}', '${authoredId}');
+            DELETE FROM auth.users WHERE id = '${uid(14)}';`);
+    }
 });

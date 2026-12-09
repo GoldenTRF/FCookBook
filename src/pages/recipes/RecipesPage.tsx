@@ -5,13 +5,15 @@ import { useAuth } from '@/hooks/useAuth';
 import { recipeService } from '@/services/recipes';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
+import { RecipeEditor } from '@/components/recipes/RecipeEditor';
 import { ReadError } from '@/components/recipes/recipe-ui';
 
-export function RecipesPage() {
+// `editor` opens the create (/recipes/new) or edit (/recipes/:id/edit) form over the list.
+export function RecipesPage({ editor = false }: { editor?: boolean }) {
     const { profile, session } = useAuth();
-    return <RecipeList key={`${session?.user.id ?? ''}:${profile?.id ?? ''}:${profile?.status ?? ''}:${profile?.role ?? ''}`} />;
+    return <RecipeList editor={editor} key={`${session?.user.id ?? ''}:${profile?.id ?? ''}:${profile?.status ?? ''}:${profile?.role ?? ''}`} />;
 }
-function RecipeList() {
+function RecipeList({ editor }: { editor: boolean }) {
     const { id } = useParams();
     const navigate = useNavigate();
     const [revision, setRevision] = useState(0);
@@ -39,6 +41,7 @@ function RecipeList() {
                     onClick={event => { returnFocus.current = event.currentTarget; }} />)}
             </div>
         </div>}
-        {id && <RecipeDetail key={id} id={id} returnFocus={returnFocus} onDeleted={() => { setRevision(value => value + 1); navigate('/recipes'); }} />}
+        {editor ? <RecipeEditor key={id ?? 'new'} id={id} onPersisted={() => setRevision(value => value + 1)} onSaved={saved => navigate(`/recipes/${saved}`)} />
+            : id && <RecipeDetail key={id} id={id} returnFocus={returnFocus} onDeleted={() => { setRevision(value => value + 1); navigate('/recipes'); }} />}
     </section>;
 }
