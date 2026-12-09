@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import type { BoundFunctions, queries } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { Route, Routes, useNavigate } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService } from '../src/services/recipes';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
@@ -432,7 +433,10 @@ describe('recipe detail Markdown description', () => {
         expect(within(section).getByRole('columnheader', { name: 'A' })).toBeTruthy();
         expect(within(section).getByRole('cell', { name: '2' })).toBeTruthy();
         expect(within(section).getByText('готово').closest('li')).not.toBeNull();
-        for (const checkbox of section.querySelectorAll('input')) expect(checkbox.disabled).toBe(true);
+        // M-15 supersedes UI-047's disabled checkboxes in the recipe card: they can be ticked, starting from the text.
+        expect(within(section).getByRole<HTMLInputElement>('checkbox', { name: 'готово' }).checked).toBe(true);
+        expect(within(section).getByRole<HTMLInputElement>('checkbox', { name: 'не готово' }).checked).toBe(false);
+        for (const checkbox of section.querySelectorAll('input')) expect(checkbox.disabled).toBe(false);
     });
     it('UI-047 renders headings as bold paragraphs without heading elements in the section', async () => {
         const section = await openDescription('# Шаг\n\n###### Мелкий');
@@ -493,4 +497,107 @@ describe('recipe detail Markdown description', () => {
         expect(within(section).getByRole('table').parentElement?.className).toContain('overflow-x-auto');
         expect(markdown.outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:bg|text|border)-(?:red|blue|green|gray|slate|zinc|neutral|stone|amber|orange|yellow)-\d/i);
     });
+});
+
+// M-15: task-list checkboxes in the recipe card can be ticked by anyone who opens it. Ticks stay on this device in
+// localStorage per recipe, never reach the recipe service and reset when the description text changes.
+describe('recipe detail M-15 checkable task list', () => {
+    const storageKey = `fcookbook:recipe-tasks:${recipeId}`;
+    const tasks = '- [ ] мука\n- [x] соль';
+    beforeEach(() => localStorage.clear());
+    afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+    async function openTasks(description: string) {
+        service.getRecipe.mockResolvedValue(makeRecipe({ description }));
+        const rendered = open(`/recipes/${recipeId}`);
+        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        return { ...rendered, section: within(within(dialog).getByRole('region', { name: 'Описание' })) };
+    }
+    const box = (section: BoundFunctions<typeof queries>, name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
+    const states = (section: BoundFunctions<typeof queries>, names: string[]) => names.map(name => box(section, name).checked);
+    function expectNoRecipeWrites() {
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.deleteRecipe).not.toHaveBeenCalled();
+    }
+
+    it('M-15 ticks items by pointer and keyboard and keeps the ticks after reopening the recipe', async () => {
+        const user = userEvent.setup();
+        const first = await openTasks(tasks);
+        expect(states(first.section, ['мука', 'соль'])).toEqual([false, true]);
+        await user.click(box(first.section, 'мука'));
+        expect(box(first.section, 'мука').checked).toBe(true);
+        box(first.section, 'соль').focus();
+        await user.keyboard(' ');
+        expect(box(first.section, 'соль').checked).toBe(false);
+        expect(document.activeElement).toBe(box(first.section, 'соль'));
+        expect(localStorage.getItem(storageKey)).not.toBeNull();
+        expectNoRecipeWrites();
+        first.unmount();
+        const second = await openTasks(tasks);
+        expect(states(second.section, ['мука', 'соль'])).toEqual([true, false]);
+    });
+    it('M-15 resets the saved ticks when the description text has changed', async () => {
+        const user = userEvent.setup();
+        const first = await openTasks(tasks);
+        await user.click(box(first.section, 'мука'));
+        await user.click(box(first.section, 'соль'));
+        first.unmount();
+        const second = await openTasks(`${tasks}\n- [ ] яйца`);
+        expect(states(second.section, ['мука', 'соль', 'яйца'])).toEqual([false, true, false]);
+    });
+    it('M-15 names nested items by their own text and keeps their ticks in document order', async () => {
+        const user = userEvent.setup();
+        const nested = '- [ ] тесто\n  - [ ] мука\n  - [x] соль\n- [ ] крем';
+        const first = await openTasks(nested);
+        expect(first.section.getAllByRole('checkbox').map(checkbox => checkbox.getAttribute('aria-label'))).toEqual(['тесто', 'мука', 'соль', 'крем']);
+        await user.click(box(first.section, 'мука'));
+        first.unmount();
+        const second = await openTasks(nested);
+        expect(states(second.section, ['тесто', 'мука', 'соль', 'крем'])).toEqual([false, true, true, false]);
+    });
+    it('M-15 stores no description text on the device', async () => {
+        const user = userEvent.setup();
+        const { section } = await openTasks('- [ ] секретная мука\n- [x] соль');
+        await user.click(box(section, 'секретная мука'));
+        const stored = localStorage.getItem(storageKey) ?? '';
+        expect(stored).not.toBe('');
+        for (const text of ['секретная', 'мука', 'соль', '- [']) expect(stored).not.toContain(text);
+    });
+    it('M-15 ignores a legacy entry that stored the description itself', async () => {
+        localStorage.setItem(storageKey, JSON.stringify({ description: tasks, ticks: { 0: true, 1: false } }));
+        const { section } = await openTasks(tasks);
+        expect(states(section, ['мука', 'соль'])).toEqual([false, true]);
+    });
+    it.each([
+        ['a loose task list', '- [ ] мука\n\n- [x] соль'],
+        ['asterisk task markers', '* [ ] мука\n* [x] соль']
+    ])('M-15 names and restores the ticks of %s', async (_name, description) => {
+        const user = userEvent.setup();
+        const first = await openTasks(description);
+        expect(first.section.getAllByRole('checkbox').map(checkbox => checkbox.getAttribute('aria-label'))).toEqual(['мука', 'соль']);
+        expect(states(first.section, ['мука', 'соль'])).toEqual([false, true]);
+        await user.click(box(first.section, 'мука'));
+        await user.click(box(first.section, 'соль'));
+        first.unmount();
+        const second = await openTasks(description);
+        expect(states(second.section, ['мука', 'соль'])).toEqual([true, false]);
+    });
+    it('M-15 ticks in memory when the storage throws', async () => {
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
+        const user = userEvent.setup();
+        const { section } = await openTasks(tasks);
+        await user.click(box(section, 'мука'));
+        expect(states(section, ['мука', 'соль'])).toEqual([true, true]);
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+    it.each([['invalid JSON', '{'], ['an unexpected shape', '{"description":"- [ ] мука\\n- [x] соль","ticks":"x"}'], ['null', 'null']])(
+        'M-15 ignores saved ticks with %s and still ticks', async (_name, stored) => {
+            localStorage.setItem(storageKey, stored);
+            const user = userEvent.setup();
+            const { section } = await openTasks(tasks);
+            expect(states(section, ['мука', 'соль'])).toEqual([false, true]);
+            await user.click(box(section, 'мука'));
+            expect(box(section, 'мука').checked).toBe(true);
+        });
 });

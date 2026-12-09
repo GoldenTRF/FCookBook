@@ -11,7 +11,9 @@ import type { Category, Recipe } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, noErrors, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
 import { actionButtonClass, CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
-import { CharacterCounter, FieldError, FieldLabel, textareaClass, textFieldClass } from './recipe-field';
+import { CharacterCounter, FieldError, FieldLabel, textFieldClass } from './recipe-field';
+import { MarkdownField } from './MarkdownField';
+import type { MarkdownFieldTab } from './MarkdownField';
 import { CategorySelect } from './RecipePickers';
 import { RecipeIngredientFields } from './RecipeIngredientFields';
 import { RecipeLinkFields } from './RecipeLinkFields';
@@ -32,6 +34,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     const [saving, setSaving] = useState(false);
     // The field whose counter is shown (create-dish-v2-v3 UI-040).
     const [focused, setFocused] = useState<'title' | 'description' | null>(null);
+    const [descriptionTab, setDescriptionTab] = useState<MarkdownFieldTab>('text');
     const savingRef = useRef(false);
     const formRef = useRef<HTMLFormElement>(null);
     const active = useRef(true);
@@ -47,7 +50,8 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         setSaveError('');
         const result = validateRecipeForm({ title, description, categories, ingredients, links });
         if ('errors' in result) {
-            flushSync(() => setErrors(result.errors));
+            // A description error shows the textarea again so that it can take focus (issue #55, M-07).
+            flushSync(() => { setErrors(result.errors); if (result.errors.description) setDescriptionTab('text'); });
             formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
             return;
         }
@@ -85,10 +89,10 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="recipe-description" aside={focused === 'description'
                     && <CharacterCounter id="recipe-description-counter" value={description} limit={RECIPE_DESCRIPTION_MAX_LENGTH} />}>Краткое описание</FieldLabel>
-                <textarea id="recipe-description" value={description} placeholder="Расскажите о блюде"
+                <MarkdownField id="recipe-description" value={description} placeholder="Расскажите о блюде" tab={descriptionTab} onTabChange={setDescriptionTab}
                     maxLength={RECIPE_DESCRIPTION_MAX_LENGTH} onFocus={() => setFocused('description')} onBlur={() => setFocused(null)}
-                    onChange={event => { setDescription(event.target.value); setErrors(current => ({ ...current, description: undefined })); }}
-                    aria-invalid={Boolean(errors.description)} className={textareaClass} aria-describedby={describedBy(
+                    onValueChange={value => { setDescription(value); setErrors(current => ({ ...current, description: undefined })); }}
+                    aria-invalid={Boolean(errors.description)} aria-describedby={describedBy(
                         errors.description && 'recipe-description-error', 'recipe-description-hint', focused === 'description' && 'recipe-description-counter')} />
                 <p id="recipe-description-hint" className="text-xs text-muted-foreground">Поддерживается Markdown</p>
                 {errors.description && <FieldError id="recipe-description-error">{errors.description}</FieldError>}

@@ -34,6 +34,8 @@ const createDialog = () => screen.findByRole('dialog', { name: 'Создать �
 const editDialog = () => screen.findByRole('dialog', { name: 'Редактировать блюдо' });
 const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
 const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' });
+// Issue #55: one bordered frame around the description tabs, toolbar and textarea (or preview).
+const descriptionFrame = () => screen.getByRole('tablist').closest<HTMLElement>('[data-slot="markdown-field"]');
 const categoryTrigger = () => screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ });
 const nameInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Название ингредиента ${row}` });
 const quantityInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Количество ${row}` });
@@ -71,6 +73,10 @@ async function chooseUnit(user: User, row: number, unit: string) {
     unitTrigger(row).focus();
     await user.keyboard('{Enter}');
     await user.click(await screen.findByRole('menuitemradio', { name: unit }));
+}
+// Issue #55 (corrected UI-029, UI-040 tab order): the "Текст" tab and the formatting toolbar precede the textarea.
+async function tabToDescription(user: User) {
+    await user.tab(); await user.tab(); await user.tab();
 }
 async function fillRequired(user: User) {
     await createDialog();
@@ -226,11 +232,12 @@ describe('create dish V2 fields', () => {
     });
     it('UI-007 UI-021 uses the V2 field look and action bar buttons', async () => {
         open(); const dialog = await createDialog();
-        for (const field of [titleInput(), descriptionInput()]) {
-            expect(field.className).toContain('rounded-[5px]');
-            expect(field.className).toContain('bg-card');
-            expect(field.className).toContain('sm:text-sm');
+        // Issue #55 (corrected): the description look sits on its frame; the textarea keeps the text size.
+        for (const field of [titleInput(), descriptionFrame()]) {
+            expect(field?.className).toContain('rounded-[5px]');
+            expect(field?.className).toContain('bg-card');
         }
+        for (const field of [titleInput(), descriptionInput()]) expect(field.className).toContain('sm:text-sm');
         const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
         const submit = within(dialog).getByRole('button', { name: 'Создать' });
         expect(cancel.getAttribute('data-variant')).toBe('ghost');
@@ -255,6 +262,21 @@ function expectTextFieldStates(field: Element) {
     for (const removed of removedFieldClasses) expect(classList(field)).not.toContain(removed);
     expect(field.className).not.toContain('#');
 }
+// Issue #55 M-09 (corrected UI-032 for the description): the frame carries the rest, hover, focus, invalid and
+// disabled states of the former textarea; the borderless textarea still has no outline, ring or halo.
+const descriptionFrameStateClasses = ['border', 'border-field-border', 'hover:border-field-border-hover',
+    'has-[textarea:focus]:border-field-border-active', 'data-invalid:border-destructive', 'has-[textarea:disabled]:opacity-50',
+    'has-[[role=tab]:disabled]:opacity-50'];
+function expectDescriptionStates() {
+    const frame = descriptionFrame();
+    expect(classList(frame as Element)).toEqual(expect.arrayContaining(descriptionFrameStateClasses));
+    expect(frame?.className).not.toContain('#');
+    const textarea = descriptionInput();
+    expect(classList(textarea)).toContain('outline-none');
+    expect(classList(textarea)).not.toContain('border');
+    expect(classList(textarea).filter(name => /(^|:)(ring-|border-|shadow-)/.test(name))).toEqual([]);
+    for (const removed of removedFieldClasses) expect(classList(textarea)).not.toContain(removed);
+}
 function expectTriggerStates(trigger: Element) {
     expect(classList(trigger)).toEqual(expect.arrayContaining(triggerStateClasses));
     expect(classList(trigger)).not.toContain('border-input');
@@ -265,8 +287,9 @@ function expectTriggerStates(trigger: Element) {
 describe('create dish V2 field states', () => {
     it('UI-032 title, description and link inputs use the field border tokens without a focus halo or outline', async () => {
         open(); await createDialog();
-        for (const field of [titleInput(), descriptionInput(), screen.getByRole('textbox', { name: 'Ссылка на рецепт' }),
+        for (const field of [titleInput(), screen.getByRole('textbox', { name: 'Ссылка на рецепт' }),
             screen.getByRole('textbox', { name: 'Название ссылки' })]) expectTextFieldStates(field);
+        expectDescriptionStates();
     });
     it('UI-032 UI-033 invalid fields keep the destructive border contract', async () => {
         open(); const user = userEvent.setup();
@@ -815,7 +838,7 @@ describe('create dish V2 validation and saving', () => {
         await createDialog();
         await waitFor(() => expect(document.activeElement).toBe(titleInput()));
         await user.keyboard('Суп');
-        await user.tab(); await user.keyboard('Горячий');
+        await tabToDescription(user); await user.keyboard('Горячий');
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
         await user.keyboard('{Enter}');
         const first = await screen.findByRole('option', { name: 'Завтрак' });
@@ -966,7 +989,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(titleCounter.getAttribute('role')).toBeNull();
         await user.type(titleInput(), 'Паста');
         expect(classList(within(dialog).getByText('5 / 50 символов'))).toContain('text-muted-foreground');
-        await user.tab();
+        await tabToDescription(user);
         expect(document.activeElement).toBe(descriptionInput());
         expect(within(dialog).queryByText('5 / 50 символов')).toBeNull();
         expect(titleInput().getAttribute('aria-describedby')).toBeNull();
@@ -1136,5 +1159,491 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(urlInput().getAttribute('aria-invalid')).toBe('false');
         expect(document.activeElement).toBe(urlInput());
         expect(urlInput().value).toBe('http://example.com');
+    });
+});
+
+// Issue #55 "Markdown controls are missed": architect requirements M-01..M-11 (no Figma design; GitHub's comment field
+// is the visual reference). Text transformations themselves are unit-tested in markdownFormat.test.ts.
+const textTab = () => screen.getByRole('tab', { name: 'Текст' });
+const previewTab = () => screen.getByRole('tab', { name: 'Просмотр' });
+const formatToolbar = () => screen.queryByRole('toolbar', { name: 'Форматирование' });
+const formatButton = (name: string) => screen.getByRole('button', { name });
+const formatButtonNames = ['Заголовок', 'Жирный', 'Курсив', 'Ссылка', 'Маркированный список', 'Нумерованный список', 'Чек-лист'];
+async function typeDescription(user: User, text: string) {
+    await user.click(descriptionInput());
+    await user.paste(text);
+}
+const selection = (element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd];
+
+function frameLooksDisabled() {
+    const selectors = classList(descriptionFrame() as Element).flatMap(name => /^has-\[(.+)\]:opacity-50$/.exec(name)?.[1] ?? []);
+    expect(selectors).not.toEqual([]);
+    return selectors.some(selector => (descriptionFrame() as Element).matches(`:has(*:is(${selector.replaceAll('_', ' ')}))`));
+}
+
+describe('issue #55 Markdown controls', () => {
+    it('M-01 M-11 starts on the Текст tab and keeps the text when switching to Просмотр and back', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        expect(screen.getByRole('tablist').contains(textTab())).toBe(true);
+        expect(textTab().getAttribute('aria-selected')).toBe('true');
+        expect(previewTab().getAttribute('aria-selected')).toBe('false');
+        const panel = screen.getByRole('tabpanel');
+        expect(panel.contains(descriptionInput())).toBe(true);
+        expect(panel.getAttribute('aria-labelledby')).toBe(textTab().id);
+        await typeDescription(user, 'Паста **с томатами**');
+        await user.click(previewTab());
+        expect(previewTab().getAttribute('aria-selected')).toBe('true');
+        expect(screen.queryByRole('textbox', { name: 'Краткое описание' })).toBeNull();
+        await user.click(textTab());
+        expect(descriptionInput().value).toBe('Паста **с томатами**');
+        expect(descriptionInput().id).toBe('recipe-description');
+        expect(describedIds(descriptionInput())).toContain(screen.getByText('Поддерживается Markdown').id);
+        expect(descriptionInput().getAttribute('aria-invalid')).toBe('false');
+    });
+    it('M-02 previews the current description with the detail Markdown renderer inside a scrolling panel', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '### Шаги\n**Жирный** [сайт](javascript:alert(1)) и [ссылка](https://example.test)');
+        await user.click(previewTab());
+        const panel = screen.getByRole('tabpanel');
+        expect(panel.getAttribute('aria-labelledby')).toBe(previewTab().id);
+        expect(panel.querySelector('[data-slot="recipe-markdown"]')).not.toBeNull();
+        expect(within(panel).getByText('Жирный').tagName).toBe('STRONG');
+        expect(within(panel).getByText('Шаги').tagName).toBe('P');
+        expect(within(panel).queryByRole('heading')).toBeNull();
+        expect(within(panel).getByText('сайт').closest('a')).toBeNull();
+        expect(within(panel).getByRole('link', { name: 'ссылка' }).getAttribute('href')).toBe('https://example.test');
+        expect(classList(panel)).toEqual(expect.arrayContaining(['min-h-[118px]', 'overflow-y-auto']));
+        expect(within(panel).queryByText('Нечего показывать')).toBeNull();
+    });
+    it.each([['empty', ''], ['whitespace-only', '  \n  ']])('M-02 shows a muted placeholder for an %s description', async (_name, text) => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        if (text) await typeDescription(user, text);
+        await user.click(previewTab());
+        const empty = within(screen.getByRole('tabpanel')).getByText('Нечего показывать');
+        expect(classList(empty)).toContain('text-muted-foreground');
+    });
+    // Review item U1: the textarea unmounts while focused; its counter must not stay on the preview (UI-040).
+    it('M-01 UI-040 hides the description counter when Просмотр is clicked from the focused textarea', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await typeDescription(user, 'Соль');
+        expect(within(dialog).getByText('4 / 1000 символов')).toBeTruthy();
+        await user.click(previewTab());
+        expect(previewTab().getAttribute('aria-selected')).toBe('true');
+        expect(within(dialog).queryByText(/\/ 1000 символов/)).toBeNull();
+        await user.click(textTab());
+        expect(within(dialog).queryByText(/\/ 1000 символов/)).toBeNull();
+    });
+    it('M-01 UI-040 hides the counter when only mousedown reaches the tab (browser commit order)', async () => {
+        // In a browser React commits the mousedown tab switch before the default focus change. Radix's trigger focuses
+        // itself inside its mousedown handler, so the textarea still blurs before it is removed. fireEvent (inside act)
+        // dispatches mousedown without user-event's own focus step, so this guards that order.
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await typeDescription(user, 'Соль');
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(within(dialog).getByText('4 / 1000 символов')).toBeTruthy();
+        fireEvent.mouseDown(previewTab());
+        expect(document.activeElement).toBe(previewTab());
+        expect(previewTab().getAttribute('aria-selected')).toBe('true');
+        expect(within(dialog).queryByText(/\/ 1000 символов/)).toBeNull();
+    });
+    it('M-03 M-11 shows the labelled formatting toolbar in order only on the Текст tab', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        const toolbar = formatToolbar();
+        expect(toolbar?.getAttribute('aria-controls')).toBe(descriptionInput().id);
+        const buttons = within(toolbar as HTMLElement).getAllByRole('button');
+        expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(formatButtonNames);
+        for (const button of buttons) {
+            expect(button.getAttribute('type')).toBe('button');
+            expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'));
+            expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        }
+        const separator = within(toolbar as HTMLElement).getByRole('separator', { hidden: true });
+        expect(precedes(formatButton('Ссылка'), separator)).toBe(true);
+        expect(precedes(separator, formatButton('Маркированный список'))).toBe(true);
+        expect(precedes(screen.getByRole('tablist'), toolbar as HTMLElement)).toBe(true);
+        expect(precedes(toolbar as HTMLElement, descriptionInput())).toBe(true);
+        await user.click(previewTab());
+        expect(formatToolbar()).toBeNull();
+        await user.click(textTab());
+        expect(formatToolbar()).not.toBeNull();
+    });
+    it('M-04 M-05 formats the selection like typing: value, selection, focus and counter', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'Паста с томатами');
+        descriptionInput().setSelectionRange(6, 16);
+        await user.click(formatButton('Жирный'));
+        expect(descriptionInput().value).toBe('Паста **с томатами**');
+        expect(selection(descriptionInput())).toEqual([8, 18]);
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(screen.getByText('20 / 1000 символов')).toBeTruthy();
+        await user.click(formatButton('Ссылка'));
+        expect(descriptionInput().value).toBe('Паста **[с томатами](url)**');
+        expect(selection(descriptionInput())).toEqual([21, 24]);
+        descriptionInput().setSelectionRange(0, 0);
+        await user.click(formatButton('Нумерованный список'));
+        expect(descriptionInput().value).toBe('1. Паста **[с томатами](url)**');
+        expect(selection(descriptionInput())).toEqual([3, 3]);
+    });
+    // Review finding R1: the textarea normalizes a stored CRLF to LF, so its selection offsets are LF-based.
+    it('M-04 formats the second line of a stored CRLF description at the selected text', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ description: 'Мука\r\nСоль' }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(descriptionInput().value).toBe('Мука\nСоль'));
+        await user.click(descriptionInput());
+        descriptionInput().setSelectionRange(5, 9);
+        await user.click(formatButton('Жирный'));
+        expect(descriptionInput().value).toBe('Мука\n**Соль**');
+        expect(selection(descriptionInput())).toEqual([7, 11]);
+    });
+    it('M-05 clears the description error through a toolbar edit', async () => {
+        const stored = `**${'Я'.repeat(999)}**`;
+        service.getRecipe.mockResolvedValue(makeRecipe({ description: stored }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(descriptionInput().value).toBe(stored));
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await within(dialog).findByText('Описание слишком длинное.');
+        await user.click(descriptionInput());
+        descriptionInput().setSelectionRange(0, stored.length);
+        await user.click(formatButton('Жирный'));
+        expect(descriptionInput().value).toBe('Я'.repeat(999));
+        expect(within(dialog).queryByText('Описание слишком длинное.')).toBeNull();
+        expect(descriptionInput().getAttribute('aria-invalid')).toBe('false');
+    });
+    it('M-05 leaves a full description unchanged when an action would exceed the limit', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'д'.repeat(1000));
+        descriptionInput().setSelectionRange(10, 20);
+        await user.click(formatButton('Курсив'));
+        expect(descriptionInput().value).toBe('д'.repeat(1000));
+        expect(selection(descriptionInput())).toEqual([10, 20]);
+        expect(document.activeElement).toBe(descriptionInput());
+    });
+    it('M-06 toolbar buttons keep the textarea focus and selection on pointer down', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'мука');
+        descriptionInput().setSelectionRange(0, 4);
+        for (const name of formatButtonNames) expect(fireEvent.mouseDown(formatButton(name))).toBe(false);
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(selection(descriptionInput())).toEqual([0, 4]);
+    });
+    it('M-06 a keyboard user reaches the toolbar and formats the last textarea selection', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'Мука\nСоль');
+        descriptionInput().setSelectionRange(0, 9);
+        await user.tab({ shift: true });
+        expect(document.activeElement).toBe(formatButton('Заголовок'));
+        await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}');
+        expect(document.activeElement).toBe(formatButton('Маркированный список'));
+        await user.keyboard('{Enter}');
+        expect(descriptionInput().value).toBe('- Мука\n- Соль');
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(selection(descriptionInput())).toEqual([0, 13]);
+        await user.tab({ shift: true });
+        await user.keyboard(' ');
+        expect(descriptionInput().value).toBe('Мука\nСоль');
+    });
+    it('M-11 corrected UI-029 tab order: title, Текст tab, toolbar, textarea, category', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        await user.tab(); expect(document.activeElement).toBe(textTab());
+        await user.tab(); expect(formatToolbar()?.contains(document.activeElement)).toBe(true);
+        await user.tab(); expect(document.activeElement).toBe(descriptionInput());
+        await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
+        textTab().focus();
+        await user.keyboard('{ArrowRight}');
+        expect(document.activeElement).toBe(previewTab());
+        expect(previewTab().getAttribute('aria-selected')).toBe('true');
+    });
+    it('M-07 switches from Просмотр to Текст and focuses the textarea when saving finds a description error', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ description: 'Я'.repeat(1001) }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(descriptionInput().value).toHaveLength(1001));
+        await user.click(previewTab());
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(document.activeElement).toBe(descriptionInput()));
+        expect(textTab().getAttribute('aria-selected')).toBe('true');
+        expect(descriptionInput().getAttribute('aria-invalid')).toBe('true');
+        expect(descriptionFrame()?.getAttribute('data-invalid')).toBe('true');
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        // A repeated save from Просмотр with the error still present switches back again.
+        await user.click(previewTab());
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(document.activeElement).toBe(descriptionInput()));
+    });
+    it('M-08 disables the tabs and toolbar buttons while saving', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await within(dialog).findByRole('button', { name: 'Сохранение…' });
+        for (const control of [textTab(), previewTab(), ...formatButtonNames.map(formatButton)]) expect(control.matches(':disabled')).toBe(true);
+        await act(async () => pending.resolve(makeRecipe()));
+        await expectListWithToast('Успешно создано');
+    });
+    // M-13: jsdom computes no Tailwind styles, so the frame's `has-[…]:opacity-50` selectors are evaluated against the
+    // real DOM with Element.matches: the frame dims exactly when one of them matches (Tailwind writes `_` for spaces).
+    it('M-13 M-09 dims the frame for a disabled textarea but not for disabled task checkboxes in the preview', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await typeDescription(user, '- [ ] мука\n- [x] соль');
+        await user.click(previewTab());
+        expect(within(screen.getByRole('tabpanel')).getAllByRole('checkbox')).toHaveLength(2);
+        expect(frameLooksDisabled()).toBe(false);
+        await user.click(textTab());
+        expect(frameLooksDisabled()).toBe(false);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await within(dialog).findByRole('button', { name: 'Сохранение…' });
+        expect(descriptionInput().matches(':disabled')).toBe(true);
+        expect(frameLooksDisabled()).toBe(true);
+        await act(async () => pending.resolve(makeRecipe()));
+        await expectListWithToast('Успешно создано');
+    });
+    it('M-13 M-08 dims the frame while saving with Просмотр open, where the textarea is not rendered', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await typeDescription(user, '- [ ] мука');
+        await user.click(previewTab());
+        expect(frameLooksDisabled()).toBe(false);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await within(dialog).findByRole('button', { name: 'Сохранение…' });
+        expect(previewTab().getAttribute('aria-selected')).toBe('true');
+        expect(screen.queryByRole('textbox', { name: 'Краткое описание' })).toBeNull();
+        expect(frameLooksDisabled()).toBe(true);
+        await act(async () => pending.resolve(makeRecipe()));
+        await expectListWithToast('Успешно создано');
+    });
+    it('M-15 keeps the preview task checkboxes disabled and stores no ticks', async () => {
+        localStorage.clear();
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '- [ ] мука\n- [x] соль');
+        await user.click(previewTab());
+        const checkboxes = within(screen.getByRole('tabpanel')).getAllByRole<HTMLInputElement>('checkbox');
+        expect(checkboxes.map(checkbox => [checkbox.disabled, checkbox.checked])).toEqual([[true, false], [true, true]]);
+        expect(localStorage.length).toBe(0);
+    });
+    it('M-09 M-10 frames tabs, toolbar and textarea in one field and scrolls the toolbar on narrow screens (class contract)', async () => {
+        open(); await createDialog();
+        const frame = descriptionFrame() as HTMLElement;
+        expect(frame.contains(formatToolbar())).toBe(true);
+        expect(frame.contains(descriptionInput())).toBe(true);
+        expectDescriptionStates();
+        const header = screen.getByRole('tablist').parentElement as HTMLElement;
+        expect(header.contains(formatToolbar())).toBe(true);
+        expect(classList(header)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'sm:flex-row', 'sm:flex-wrap', 'sm:justify-between']));
+        const toolbar = formatToolbar() as HTMLElement;
+        expect(classList(toolbar)).toEqual(expect.arrayContaining(['flex', 'overflow-x-auto']));
+        expect(classList(toolbar)).not.toContain('flex-wrap');
+        for (const control of [textTab(), previewTab(), ...formatButtonNames.map(formatButton)]) {
+            expect(classList(control).some(name => ['size-8', 'h-8'].includes(name))).toBe(true);
+        }
+        expect(screen.getByText('Поддерживается Markdown').parentElement?.contains(frame)).toBe(true);
+        expect(precedes(frame, screen.getByText('Поддерживается Markdown'))).toBe(true);
+    });
+});
+
+// M-12 (owner-approved native undo): toolbar results go through document.execCommand so the browser records them in
+// its undo stack. jsdom has neither execCommand nor an undo stack, so a fake applies the edit to the focused element
+// and dispatches the native input event, as a browser does; the undo stack itself is checked manually.
+// 'truncate' applies only what fits the textarea maxlength and still reports success, as Chromium does for insertText.
+type ExecOutcome = 'apply' | 'truncate' | 'refuse' | 'throw';
+function stubExecCommand(outcome: ExecOutcome) {
+    const calls: { command: string; value: string; range: number[] }[] = [];
+    const execCommand = vi.fn((command: string, _showUi?: boolean, value = '') => {
+        if (outcome === 'throw') throw new Error('unsupported');
+        if (outcome === 'refuse') return false;
+        const element = document.activeElement as HTMLTextAreaElement;
+        calls.push({ command, value, range: [element.selectionStart, element.selectionEnd] });
+        const room = element.maxLength - (element.value.length - (element.selectionEnd - element.selectionStart));
+        const inserted = command === 'delete' ? '' : outcome === 'truncate' ? value.slice(0, Math.max(0, room)) : value;
+        element.setRangeText(inserted, element.selectionStart, element.selectionEnd, 'end');
+        element.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true, writable: true });
+    return { execCommand, calls };
+}
+
+describe('issue #55 M-12 native undo for toolbar edits', () => {
+    afterEach(() => { Reflect.deleteProperty(document, 'execCommand'); });
+
+    it('M-12 M-04 applies a toolbar result as one insertText over the smallest changed range', async () => {
+        const { execCommand, calls } = stubExecCommand('apply');
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'Паста с томатами');
+        descriptionInput().setSelectionRange(6, 16);
+        await user.click(formatButton('Жирный'));
+        expect(execCommand).toHaveBeenCalledTimes(1);
+        expect(calls).toEqual([{ command: 'insertText', value: '**с томатами**', range: [6, 16] }]);
+        expect(descriptionInput().value).toBe('Паста **с томатами**');
+        expect(selection(descriptionInput())).toEqual([8, 18]);
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(screen.getByText('20 / 1000 символов')).toBeTruthy();
+    });
+    it('M-12 removes text with the delete command when the change is a pure deletion', async () => {
+        const { calls } = stubExecCommand('apply');
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '- соль');
+        await user.click(formatButton('Маркированный список'));
+        expect(calls).toEqual([{ command: 'delete', value: '', range: [0, 2] }]);
+        expect(descriptionInput().value).toBe('соль');
+        expect(selection(descriptionInput())).toEqual([4, 4]);
+        expect(screen.getByText('4 / 1000 символов')).toBeTruthy();
+    });
+    it('M-12 M-05 clears the description error through the native input event', async () => {
+        const { execCommand } = stubExecCommand('apply');
+        const stored = `**${'Я'.repeat(999)}**`;
+        service.getRecipe.mockResolvedValue(makeRecipe({ description: stored }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(descriptionInput().value).toBe(stored));
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await within(dialog).findByText('Описание слишком длинное.');
+        await user.click(descriptionInput());
+        descriptionInput().setSelectionRange(0, stored.length);
+        await user.click(formatButton('Жирный'));
+        expect(execCommand).toHaveBeenCalledTimes(1);
+        expect(descriptionInput().value).toBe('Я'.repeat(999));
+        expect(within(dialog).queryByText('Описание слишком длинное.')).toBeNull();
+        expect(descriptionInput().getAttribute('aria-invalid')).toBe('false');
+    });
+    it.each(['refuse', 'throw'] as const)('M-12 falls back to the controlled value when execCommand does not apply (%s)', async outcome => {
+        const { execCommand } = stubExecCommand(outcome);
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'Паста с томатами');
+        descriptionInput().setSelectionRange(6, 16);
+        await user.click(formatButton('Жирный'));
+        expect(execCommand).toHaveBeenCalledTimes(1);
+        expect(descriptionInput().value).toBe('Паста **с томатами**');
+        expect(selection(descriptionInput())).toEqual([8, 18]);
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(screen.getByText('20 / 1000 символов')).toBeTruthy();
+    });
+    it('M-12 M-05 falls back to the expected value when the browser trims the insert to the maxlength', async () => {
+        const { calls } = stubExecCommand('truncate');
+        const inner = 'Я'.repeat(1005);
+        const stored = `x**${inner}**`;
+        service.getRecipe.mockResolvedValue(makeRecipe({ description: stored }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(descriptionInput().value).toBe(stored));
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await within(dialog).findByText('Описание слишком длинное.');
+        await user.click(descriptionInput());
+        descriptionInput().setSelectionRange(3, 3 + inner.length);
+        await user.click(formatButton('Жирный'));
+        // The unwrap shortens 1010 to 1006 characters, so it is allowed, but only 999 characters fit the maxlength.
+        expect(calls).toEqual([{ command: 'insertText', value: inner, range: [1, 1010] }]);
+        expect(descriptionInput().value).toBe(`x${inner}`);
+        expect(selection(descriptionInput())).toEqual([1, 1006]);
+        expect(within(dialog).getByText('1006 / 1000 символов')).toBeTruthy();
+        expect(within(dialog).queryByText('Описание слишком длинное.')).toBeNull();
+        expect(descriptionInput().getAttribute('aria-invalid')).toBe('false');
+    });
+    it('M-12 M-05 does not call execCommand for an action blocked by the limit', async () => {
+        const { execCommand } = stubExecCommand('apply');
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, 'д'.repeat(1000));
+        descriptionInput().setSelectionRange(10, 20);
+        await user.click(formatButton('Курсив'));
+        expect(execCommand).not.toHaveBeenCalled();
+        expect(descriptionInput().value).toBe('д'.repeat(1000));
+        expect(selection(descriptionInput())).toEqual([10, 20]);
+    });
+});
+
+// M-14: Enter in a list item continues the list (the cases themselves are unit-tested in markdownFormat.test.ts). user-event
+// inserts a newline for an Enter keydown that is not prevented, as a browser does, so a plain newline proves the default.
+describe('issue #55 M-14 Enter continues lists', () => {
+    afterEach(() => { Reflect.deleteProperty(document, 'execCommand'); });
+
+    it('M-14 M-05 continues a list item, then leaves the list on the empty item, through the typing path', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await typeDescription(user, '- мука');
+        await user.keyboard('{Enter}');
+        expect(descriptionInput().value).toBe('- мука\n- ');
+        expect(selection(descriptionInput())).toEqual([9, 9]);
+        expect(within(dialog).getByText('9 / 1000 символов')).toBeTruthy();
+        await user.keyboard('{Enter}');
+        expect(descriptionInput().value).toBe('- мука\n');
+        expect(selection(descriptionInput())).toEqual([7, 7]);
+        await user.keyboard('Шаги');
+        expect(descriptionInput().value).toBe('- мука\nШаги');
+    });
+    it('M-14 continues a numbered item in the middle of the text and moves the rest of the line', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '1. мука соль\nШаги');
+        descriptionInput().setSelectionRange(7, 7);
+        await user.keyboard('{Enter}');
+        expect(descriptionInput().value).toBe('1. мука\n2.  соль\nШаги');
+        expect(selection(descriptionInput())).toEqual([11, 11]);
+    });
+    it('M-14 keeps the default newline for Shift+Enter and outside lists', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '- мука');
+        await user.keyboard('{Shift>}{Enter}{/Shift}');
+        expect(descriptionInput().value).toBe('- мука\n');
+        await user.keyboard('Шаги{Enter}');
+        expect(descriptionInput().value).toBe('- мука\nШаги\n');
+    });
+    it.each([['Control', { ctrlKey: true }], ['Alt', { altKey: true }], ['Meta', { metaKey: true }]])('M-14 does not continue the list for %s+Enter', async (_name, init) => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '- мука');
+        expect(fireEvent.keyDown(descriptionInput(), { key: 'Enter', ...init })).toBe(true);
+        expect(descriptionInput().value).toBe('- мука');
+    });
+    it.each([['isComposing', { isComposing: true }], ['keyCode 229', { keyCode: 229 }]])('M-14 does not intercept Enter during IME composition (%s)', async (_name, init) => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '- мука');
+        expect(fireEvent.keyDown(descriptionInput(), { key: 'Enter', ...init })).toBe(true);
+        expect(descriptionInput().value).toBe('- мука');
+    });
+    it('M-14 M-12 applies the new item and the marker removal as native edits', async () => {
+        const { calls } = stubExecCommand('apply');
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await typeDescription(user, '- [x] мука');
+        await user.keyboard('{Enter}');
+        expect(descriptionInput().value).toBe('- [x] мука\n- [ ] ');
+        expect(selection(descriptionInput())).toEqual([17, 17]);
+        await user.keyboard('{Enter}');
+        expect(descriptionInput().value).toBe('- [x] мука\n');
+        expect(selection(descriptionInput())).toEqual([11, 11]);
+        expect(calls).toEqual([
+            { command: 'insertText', value: '\n- [ ] ', range: [10, 10] },
+            { command: 'delete', value: '', range: [11, 17] }
+        ]);
+        expect(screen.getByText('11 / 1000 символов')).toBeTruthy();
     });
 });

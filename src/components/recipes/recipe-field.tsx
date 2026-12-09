@@ -8,8 +8,13 @@ import { cn } from '@/lib/utils';
 export const fieldClass = 'rounded-[5px] border-field-border bg-card px-4 py-2.5 outline-none sm:text-sm hover:border-field-border-hover focus:border-field-border-active focus-visible:border-field-border-active focus-visible:ring-0 focus-visible:[box-shadow:none] aria-invalid:border-destructive aria-invalid:ring-0 aria-invalid:[box-shadow:none] dark:bg-card dark:aria-invalid:border-destructive disabled:bg-card dark:disabled:bg-card';
 // Single-line text fields (create-dish-v2-v3 UI-044): fixed height from Input, ellipsis while blurred, native scrolling while focused.
 export const textFieldClass = `${fieldClass} truncate focus:text-clip`;
-// Description (UI-042): starts at and never shrinks below 118px, resizes vertically only.
-export const textareaClass = `block h-[118px] min-h-[118px] w-full min-w-0 resize-y border text-base transition-colors placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 ${fieldClass}`;
+// Description frame (issue #55, M-09): one bordered field around the tabs, the toolbar and the textarea or preview. It
+// takes over the UI-032 states of the former textarea; `data-invalid` comes after hover and `has-*` in the variant order,
+// so the destructive border wins over hover and focus. It dims only while the form is saving, on either tab (M-13): when
+// the textarea or the tabs are disabled. A generic `:disabled` would also match the preview's disabled task checkboxes.
+export const markdownFieldClass = 'flex min-w-0 flex-col rounded-[5px] border border-field-border bg-card transition-colors hover:border-field-border-hover has-[textarea:focus]:border-field-border-active data-invalid:border-destructive has-[textarea:disabled]:opacity-50 has-[[role=tab]:disabled]:opacity-50';
+// Description textarea inside that frame (UI-042): starts at and never shrinks below 118px, resizes vertically only.
+export const textareaClass = 'block h-[118px] min-h-[118px] w-full min-w-0 resize-y rounded-b-[5px] bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm disabled:cursor-not-allowed';
 
 /** Label row of a field: label on the left, an optional secondary slot (counter) on the right. */
 export function FieldLabel({ htmlFor, required = false, children, aside }: { htmlFor: string; required?: boolean; children: ReactNode; aside?: ReactNode }) {
