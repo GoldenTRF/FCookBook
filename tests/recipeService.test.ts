@@ -13,10 +13,11 @@ import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
 function queryPages(pages: { data: unknown; count?: number | null; error: unknown }[]) {
     const next = () => Promise.resolve(pages.shift() ?? { data: [], count: 0, error: null });
     const query = {
-        select: vi.fn(), order: vi.fn(), range: vi.fn(), overrideTypes: vi.fn(),
+        select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(), overrideTypes: vi.fn(),
         then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => next().then(resolve, reject)
     };
     query.select.mockReturnValue(query);
+    query.eq.mockReturnValue(query);
     query.order.mockReturnValue(query);
     query.range.mockReturnValue(query);
     query.overrideTypes.mockReturnValue(query);
@@ -53,6 +54,7 @@ describe('recipe browser service', () => {
         expect(query.order.mock.calls).toContainEqual(['created_at', { ascending: false }]);
         expect(query.order.mock.calls).toContainEqual(['id', { ascending: true }]);
         expect(query.range.mock.calls).toEqual([[0, 99], [2, 101]]);
+        expect(query.eq).not.toHaveBeenCalled();
         expect(sdk.rpc).not.toHaveBeenCalled();
     });
     it('returns an empty list only when the backend confirms zero rows', async () => {
@@ -176,5 +178,60 @@ describe('recipe browser service', () => {
     it('propagates rejected deletion without claiming success', async () => {
         const error = new Error('denied'); sdk.rpc.mockResolvedValue({ data: null, error });
         await expect(recipeService.deleteRecipe(recipeId)).rejects.toBe(error);
+    });
+});
+
+describe('recipes by creator', () => {
+    const creatorId = 'member-1';
+    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '' };
+
+    it('filters by the given creator and returns items with sorted categories', async () => {
+        const a = { ...metadata, id: recipeId, title: 'Пирог' };
+        const query = queryPages([
+            page([{ ...a, recipe_category_memberships: [{ category: categories[5] }, { category: null }, { category: categories[1] }] }])
+        ]);
+
+        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, categories: [categories[1], categories[5]] }]);
+        expect(sdk.from).toHaveBeenCalledWith('recipes');
+        expect(query.select).toHaveBeenCalledWith(
+            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
+            { count: 'exact' }
+        );
+        expect(query.eq.mock.calls).toEqual([['created_by', creatorId]]);
+        expect(query.order.mock.calls).toEqual([['created_at', { ascending: false }], ['id', { ascending: true }]]);
+        expect(query.range.mock.calls).toEqual([[0, 99]]);
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('applies the creator filter on every page of a multi-page listing', async () => {
+        const a = { ...metadata, id: recipeId, title: 'Пирог', recipe_category_memberships: [] };
+        const b = { ...metadata, id: 'second', title: 'Рис', recipe_category_memberships: [] };
+        const query = queryPages([page([a], 2), page([b], 2)]);
+
+        expect((await recipeService.listRecipesByCreator(creatorId)).map(({ id }) => id)).toEqual([recipeId, 'second']);
+        expect(sdk.from).toHaveBeenCalledTimes(2);
+        expect(query.eq.mock.calls).toEqual([['created_by', creatorId], ['created_by', creatorId]]);
+        expect(query.range.mock.calls).toEqual([[0, 99], [1, 100]]);
+    });
+    it('returns an empty list for a creator without recipes', async () => {
+        const query = queryPages([page([], 0)]);
+        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([]);
+        expect(query.eq).toHaveBeenCalledWith('created_by', creatorId);
+    });
+    it('propagates a backend error', async () => {
+        const error = new Error('denied');
+        queryPages([{ data: null, count: null, error }]);
+        await expect(recipeService.listRecipesByCreator(creatorId)).rejects.toBe(error);
+    });
+    it.each([
+        [page([makeRecipe()], null)],
+        [page([makeRecipe()], 2), page([], 2)]
+    ])('rejects missing-count or stalled reads %#', async (...pages) => {
+        queryPages(pages);
+        await expect(recipeService.listRecipesByCreator(creatorId)).rejects.toThrow('Listing could not be completed');
+    });
+    it('rejects an empty creator id without querying the backend', async () => {
+        await expect(recipeService.listRecipesByCreator('')).rejects.toThrow('Recipe creator is required');
+        expect(sdk.from).not.toHaveBeenCalled();
+        expect(sdk.rpc).not.toHaveBeenCalled();
     });
 });

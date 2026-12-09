@@ -57,6 +57,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | Approved | `/`, `/random` | News and Random Recipe placeholders |
 | Approved | `/recipes`, `/recipes/:id` | Shared list, with recipe detail in a blocking dialog |
 | Approved | `/recipes/new`, `/recipes/:id/edit` | Creation for all approved users; editing also requires the creator or an approved admin |
+| Approved | `/my-recipes`, `/my-recipes/new`, `/my-recipes/:id`, `/my-recipes/:id/edit` | The current user's own recipes, with the same detail and editor dialogs over this list (issue #48) |
 | Approved admin | `/admin` | Overview placeholder |
 | Approved admin | `/admin/users` | User administration |
 | Any | `*` | Not found |
@@ -76,8 +77,8 @@ The member navigation appears in the desktop sidebar and in the mobile drawer (a
 
 - **Новости** (`/`): disabled. The route can still be opened directly, and it is the default destination after login.
 - **Все рецепты** (`/recipes`): active.
-- **Мои рецепты**: disabled, with no route.
-- **Добавить рецепт** (`/recipes/new`): active for approved administrators and disabled for other approved users. Those users can still open the route directly.
+- **Мои рецепты** (`/my-recipes`): active. It is current on every `/my-recipes` path.
+- **Добавить рецепт** (`/recipes/new`): active for every approved user.
 - **Случайный рецепт** (`/random`): disabled.
 - **Администрирование**: shown to approved administrators.
 

@@ -11,11 +11,11 @@ import { AppVersion } from './AppVersion';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
-const appLinks = (isAdmin: boolean) => [
+const appLinks = [
     { to: '/', label: 'Новости', icon: Newspaper, disabled: true },
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
-    { to: null, label: 'Мои рецепты', icon: BookOpen },
-    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus, disabled: !isAdmin },
+    { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen },
+    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
 const adminLinks = [
@@ -34,8 +34,8 @@ function AccountName({ username }: { username?: string }) {
 function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
-    const links: { to: string | null; label: string; icon: LucideIcon; disabled?: boolean }[] =
-        admin ? adminLinks : [...appLinks(isAdmin), ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
+    const links: { to: string; label: string; icon: LucideIcon; disabled?: boolean }[] =
+        admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
         <p className="px-6 pb-3 text-xs font-medium tracking-widest text-muted-foreground">{admin ? 'АДМИНИСТРИРОВАНИЕ' : 'МОЯ КНИГА РЕЦЕПТОВ'}</p>
@@ -44,13 +44,14 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
                 {links.map(({ to, label, icon: Icon, disabled }) => {
                     const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
                     const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
-                    if (disabled || to === null) {
-                        return <span key={to ?? label} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
+                    if (disabled) {
+                        return <span key={to} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
                             {content}
                         </span>;
                     }
                     const active = to === '/recipes'
                         ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
+                        : to === '/my-recipes' ? (pathname === to || pathname.startsWith('/my-recipes/'))
                         : pathname === to;
                     return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
                         className={cn(className, 'hover:bg-sidebar-active-item', active && 'bg-sidebar-active-item text-foreground')}>

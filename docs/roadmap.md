@@ -25,7 +25,8 @@ Each row uses one of these status labels:
 | Recipes: list, create, edit, delete, categories, links (issue #11) | Released | Visual and live acceptance ([requirements](recipe-feature-requirements.md), [tests](verification/recipes-tests-2026-12-04.md)) |
 | Recipe-owned ingredients (issue #41, [ADR 0011](decisions/0011-recipe-owned-ingredients.md)) | On master; replaces the issue #21 shared catalog | Local browser acceptance ([runbook](operations/supabase-local-replay.md#recipe-owned-ingredients)). A rollout decision for browsers still running the old build while the cleanup migration ships. Separate amount and unit controls in the editor are future UI work. |
 | Compact recipe cards (issue #43) | On master | Visual acceptance. The English "Placeholder" overlay is kept until photos are supported, by owner decision. |
-| News, My Recipes, Random Recipe | Navigation items present and disabled. News and Random Recipe have placeholder routes. | Feature scope not yet approved |
+| My Recipes (issue #48) | In progress on `feat/48-my-recipes-page` | Owner test, lint and build runs; independent review; visual acceptance |
+| News, Random Recipe | Navigation items present and disabled, with placeholder routes. | Feature scope not yet approved |
 | Update notifications (issue #19) | Deferred. The work is preserved in `stash@{0}`, and ADR number 0009 is reserved for it. Its manually applied SQL was rolled back ([recovery](operations/update-notification-recovery.md)). | Owner decision on resuming |
 | Photos and discovery: Storage, search, tags, filters, sorting | Later minor releases | — |
 | Hardening: security, dependencies, performance, accessibility, monitoring, backups | Assessed throughout the project | See [technical debt](technical-debt.md). Real blockers move earlier. |

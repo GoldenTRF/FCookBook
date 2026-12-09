@@ -39,21 +39,33 @@ function compareCategories(a: Category, b: Category) {
     return RECIPE_CATEGORY_IDS.findIndex(id => id === a.id) - RECIPE_CATEGORY_IDS.findIndex(id => id === b.id);
 }
 
-async function listRecipes(): Promise<RecipeListItem[]> {
-    const rows = await collectPages<RecipeListRow>((from, to) => supabase
-        .from('recipes')
-        .select(
-            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
-            { count: 'exact' }
-        )
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: true })
-        .range(from, to)
-        .overrideTypes<RecipeListRow[], { merge: false }>());
+async function readRecipeList(creatorId?: string): Promise<RecipeListItem[]> {
+    const rows = await collectPages<RecipeListRow>((from, to) => {
+        const query = supabase
+            .from('recipes')
+            .select(
+                'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
+                { count: 'exact' }
+            );
+        return (creatorId === undefined ? query : query.eq('created_by', creatorId))
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to)
+            .overrideTypes<RecipeListRow[], { merge: false }>();
+    });
     return rows.map(({ recipe_category_memberships, ...recipe }) => ({
         ...recipe,
         categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
     }));
+}
+
+function listRecipes(): Promise<RecipeListItem[]> {
+    return readRecipeList();
+}
+
+async function listRecipesByCreator(creatorId: string): Promise<RecipeListItem[]> {
+    if (!creatorId) throw new Error('Recipe creator is required');
+    return readRecipeList(creatorId);
 }
 
 function hasValidIngredientAmounts(recipe: Recipe): boolean {
@@ -110,6 +122,7 @@ async function deleteRecipe(id: string): Promise<void> {
 
 export const recipeService = {
     listRecipes,
+    listRecipesByCreator,
     getRecipe,
     listCategories,
     createRecipe: (draft: RecipeDraft): Promise<Recipe> => saveRecipe(null, draft),

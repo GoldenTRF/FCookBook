@@ -11,14 +11,17 @@ import type { Recipe } from '@/types/recipes';
 import { CategoryPills, IngredientRows, ReadError, RecipeLinks } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
 import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
+import { recipeScopes } from './recipe-scope';
+import type { RecipeScope } from './recipe-scope';
 
 const sidePadding = recipeDialogSidePadding;
 const sectionHeading = 'text-sm/5 font-medium';
 
-export function RecipeDetail({ id, onDeleted, returnFocus }: { id: string; onDeleted: () => void; returnFocus: RefObject<HTMLElement | null> }) {
+export function RecipeDetail({ id, onDeleted, returnFocus, scope = 'all' }: { id: string; onDeleted: () => void; returnFocus: RefObject<HTMLElement | null>; scope?: RecipeScope }) {
     const navigate = useNavigate();
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
-    const close = () => navigate('/recipes');
+    const listPath = recipeScopes[scope].path;
+    const close = () => navigate(listPath);
     const title = data.value?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
     return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
         <Dialog.Overlay className={recipeDialogOverlayClass} />
@@ -33,7 +36,7 @@ export function RecipeDetail({ id, onDeleted, returnFocus }: { id: string; onDel
             </div>
             {data.loading ? <ScrollBody><p role="status">Загрузка рецепта…</p></ScrollBody>
                 : data.error ? <ScrollBody><ReadError retry={data.retry} /></ScrollBody>
-                : data.value ? <RecipeContent recipe={data.value} onDeleted={onDeleted} />
+                : data.value ? <RecipeContent recipe={data.value} listPath={listPath} onDeleted={onDeleted} />
                 : <ScrollBody><p>Рецепт не найден</p></ScrollBody>}
         </Dialog.Content>
     </Dialog.Root>;
@@ -41,7 +44,7 @@ export function RecipeDetail({ id, onDeleted, returnFocus }: { id: string; onDel
 function ScrollBody({ children }: { children: ReactNode }) {
     return <div data-slot="recipe-detail-body" className={`min-h-0 flex-1 overflow-y-auto ${sidePadding} pb-6`}>{children}</div>;
 }
-function RecipeContent({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () => void }) {
+function RecipeContent({ recipe, listPath, onDeleted }: { recipe: Recipe; listPath: string; onDeleted: () => void }) {
     const { profile } = useAuth();
     const navigate = useNavigate();
     const allowed = canModifyRecipe(profile, recipe.created_by);
@@ -54,7 +57,7 @@ function RecipeContent({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () =>
         </div></ScrollBody>
         {allowed && <div className={`flex shrink-0 items-center justify-between gap-3 border-t bg-card ${sidePadding} pt-4 pb-6`}>
             <DeleteRecipe recipe={recipe} onDeleted={onDeleted} />
-            <Button variant="outline" onClick={() => navigate(`/recipes/${recipe.id}/edit`)} className="rounded-[5px] bg-card px-6 text-[13px]/[22px]">Редактировать</Button>
+            <Button variant="outline" onClick={() => navigate(`${listPath}/${recipe.id}/edit`)} className="rounded-[5px] bg-card px-6 text-[13px]/[22px]">Редактировать</Button>
         </div>}
     </>;
 }

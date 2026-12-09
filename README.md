@@ -1,6 +1,6 @@
 # FCookBook
 
-A private collaborative cookbook for a controlled community of approved users. Approved users can read and create recipes. Only the creator or an approved administrator can edit or delete a recipe. Implemented: authentication with manual approval, user administration, and the recipe list, creation, editing and deletion, with fixed categories, links and recipe-owned ingredients. News, Random Recipe, My Recipes and the administration overview are placeholders. Current status and outstanding acceptance are in the [roadmap](docs/roadmap.md).
+A private collaborative cookbook for a controlled community of approved users. Approved users can read and create recipes. Only the creator or an approved administrator can edit or delete a recipe. Implemented: authentication with manual approval, user administration, and the recipe list, creation, editing and deletion, with fixed categories, links and recipe-owned ingredients, and a My Recipes list of the user's own recipes. News, Random Recipe and the administration overview are placeholders. Current status and outstanding acceptance are in the [roadmap](docs/roadmap.md).
 
 ## Stack
 
