@@ -70,7 +70,12 @@ export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object({
             : `name:${value.name.toLowerCase()}`)).size === values.length,
         { message: 'Ingredients must be unique' }
     ),
-    links: z.array(linkSchema)
+    links: z.array(linkSchema),
+    // Absent or null leaves the caller's group memberships unchanged (ADR 0014).
+    group_ids: z.array(z.uuid()).refine(
+        values => new Set(values.map(value => value.toLowerCase())).size === values.length,
+        { message: 'Groups must be unique' }
+    ).nullable().optional()
 });
 
 /** Units offered by the form. The database stores any trimmed non-empty text, so stored units outside this list stay valid. */

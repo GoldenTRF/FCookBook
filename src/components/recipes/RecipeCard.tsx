@@ -2,7 +2,7 @@ import type { MouseEventHandler } from 'react';
 import { Link } from 'react-router';
 import placeholderPhoto from '@/assets/recipe-placeholder.jpg';
 import type { RecipeListItem } from '@/types/recipes';
-import { CategoryPills } from './recipe-ui';
+import { NamePills } from './recipe-ui';
 import { recipeScopes } from './recipe-scope';
 import type { RecipeScope } from './recipe-scope';
 
@@ -19,7 +19,7 @@ export function RecipeCard({ recipe, onClick, scope = 'all' }: { recipe: RecipeL
             </div>
         </div>
         <div className="flex flex-col gap-3 p-4">
-            {categoryListId && <CategoryPills id={categoryListId} categories={recipe.categories} />}
+            {categoryListId && <NamePills id={categoryListId} items={recipe.categories} />}
             <h2 id={titleId} className="text-[22px]/[27px] font-bold wrap-anywhere transition-colors group-focus-visible:text-primary">{recipe.title}</h2>
         </div>
     </Link>;

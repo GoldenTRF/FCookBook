@@ -19,11 +19,18 @@ export const textareaClass = 'block h-[118px] min-h-[118px] w-full min-w-0 resiz
 /** Label row of a field: label on the left, an optional secondary slot (counter) on the right. */
 export function FieldLabel({ htmlFor, required = false, children, aside }: { htmlFor: string; required?: boolean; children: ReactNode; aside?: ReactNode }) {
     return <div className="flex items-center justify-between gap-3">
-        <label htmlFor={htmlFor} className="text-sm/5 font-medium">
-            <span>{children}</span>{required && <> <span aria-hidden="true">*</span></>}
-        </label>
+        <label htmlFor={htmlFor} className={labelClass}><LabelText required={required}>{children}</LabelText></label>
         {aside}
     </div>;
+}
+/** Heading of a control group in the field-label style (recipe-groups UI-053, UI-054); the group refers to it by `id`. */
+export function FieldHeading({ id, required = false, children }: { id: string; required?: boolean; children: ReactNode }) {
+    return <p id={id} className={labelClass}><LabelText required={required}>{children}</LabelText></p>;
+}
+const labelClass = 'text-sm/5 font-medium';
+// The required asterisk is visible only; assistive technology gets the required state from the control.
+function LabelText({ required, children }: { required: boolean; children: ReactNode }) {
+    return <><span>{children}</span>{required && <> <span aria-hidden="true">*</span></>}</>;
 }
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
     return <p id={id} className="text-xs text-destructive">{children}</p>;

@@ -1,7 +1,7 @@
 import {
     DEFAULT_RECIPE_UNIT, INGREDIENT_QUANTITY_MAX_LENGTH, ingredientNameSchema, isRecipeLinkUrl, parseIngredientAmount, parseIngredientQuantity, recipeDraftSchema, toIngredientSelection
 } from '@/lib/recipe-rules';
-import type { Category, Recipe, RecipeDraft, RecipeIngredient, RecipeIngredientSelection } from '@/types/recipes';
+import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipeIngredient, RecipeIngredientSelection } from '@/types/recipes';
 import { formatIngredientAmount } from './formatIngredientAmount';
 
 // Form state of the Create Dish V2 form (docs/ui-specs/create-dish-v2.md). Row keys are stable per form instance.
@@ -10,6 +10,8 @@ export interface LinkRowValue { key: number; url: string; label: string }
 export interface RecipeFormValues {
     title: string; description: string; categories: Category[];
     ingredients: IngredientRowValue[]; links: LinkRowValue[];
+    /** Selected groups (recipe-groups UI-058); null when the groups block is hidden, so memberships stay unchanged. */
+    groups: RecipeGroup[] | null;
 }
 export interface RowError { name: boolean; quantity: boolean; messages: string[] }
 export interface LinkError { url?: string; label?: string }
@@ -43,7 +45,8 @@ export function initialRecipeFormValues(recipe?: Recipe): RecipeFormValues {
         title: recipe?.title ?? '', description: recipe?.description ?? '', categories: recipe?.categories ?? [],
         ingredients: [...stored.map((item, key) => ({ key, name: item.name, quantity: formatIngredientAmount(item.quantity, ''), unit: item.unit, stored: item })),
             emptyIngredient(stored.length)],
-        links: links.map((link, key) => ({ key, url: link.url, label: link.label }))
+        links: links.map((link, key) => ({ key, url: link.url, label: link.label })),
+        groups: recipe?.groups ?? []
     };
 }
 
@@ -93,7 +96,8 @@ export function validateRecipeForm(values: RecipeFormValues): { draft: RecipeDra
     const links = values.links.filter(link => !isEmptyLink(link));
     const parsed = recipeDraftSchema.safeParse({
         title: values.title, description: values.description, category_ids: values.categories.map(category => category.id),
-        ingredients, links: links.map(({ url, label }) => ({ url, label }))
+        ingredients, links: links.map(({ url, label }) => ({ url, label })),
+        ...(values.groups && { group_ids: values.groups.map(group => group.id) })
     });
     for (const issue of parsed.success ? [] : parsed.error.issues) {
         const [field, index, part] = issue.path;
@@ -138,6 +142,11 @@ export function changeQuantityText(previous: string, next: string) {
     while (end < previous.length - start && end < next.length - start
         && previous[previous.length - 1 - end] === next[next.length - 1 - end]) end++;
     return insertQuantityText(previous.slice(0, start), next.slice(start, next.length - end), previous.slice(previous.length - end));
+}
+
+/** The list with `item` added, or without it when an item with the same `id` is present (multiselect toggle). */
+export function toggleById<T extends { id: string }>(list: T[], item: T) {
+    return list.some(entry => entry.id === item.id) ? list.filter(entry => entry.id !== item.id) : [...list, item];
 }
 
 /** Joins the ids of the descriptions that are present into an `aria-describedby` value. */

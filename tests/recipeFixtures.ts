@@ -15,7 +15,7 @@ export function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
     return { id: recipeId, title: 'Пирог', description: 'Семейный рецепт', created_by: 'member-1',
         created_at: '2026-12-04T12:00:00Z', updated_at: '2026-12-04T12:00:00Z',
         categories: [categories[7]], ingredients: [{ id: ingredientId, name: 'Мука', quantity: 250, unit: 'гр' }],
-        links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], ...overrides };
+        links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [], ...overrides };
 }
 
 // Boundary error type supplied by the mocked recipe service; no SDK import required.

@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
-import type { Category, Recipe, RecipeDraft, RecipeListItem, RecipeSummary } from '../types/recipes';
+import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipeListItem, RecipeSummary } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
     readonly recipeId: string;
@@ -77,12 +77,28 @@ function hasValidIngredientAmounts(recipe: Recipe): boolean {
     });
 }
 
+function hasValidGroups(recipe: Recipe): boolean {
+    return Array.isArray(recipe.groups) && recipe.groups.every(group =>
+        typeof group === 'object' && group !== null && typeof group.id === 'string' && typeof group.name === 'string');
+}
+
 async function getRecipe(id: string): Promise<Recipe | null> {
     const { data, error } = await supabase.rpc('get_recipe', { p_recipe_id: id });
     if (error) throw error;
     if (data === null) return null;
     if (!hasValidIngredientAmounts(data)) throw new Error('Recipe ingredients are malformed');
+    if (!hasValidGroups(data)) throw new Error('Recipe groups are malformed');
     return data;
+}
+
+/** The current user's recipe groups, by position. Row-level security returns only the caller's own groups. */
+function listGroups(): Promise<RecipeGroup[]> {
+    return collectPages<RecipeGroup>((from, to) => supabase
+        .from('recipe_groups')
+        .select('id,name', { count: 'exact' })
+        .order('position', { ascending: true })
+        .range(from, to)
+        .overrideTypes<RecipeGroup[], { merge: false }>());
 }
 
 async function listCategories(): Promise<Category[]> {
@@ -101,7 +117,8 @@ async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe
         p_description: normalized.description,
         p_category_ids: normalized.category_ids,
         p_ingredients: normalized.ingredients,
-        p_links: normalized.links
+        p_links: normalized.links,
+        p_group_ids: normalized.group_ids ?? null
     });
     if (error) throw error;
     if (typeof recipeId !== 'string' || !recipeId) throw new Error('Recipe save was not confirmed');
@@ -125,6 +142,7 @@ export const recipeService = {
     listRecipesByCreator,
     getRecipe,
     listCategories,
+    listGroups,
     createRecipe: (draft: RecipeDraft): Promise<Recipe> => saveRecipe(null, draft),
     updateRecipe: (id: string, draft: RecipeDraft): Promise<Recipe> => saveRecipe(id, draft),
     deleteRecipe

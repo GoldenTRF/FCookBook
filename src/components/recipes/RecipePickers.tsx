@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { cn } from '@/lib/utils';
 import { RECIPE_UNITS } from '@/lib/recipe-rules';
 import { recipeService } from '@/services/recipes';
-import type { Category } from '@/types/recipes';
+import type { Category, RecipeGroup } from '@/types/recipes';
 import { ReadError } from './recipe-ui';
 
 // Trigger states (create-dish-v2-v2 UI-034, UI-035): token borders, a 1px ring border instead of the global outline on
@@ -15,35 +15,55 @@ const triggerClass = 'flex min-h-11 items-center rounded-[5px] border border-fie
 const menuClass = 'rounded-[5px] border bg-popover px-0.5 py-1 text-popover-foreground shadow-xl';
 const optionClass = 'flex min-h-11 w-full items-center rounded-[5px] text-sm/5 text-muted-foreground hover:bg-background hover:text-foreground focus-visible:bg-background focus-visible:text-foreground';
 
+interface NamedOption { id: string; name: string }
+interface MultiSelectProps<T extends NamedOption> {
+    /** Visible trigger text; the accessible name is "<label>, выбрано: N". */
+    label: string; listLabel: string; selected: T[]; onToggle: (value: T) => void;
+    read: () => Promise<T[]>; loadingText: string; emptyText?: string; invalid?: boolean; describedBy?: string;
+}
+
 /** Category multiselect (UI-011, UI-012): a full-width trigger with the selected count and a menu that stays open while toggling. */
 export function CategorySelect({ selected, onToggle, error, errorId }: {
     selected: Category[]; onToggle: (value: Category) => void; error?: string; errorId: string;
 }) {
-    return <Popover.Root>
+    return <>
         {/* aria-required is not allowed on a button (ARIA 1.2), so the required state is part of the description. */}
         <span id="recipe-categories-required" className="sr-only">Обязательное поле</span>
-        <Popover.Trigger aria-label={`Категория, выбрано: ${selected.length}`} aria-invalid={Boolean(error)}
-            aria-describedby={error ? `recipe-categories-required ${errorId}` : 'recipe-categories-required'} className={cn(triggerClass, 'w-full justify-between gap-3 hover:bg-background')}>
-            <span>Категория</span><span>{selected.length}</span>
+        <MultiSelect label="Категория" listLabel="Категории" selected={selected} onToggle={onToggle} read={recipeService.listCategories}
+            loadingText="Загрузка категорий…" invalid={Boolean(error)}
+            describedBy={error ? `recipe-categories-required ${errorId}` : 'recipe-categories-required'} />
+    </>;
+}
+/** Optional group multiselect (recipe-groups UI-055 to UI-057): the category trigger and menu without required or error state. */
+export function GroupSelect({ selected, onToggle }: { selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void }) {
+    return <MultiSelect label="Группы" listLabel="Группы" selected={selected} onToggle={onToggle} read={recipeService.listGroups}
+        loadingText="Загрузка групп…" emptyText="Групп пока нет" />;
+}
+function MultiSelect<T extends NamedOption>({ label, selected, invalid, describedBy, ...options }: MultiSelectProps<T>) {
+    return <Popover.Root>
+        <Popover.Trigger aria-label={`${label}, выбрано: ${selected.length}`} aria-invalid={invalid} aria-describedby={describedBy}
+            className={cn(triggerClass, 'w-full justify-between gap-3 hover:bg-background')}>
+            <span>{label}</span><span>{selected.length}</span>
         </Popover.Trigger>
         <Popover.Portal><Popover.Content align="start" sideOffset={4} className={cn(menuClass, 'z-50 w-(--radix-popover-trigger-width)')}>
-            <CategoryOptions selected={selected} onToggle={onToggle} />
+            <MultiSelectOptions selected={selected} {...options} />
         </Popover.Content></Popover.Portal>
     </Popover.Root>;
 }
-function CategoryOptions({ selected, onToggle }: { selected: Category[]; onToggle: (value: Category) => void }) {
-    const data = useRecipeRead(recipeService.listCategories);
-    if (data.loading) return <p role="status" className="px-3 py-2 text-sm">Загрузка категорий…</p>;
+function MultiSelectOptions<T extends NamedOption>({ listLabel, selected, onToggle, read, loadingText, emptyText }: Omit<MultiSelectProps<T>, 'label' | 'invalid' | 'describedBy'>) {
+    const data = useRecipeRead(read);
+    if (data.loading) return <p role="status" className="px-3 py-2 text-sm">{loadingText}</p>;
     if (data.error) return <div className="p-3"><ReadError retry={data.retry} /></div>;
-    return <div onKeyDown={navigateRecipeOptions} role="listbox" aria-label="Категории" aria-multiselectable="true" className="max-h-72 overflow-y-auto">
-        {data.value?.map((category, index) => {
-            const active = selected.some(item => item.id === category.id);
+    if (emptyText && data.value?.length === 0) return <p className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</p>;
+    return <div onKeyDown={navigateRecipeOptions} role="listbox" aria-label={listLabel} aria-multiselectable="true" className="max-h-72 overflow-y-auto">
+        {data.value?.map((option, index) => {
+            const active = selected.some(item => item.id === option.id);
             // Options load after the menu opens, so the first option takes focus once it exists (keyboard opening).
-            return <button type="button" role="option" aria-selected={active} key={category.id} onClick={() => onToggle(category)} autoFocus={index === 0}
-                className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left', active && 'text-foreground')}>
+            return <button type="button" role="option" aria-selected={active} key={option.id} onClick={() => onToggle(option)} autoFocus={index === 0}
+                className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', active && 'text-foreground')}>
                 <span aria-hidden="true" className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-full border',
                     active ? 'border-primary bg-primary' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
-                {category.name}
+                {option.name}
             </button>;
         })}
     </div>;

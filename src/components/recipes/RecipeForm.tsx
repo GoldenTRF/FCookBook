@@ -7,14 +7,14 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { RECIPE_DESCRIPTION_MAX_LENGTH, RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
 import { recipeService, RecipeSavedReadError } from '@/services/recipes';
-import type { Category, Recipe } from '@/types/recipes';
-import { describedBy, initialRecipeFormValues, noErrors, validateRecipeForm } from './recipe-form-model';
+import type { Category, Recipe, RecipeGroup } from '@/types/recipes';
+import { describedBy, initialRecipeFormValues, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
 import { actionButtonClass, CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
-import { CharacterCounter, FieldError, FieldLabel, textFieldClass } from './recipe-field';
+import { CharacterCounter, FieldError, FieldHeading, FieldLabel, textFieldClass } from './recipe-field';
 import { MarkdownField } from './MarkdownField';
 import type { MarkdownFieldTab } from './MarkdownField';
-import { CategorySelect } from './RecipePickers';
+import { CategorySelect, GroupSelect } from './RecipePickers';
 import { RecipeIngredientFields } from './RecipeIngredientFields';
 import { RecipeLinkFields } from './RecipeLinkFields';
 
@@ -27,6 +27,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     const [title, setTitle] = useState(initial.title);
     const [description, setDescription] = useState(initial.description);
     const [categories, setCategories] = useState(initial.categories);
+    const [groups, setGroups] = useState(initial.groups ?? []);
     const [ingredients, setIngredients] = useState(initial.ingredients);
     const [links, setLinks] = useState(initial.links);
     const [errors, setErrors] = useState<RecipeFormErrors>(noErrors);
@@ -40,6 +41,9 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
     const allowed = profile?.status === 'approved' && (!recipe || canModifyRecipe(profile, recipe.created_by));
+    // Groups are personal: only a new recipe or the viewer's own one shows them, never an administrator's foreign recipe
+    // (recipe-groups UI-051, ADR 0014). The database enforces it; this only shapes the form.
+    const showGroups = !recipe || (recipe.created_by !== null && recipe.created_by === profile?.id);
 
     function setPending(value: boolean) {
         savingRef.current = value; setSaving(value); onSavingChange(value);
@@ -48,7 +52,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         event.preventDefault();
         if (savingRef.current || !allowed) return;
         setSaveError('');
-        const result = validateRecipeForm({ title, description, categories, ingredients, links });
+        const result = validateRecipeForm({ title, description, categories, ingredients, links, groups: showGroups ? groups : null });
         if ('errors' in result) {
             // A description error shows the textarea again so that it can take focus (issue #55, M-07).
             flushSync(() => { setErrors(result.errors); if (result.errors.description) setDescriptionTab('text'); });
@@ -70,8 +74,11 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 : 'Не удалось сохранить рецепт. Попробуйте ещё раз.');
         } finally { if (active.current) setPending(false); else savingRef.current = false; }
     }
+    function toggleGroup(group: RecipeGroup) {
+        setGroups(current => toggleById(current, group));
+    }
     function toggleCategory(category: Category) {
-        setCategories(current => current.some(item => item.id === category.id) ? current.filter(item => item.id !== category.id) : [...current, category]);
+        setCategories(current => toggleById(current, category));
         setErrors(current => ({ ...current, categories: undefined }));
     }
     return <form ref={formRef} onSubmit={event => void submit(event)} noValidate className="flex min-h-0 flex-1 flex-col">
@@ -97,7 +104,12 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 <p id="recipe-description-hint" className="text-xs text-muted-foreground">Поддерживается Markdown</p>
                 {errors.description && <FieldError id="recipe-description-error">{errors.description}</FieldError>}
             </div>
-            <div className="flex flex-col gap-2">
+            {showGroups && <div role="group" aria-labelledby="recipe-groups-label" className="flex flex-col gap-2">
+                <FieldHeading id="recipe-groups-label">Положить в группу</FieldHeading>
+                <GroupSelect selected={groups} onToggle={toggleGroup} />
+            </div>}
+            <div role="group" aria-labelledby="recipe-categories-label" className="flex flex-col gap-2">
+                <FieldHeading id="recipe-categories-label" required>Выберите категорию</FieldHeading>
                 {errors.categories && <FieldError id="recipe-categories-error">{errors.categories}</FieldError>}
                 <CategorySelect selected={categories} onToggle={toggleCategory} error={errors.categories} errorId="recipe-categories-error" />
             </div>
