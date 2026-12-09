@@ -2,6 +2,7 @@ import type { MouseEventHandler } from 'react';
 import { Link } from 'react-router';
 import placeholderPhoto from '@/assets/recipe-placeholder.jpg';
 import type { RecipeListItem } from '@/types/recipes';
+import { CategoryPills } from './recipe-ui';
 
 export function RecipeCard({ recipe, onClick }: { recipe: RecipeListItem; onClick: MouseEventHandler<HTMLAnchorElement> }) {
     const titleId = `recipe-card-${recipe.id}-title`;
@@ -16,10 +17,7 @@ export function RecipeCard({ recipe, onClick }: { recipe: RecipeListItem; onClic
             </div>
         </div>
         <div className="flex flex-col gap-3 p-4">
-            {categoryListId && <ul id={categoryListId} role="list" className="flex flex-wrap gap-2">
-                {recipe.categories.map(category => <li key={category.id}
-                    className="max-w-full rounded-full bg-background px-3 py-1.5 text-[13px]/4 font-medium wrap-anywhere text-muted-foreground">{category.name}</li>)}
-            </ul>}
+            {categoryListId && <CategoryPills id={categoryListId} categories={recipe.categories} />}
             <h2 id={titleId} className="text-[22px]/[27px] font-bold wrap-anywhere transition-colors group-focus-visible:text-primary">{recipe.title}</h2>
         </div>
     </Link>;

@@ -60,6 +60,8 @@ The owner approved [the detailed recipe requirements](recipe-feature-requirement
 
 Issue #41 replaces the [issue #21 shared catalog](ingredient-management-requirements.md) with recipe-owned ingredients. A new name remains local until the recipe is saved. Store name, quantity and unit separately, with `1` and `ч\л` as defaults in the existing editor. Approved administrators can open the editor from the recipe menu for local acceptance. See [ADR 0011](decisions/0011-recipe-owned-ingredients.md).
 
+Issue #46 redesigns the recipe detail view after the Figma "Dish Detail V2" design. The frozen [UI specification](ui-specs/dish-detail-v2.md) defines it: a dialog on desktop and a full page below 640px, a fixed header and action bar, and ingredient rows that show the stored quantity and unit. The detail read returns and validates `quantity` and `unit`. Access rules are unchanged.
+
 ## Engineering/operations
 
 - Simple, secure, maintainable, inexpensive. Supabase and static Cloudflare hosting; no separate server without demonstrated need.

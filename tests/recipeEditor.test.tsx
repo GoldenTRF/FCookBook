@@ -243,7 +243,7 @@ describe('recipe editor interactions', () => {
         expect(await screen.findByRole('dialog', { name: 'Новый пирог' })).toBeTruthy();
     });
     it('replaces a saved ingredient with a new name', async () => {
-        const saved = makeRecipe({ ingredients: [{ id: recipeId, name: 'Мёд' }] });
+        const saved = makeRecipe({ ingredients: [{ id: recipeId, name: 'Мёд', quantity: 1, unit: 'ст.л' }] });
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(saved);
         service.updateRecipe.mockResolvedValue(saved);
         open(`/recipes/${recipeId}/edit`);

@@ -56,9 +56,20 @@ async function listRecipes(): Promise<RecipeListItem[]> {
     }));
 }
 
+function hasValidIngredientAmounts(recipe: Recipe): boolean {
+    return Array.isArray(recipe.ingredients) && recipe.ingredients.every(ingredient => {
+        if (typeof ingredient !== 'object' || ingredient === null) return false;
+        const { quantity, unit } = ingredient;
+        return typeof quantity === 'number' && Number.isFinite(quantity) && quantity > 0 &&
+        typeof unit === 'string' && unit !== '';
+    });
+}
+
 async function getRecipe(id: string): Promise<Recipe | null> {
     const { data, error } = await supabase.rpc('get_recipe', { p_recipe_id: id });
     if (error) throw error;
+    if (data === null) return null;
+    if (!hasValidIngredientAmounts(data)) throw new Error('Recipe ingredients are malformed');
     return data;
 }
 
