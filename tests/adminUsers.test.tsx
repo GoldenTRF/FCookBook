@@ -14,7 +14,7 @@ vi.mock('../src/services/admin-users', () => ({ adminUsersService: deletion }));
 vi.mock('../src/services/recipes', async () => {
     const { MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
-        listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
+        listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
         createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });

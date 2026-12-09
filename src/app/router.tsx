@@ -35,6 +35,10 @@ export function AppRoutes() {
                     <Route path="/recipes/new" element={<RecipesPage editor />} />
                     <Route path="/recipes/:id" element={<RecipesPage />} />
                     <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
+                    <Route path="/my-recipes" element={<RecipesPage scope="mine" />} />
+                    <Route path="/my-recipes/new" element={<RecipesPage scope="mine" editor />} />
+                    <Route path="/my-recipes/:id" element={<RecipesPage scope="mine" />} />
+                    <Route path="/my-recipes/:id/edit" element={<RecipesPage scope="mine" editor />} />
                 </Route>
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}

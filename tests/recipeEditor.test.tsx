@@ -12,7 +12,7 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 // requirements are asserted through structure (what scrolls, DOM order) and the documented
 // breakpoint classes, not pixels.
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
+    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);

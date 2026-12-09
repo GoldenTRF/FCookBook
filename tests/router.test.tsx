@@ -10,7 +10,7 @@ vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() 
 vi.mock('../src/services/recipes', async () => {
     const { makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
-        listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
+        listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), listRecipesByCreator: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
         listCategories: vi.fn().mockResolvedValue(categories),
         createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
@@ -53,6 +53,19 @@ describe('complete application route structure', () => {
         } else {
             expect(screen.getAllByRole('navigation')).toHaveLength(1);
         }
+        expect(screen.getByTestId('location').textContent).toBe(path);
+    });
+    // Issue #48 AC-3: My Recipes has its own routes in the approved application shell.
+    it.each([
+        ['/my-recipes', 'heading', 'Мои рецепты'], ['/my-recipes/new', 'dialog', 'Создать блюдо'],
+        ['/my-recipes/pie', 'dialog', 'Пирог'], ['/my-recipes/pie/edit', 'dialog', 'Редактировать блюдо']
+    ])('renders the approved My Recipes route %s over the My Recipes list', async (path, role, name) => {
+        renderWithAuth(<AppRoutes />, memberAuth(), path);
+        expect(await screen.findByRole(role, { name, level: role === 'heading' ? 1 : undefined })).toBeTruthy();
+        expect(screen.getByText('Мои рецепты', { selector: 'h1' })).toBeTruthy();
+        expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
+        expect(screen.queryByText('Страница не найдена')).toBeNull();
+        expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin page %s in one shell', async (path, title) => {

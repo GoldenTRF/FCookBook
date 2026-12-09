@@ -17,6 +17,10 @@ function Shell({ admin = false }: { admin?: boolean }) {
         <Route path="/recipes" element={<h1>Каталог</h1>} />
         <Route path="/recipes/new" element={<h1>Новый рецепт</h1>} />
         <Route path="/recipes/:id" element={<h1>Рецепт</h1>} />
+        <Route path="/my-recipes" element={<h1>Мои рецепты</h1>} />
+        <Route path="/my-recipes/new" element={<h1>Новый мой рецепт</h1>} />
+        <Route path="/my-recipes/:id" element={<h1>Мой рецепт</h1>} />
+        <Route path="/my-recipes/:id/edit" element={<h1>Редактирование моего рецепта</h1>} />
         <Route path="/admin" element={<h1>Обзор администрации</h1>} />
         <Route path="/admin/users" element={<h1>Управление пользователями</h1>} />
     </Route></Routes>;
@@ -40,7 +44,7 @@ describe('application navigation', () => {
         }
         const nav = within(screen.getByRole('navigation', { name }));
         const disabledLinks = nav.getAllByRole('link').filter(link => link.getAttribute('aria-disabled') === 'true');
-        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Мои рецепты', 'Добавить рецепт', 'Случайный рецепт']);
+        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Случайный рецепт']);
         for (const link of disabledLinks) {
             expect(link.getAttribute('href')).toBeNull();
             expect(link.getAttribute('aria-current')).toBeNull();
@@ -57,6 +61,10 @@ describe('application navigation', () => {
         expect(document.activeElement?.textContent).toContain('FCookBook');
         nav.getByRole('link', { name: 'Все рецепты' }).focus();
         await user.tab();
+        expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Мои рецепты' }));
+        await user.tab();
+        expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Добавить рецепт' }));
+        await user.tab();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
     });
     it('shows a compass for All Recipes', () => {
@@ -64,37 +72,58 @@ describe('application navigation', () => {
         const catalog = screen.getByRole('link', { name: 'Все рецепты' });
         expect(catalog.querySelector('svg.lucide-compass')).not.toBeNull();
     });
-    it('shows My Recipes with a book icon and skips it in keyboard navigation', async () => {
+    // Issue #48 AC-1: My Recipes is an enabled link to /my-recipes in both navigations.
+    it.each([
+        ['desktop', 'Основная навигация'],
+        ['mobile', 'Мобильная навигация']
+    ])('AC-1 offers My Recipes as a keyboard-reachable link in %s navigation', async (layout, name) => {
+        const user = userEvent.setup();
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
-        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
-        const catalog = navigation.getByRole('link', { name: 'Все рецепты' });
-        const myRecipes = navigation.getByRole('link', { name: 'Мои рецепты' });
-
+        if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const nav = within(screen.getByRole('navigation', { name }));
+        const myRecipes = nav.getByRole('link', { name: 'Мои рецепты' });
         expect(myRecipes.querySelector('svg.lucide-book-open')).not.toBeNull();
-        expect(myRecipes.getAttribute('aria-disabled')).toBe('true');
-        expect(myRecipes.hasAttribute('href')).toBe(false);
-        expect(myRecipes.hasAttribute('aria-current')).toBe(false);
+        expect(myRecipes.getAttribute('href')).toBe('/my-recipes');
+        expect(myRecipes.hasAttribute('aria-disabled')).toBe(false);
+        expect(nav.getAllByRole('link').map(link => link.textContent).slice(0, 3)).toEqual(['Новости', 'Все рецепты', 'Мои рецепты']);
 
-        catalog.focus();
-        await userEvent.tab();
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
+        nav.getByRole('link', { name: 'Все рецепты' }).focus();
+        await user.tab();
+        expect(document.activeElement).toBe(myRecipes);
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('heading', { name: 'Мои рецепты' })).toBeTruthy();
+        expect(screen.getByTestId('location').textContent).toBe('/my-recipes');
     });
-    it('keeps the mobile drawer open and the route unchanged when My Recipes is clicked', async () => {
+    it('AC-1 navigates to My Recipes and closes the mobile drawer on click', async () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
-        await userEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const trigger = screen.getByRole('button', { name: 'Открыть меню' });
+        await userEvent.click(trigger);
         const dialog = screen.getByRole('dialog', { name: 'Навигация' });
-        const myRecipes = within(dialog).getByRole('link', { name: 'Мои рецепты' });
-        expect(myRecipes.getAttribute('aria-disabled')).toBe('true');
-
-        await userEvent.click(myRecipes);
-        expect(screen.getByRole('dialog', { name: 'Навигация' })).toBe(dialog);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        await userEvent.click(within(dialog).getByRole('link', { name: 'Мои рецепты' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByTestId('location').textContent).toBe('/my-recipes');
+        expect(document.activeElement).toBe(trigger);
     });
-    it('opens /recipes/new directly without marking a navigation item current', () => {
+    // Issue #48 AC-2: My Recipes is current on every /my-recipes path; All Recipes never is there.
+    it.each([
+        ['/my-recipes', false], ['/my-recipes/new', false], ['/my-recipes/pie', false],
+        ['/my-recipes/pie/edit', false], ['/my-recipes', true], ['/my-recipes/new', true]
+    ])('AC-2 marks only My Recipes current on %s (admin: %s)', (path, isAdmin) => {
+        renderWithAuth(<Shell />, memberAuth({ isAdmin }), path);
+        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+        expect(navigation.getAllByRole('link', { current: 'page' }).map(link => link.textContent)).toEqual(['Мои рецепты']);
+        expect(navigation.getByRole('link', { name: 'Все рецепты' }).hasAttribute('aria-current')).toBe(false);
+    });
+    it.each(['/recipes', '/recipes/pie', '/recipes/new'])('AC-2 does not mark My Recipes current on %s', path => {
+        renderWithAuth(<Shell />, memberAuth({ isAdmin: true }), path);
+        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+        expect(navigation.getByRole('link', { name: 'Мои рецепты' }).hasAttribute('aria-current')).toBe(false);
+    });
+    it('marks only Добавить рецепт current on /recipes/new for members', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/new');
         expect(screen.getByRole('heading', { name: 'Новый рецепт' })).toBeTruthy();
         const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
-        expect(navigation.queryByRole('link', { current: 'page' })).toBeNull();
+        expect(navigation.getAllByRole('link', { current: 'page' }).map(link => link.textContent)).toEqual(['Добавить рецепт']);
     });
     it.each([
         ['desktop', 'Основная навигация'],
@@ -110,7 +139,7 @@ describe('application navigation', () => {
         const createRecipe = nav.getByRole('link', { name: 'Добавить рецепт' });
         expect(createRecipe.getAttribute('href')).toBe('/recipes/new');
         expect(createRecipe.getAttribute('aria-disabled')).toBeNull();
-        nav.getByRole('link', { name: 'Все рецепты' }).focus();
+        nav.getByRole('link', { name: 'Мои рецепты' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(createRecipe);
         await user.keyboard('{Enter}');
@@ -170,7 +199,7 @@ describe('application navigation', () => {
         expect(logout.classList.contains('w-full')).toBe(true);
         expect(drawer.getByText('member_1')).toBeTruthy();
 
-        drawer.getByRole('link', { name: 'Все рецепты' }).focus();
+        drawer.getByRole('link', { name: 'Добавить рецепт' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(theme);
         await user.keyboard('{Enter}');
