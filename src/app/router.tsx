@@ -11,7 +11,6 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { UsersPage } from '@/pages/admin/UsersPage';
 import { RecipesPage } from '@/pages/recipes/RecipesPage';
-import { RecipeEditorPage } from '@/pages/recipes/RecipeEditorPage';
 
 const memberPages = [
     { path: '/', title: 'Новости', description: 'Ваша семейная книга любимых рецептов.', icon: Newspaper },
@@ -33,9 +32,9 @@ export function AppRoutes() {
                 <Route element={<AppLayout />}>
                     {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} icon={page.icon} />} />)}
                     <Route path="/recipes" element={<RecipesPage />} />
-                    <Route path="/recipes/new" element={<RecipeEditorPage />} />
+                    <Route path="/recipes/new" element={<RecipesPage editor />} />
                     <Route path="/recipes/:id" element={<RecipesPage />} />
-                    <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />
+                    <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
                 </Route>
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}

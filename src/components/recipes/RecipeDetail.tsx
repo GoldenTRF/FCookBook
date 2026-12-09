@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button';
 import { recipeService } from '@/services/recipes';
 import type { Recipe } from '@/types/recipes';
 import { CategoryPills, IngredientRows, ReadError, RecipeLinks } from './recipe-ui';
+import { RecipeMarkdown } from './RecipeMarkdown';
+import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
 
-const sidePadding = 'px-5 sm:px-6';
+const sidePadding = recipeDialogSidePadding;
 const sectionHeading = 'text-sm/5 font-medium';
 
 export function RecipeDetail({ id, onDeleted, returnFocus }: { id: string; onDeleted: () => void; returnFocus: RefObject<HTMLElement | null> }) {
@@ -19,8 +21,8 @@ export function RecipeDetail({ id, onDeleted, returnFocus }: { id: string; onDel
     const close = () => navigate('/recipes');
     const title = data.value?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
     return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/40" />
-        <Dialog.Content aria-modal="true" aria-describedby="recipe-detail-description" className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-card text-card-foreground sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[calc(100svh-2rem)] sm:w-[min(720px,calc(var(--recipe-content-width,100vw)-2rem))] sm:max-w-[720px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl sm:border sm:shadow-xl lg:left-[calc(50%+8.5rem)]" onCloseAutoFocus={event => {
+        <Dialog.Overlay className={recipeDialogOverlayClass} />
+        <Dialog.Content aria-modal="true" aria-describedby="recipe-detail-description" className={recipeDialogContentClass} onCloseAutoFocus={event => {
             event.preventDefault();
             returnFocus.current?.focus();
         }}>
@@ -45,7 +47,7 @@ function RecipeContent({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () =>
     const allowed = canModifyRecipe(profile, recipe.created_by);
     return <>
         <ScrollBody><div className="flex flex-col gap-5">
-            <section aria-label="Описание" className="flex flex-col gap-1"><h3 className={`${sectionHeading} text-muted-foreground`}>Описание</h3><p className="text-sm/[22.75px] whitespace-pre-wrap break-words">{recipe.description || 'Описание не добавлено'}</p></section>
+            <section aria-label="Описание" className="flex flex-col gap-1"><h3 className={`${sectionHeading} text-muted-foreground`}>Описание</h3>{recipe.description.trim() ? <RecipeMarkdown>{recipe.description}</RecipeMarkdown> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
             <section aria-label="Категории" className="flex flex-col gap-2"><h3 className={sectionHeading}>Категории</h3><CategoryPills categories={recipe.categories} /></section>
             <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ингредиенты</h3><IngredientRows ingredients={recipe.ingredients} /></section>
             <section aria-label="Ссылки" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ссылки</h3><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>

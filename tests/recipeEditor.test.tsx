@@ -1,223 +1,804 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RecipeEditorPage } from '../src/pages/recipes/RecipeEditorPage';
+import { Link, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
 import { categories, ingredientId, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
-const standaloneWrite = vi.hoisted(() => vi.fn());
-const ingredientLookup = vi.hoisted(() => vi.fn());
+// Spec: docs/ui-specs/create-dish-v2.md (frozen). jsdom has no layout engine, so layout
+// requirements are asserted through structure (what scrolls, DOM order) and the documented
+// breakpoint classes, not pixels.
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), searchIngredients: ingredientLookup,
-    createIngredient: standaloneWrite, createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    listRecipes: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
-function open(path = '/recipes/new', auth = memberAuth()) {
-    return renderWithAuth(<Routes>
-        <Route path="/recipes/new" element={<RecipeEditorPage />} />
-        <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />
-        <Route path="/recipes/:id" element={<RecipesPage />} />
+type User = ReturnType<typeof userEvent.setup>;
+
+function routes() {
+    return <Routes>
         <Route path="/recipes" element={<RecipesPage />} />
-    </Routes>, auth, path);
+        <Route path="/recipes/new" element={<RecipesPage editor />} />
+        <Route path="/recipes/:id" element={<RecipesPage />} />
+        <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
+    </Routes>;
 }
-async function fillRequired() {
-    const user = userEvent.setup();
-    await user.type(await screen.findByRole('textbox', { name: 'Название блюда' }), 'Пирог');
-    await user.click(screen.getByRole('button', { name: 'Добавить категорию' }));
-    await user.click(await screen.findByRole('option', { name: 'Десерт' }));
-    await addIngredient(user, 'Мука');
-    return user;
+function open(path = '/recipes/new', auth = memberAuth()) {
+    return renderWithAuth(routes(), auth, path);
 }
-async function typeIngredientName(user: ReturnType<typeof userEvent.setup>, name: string) {
-    await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-    await user.type(await screen.findByRole('textbox', { name: 'Название ингредиента' }), name);
+const editPath = `/recipes/${recipeId}/edit`;
+const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
+const editDialog = () => screen.findByRole('dialog', { name: 'Редактировать блюдо' });
+const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
+const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' });
+const categoryTrigger = () => screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ });
+const nameInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Название ингредиента ${row}` });
+const quantityInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Количество ${row}` });
+const unitTrigger = (row: number) => screen.getByRole('button', { name: `Единица измерения ${row}` });
+const nameInputs = () => screen.queryAllByRole('textbox', { name: /^Название ингредиента \d+$/ });
+// The list behind the modal is aria-hidden, so it has no accessible name; query it by text.
+const listHeading = () => screen.getByText('Все рецепты', { selector: 'h1' });
+const formBody = (dialog: HTMLElement) => dialog.querySelector('[data-slot="recipe-form-body"]');
+const urlInput = (position = '') => screen.getByRole<HTMLInputElement>('textbox', { name: `Ссылка на рецепт${position}` });
+const labelInput = (position = '') => screen.getByRole<HTMLInputElement>('textbox', { name: `Название ссылки${position}` });
+const describedIds = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+const urlMessage = 'Введите ссылку, начинающуюся с http:// или https://';
+const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent);
+// Focus must stay visible through the global :focus-visible outline (index.css); `outline-none` would remove it.
+const removesFocusOutline = (element: Element) => /(^|\s)outline-none(\s|$)/.test(element.className);
+const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+async function chooseCategories(user: User, ...names: string[]) {
+    await user.click(categoryTrigger());
+    for (const name of names) await user.click(await screen.findByRole('option', { name }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Категории' })).toBeNull());
 }
-async function addIngredient(user: ReturnType<typeof userEvent.setup>, name: string) {
-    await typeIngredientName(user, name);
-    await user.click(await screen.findByRole('button', { name: `Добавить «${name.trim()}»` }));
-    return screen.findByRole('button', { name: new RegExp(`Удалить.*${name.trim()}`) });
+async function fillRow(user: User, row: number, name: string, quantity: string) {
+    if (name) await user.type(nameInput(row), name);
+    if (quantity) await user.type(quantityInput(row), quantity);
 }
+async function chooseUnit(user: User, row: number, unit: string) {
+    unitTrigger(row).focus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('menuitemradio', { name: unit }));
+}
+async function fillRequired(user: User) {
+    await createDialog();
+    await user.type(titleInput(), 'Паста с томатами');
+    await chooseCategories(user, 'Первое');
+    await fillRow(user, 1, 'Томаты', '2');
+}
+function stubViewport(wide: boolean) {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+        matches: query === '(min-width: 640px)' ? wide : false, media: query, onchange: null,
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn()
+    })));
+}
+
 beforeEach(() => {
     vi.resetAllMocks();
     service.listCategories.mockResolvedValue(categories);
-    ingredientLookup.mockResolvedValue([{ id: ingredientId, name: 'Мука' }]);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.createRecipe.mockResolvedValue(makeRecipe());
     service.updateRecipe.mockResolvedValue(makeRecipe());
-    standaloneWrite.mockImplementation((name: string) => Promise.resolve({
-        id: name === 'Корица' ? recipeId : '20000000-0000-4000-8000-000000000003', name
-    }));
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('recipe editor interactions', () => {
-    it('adds a typed name without reading a shared catalog or submitting the recipe', async () => {
+describe('create dish V2 container', () => {
+    it('UI-001 UI-003 renders /recipes/new as a modal dialog over the recipe list', async () => {
+        open();
+        const dialog = await createDialog();
+        expect(dialog.getAttribute('aria-modal')).toBe('true');
+        expect(listHeading()).toBeTruthy();
+        expect(service.listRecipes).toHaveBeenCalled();
+        const classes = dialog.className.split(/\s+/);
+        for (const name of ['inset-0', 'sm:max-w-[720px]', 'sm:w-[min(720px,calc(var(--recipe-content-width,100vw)-2rem))]',
+            'sm:max-h-[calc(100svh-2rem)]', 'sm:rounded-3xl', 'sm:border', 'lg:left-[calc(50%+8.5rem)]', 'bg-card']) expect(classes).toContain(name);
+    });
+    it('UI-003 renders /recipes/:id/edit as the edit dialog over the recipe list', async () => {
+        open(editPath);
+        const dialog = await editDialog();
+        expect(listHeading()).toBeTruthy();
+        expect(await within(dialog).findByRole('button', { name: 'Сохранить' })).toBeTruthy();
+        expect(screen.queryByRole('dialog', { name: 'Пирог' })).toBeNull();
+    });
+    it('UI-004 describes the create dialog with the wide and compact subtitles and has no close button', async () => {
+        open();
+        const dialog = await createDialog();
+        const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+        const wide = within(dialog).getByText('Сохраните любимый рецепт в семейной книге.');
+        const compact = within(dialog).getByText('Добавьте рецепт в вашу книгу.');
+        expect(description?.contains(wide)).toBe(true);
+        expect(description?.contains(compact)).toBe(true);
+        expect(wide.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'sm:inline']));
+        expect(compact.className.split(/\s+/)).toContain('sm:hidden');
+        expect(within(dialog).getByRole('heading', { name: 'Создать блюдо' }).className).toContain('font-serif');
+        expect(within(dialog).queryByRole('button', { name: /закрыть|close/i })).toBeNull();
+    });
+    it('UI-004 shows the edit title with only a screen-reader description', async () => {
+        open(editPath);
+        const dialog = await editDialog();
+        const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+        expect(description?.textContent).toBe('Редактирование рецепта');
+        expect(description?.className).toContain('sr-only');
+        expect(within(dialog).queryByText('Сохраните любимый рецепт в семейной книге.')).toBeNull();
+    });
+    it('UI-005 keeps the header and action bar outside the scrolling form', async () => {
+        open();
+        const dialog = await createDialog();
+        const body = formBody(dialog);
+        expect(body).not.toBeNull();
+        expect(body?.contains(titleInput())).toBe(true);
+        expect(body?.contains(within(dialog).getByRole('button', { name: 'Добавить ссылку' }))).toBe(true);
+        for (const outside of [within(dialog).getByRole('heading', { name: 'Создать блюдо' }),
+            within(dialog).getByRole('button', { name: 'Отмена' }), within(dialog).getByRole('button', { name: 'Создать' })]) {
+            expect(body?.contains(outside)).toBe(false);
+        }
+    });
+    it('UI-029 focuses the title input when the create form opens', async () => {
+        open();
+        await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+    });
+    it('UI-029 focuses the title input once the edit form has loaded', async () => {
+        open(editPath);
+        await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+    });
+    it('UI-026 closes the create form with Escape back to the list without saving', async () => {
         open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить ингредиент' }));
-        await user.type(await screen.findByRole('textbox', { name: /ингредиента/i }), '  Мука  ');
-        expect(ingredientLookup).not.toHaveBeenCalled();
-        expect(screen.queryByRole('listbox', { name: 'Ингредиенты' })).toBeNull();
-        await user.keyboard('{Enter}');
-        expect(await screen.findByRole('button', { name: /Удалить.*Мука/ })).toBeTruthy();
-        expect(screen.queryByRole('textbox', { name: /ингредиента/i })).toBeNull();
+        await createDialog();
+        await user.type(titleInput(), 'Черновик');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(service.createRecipe).not.toHaveBeenCalled();
-        expect(standaloneWrite).not.toHaveBeenCalled();
     });
-    it('labels ordinary text controls and displays real UTF-8 byte counters', async () => {
-        open(); const user = userEvent.setup();
-        await user.type(await screen.findByRole('textbox', { name: 'Название блюда' }), 'Я🍰');
-        await user.type(screen.getByRole('textbox', { name: 'Краткое описание' }), 'Я');
-        expect(screen.getByText(/6\s*\/\s*100\s*байт/)).toBeTruthy();
-        expect(screen.getByText(/2\s*\/\s*300\s*байт/)).toBeTruthy();
-    });
-    it('shows all nine fixed options and supports multiple categories with named removal', async () => {
-        open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Добавить категорию' }));
-        for (const category of categories) expect(await screen.findByRole('option', { name: category.name })).toBeTruthy();
-        await user.click(screen.getByRole('option', { name: 'Десерт' }));
-        if (!screen.queryByRole('option', { name: 'Завтрак' })) await user.click(screen.getByRole('button', { name: 'Добавить категорию' }));
-        await user.click(await screen.findByRole('option', { name: 'Завтрак' }));
-        await user.click(screen.getByRole('button', { name: /Удалить.*Десерт/ }));
-        expect(screen.getByRole('button', { name: /Удалить.*Завтрак/ })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Удалить.*Десерт/ })).toBeNull();
-    });
-    it('rejects an incomplete draft accessibly without a recipe write', async () => {
-        open(); const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'Создать' }));
-        expect(await screen.findByRole('alert')).toBeTruthy();
-        expect(service.createRecipe).not.toHaveBeenCalled();
-        expect(screen.getByRole('textbox', { name: 'Название блюда' }).getAttribute('aria-invalid')).toBe('true');
-    });
-    it('submits selected categories and ingredients and opens canonical saved detail', async () => {
-        open(); const user = await fillRequired();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith({ title: 'Пирог', description: '', category_ids: ['dessert'], ingredients: [{ name: 'Мука' }], links: [] }));
+    it('UI-026 cancels editing back to the original detail without saving', async () => {
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await user.clear(await screen.findByRole('textbox', { name: 'Название блюда' }));
+        await user.click(screen.getByRole('button', { name: 'Отмена' }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
-    });
-    it('removes a draft ingredient and blocks saving an empty list', async () => {
-        open(); const user = await fillRequired();
-        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        expect(await screen.findByRole('alert')).toBeTruthy();
-        expect(service.createRecipe).not.toHaveBeenCalled();
-        expect(standaloneWrite).not.toHaveBeenCalled();
-    });
-    it('rejects a typed duplicate of an ingredient already saved in the recipe', async () => {
-        open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
-        await typeIngredientName(user, '  мУкА  ');
-        expect(screen.getByRole('alert').textContent).toBe('Этот ингредиент уже добавлен.');
-        await user.keyboard('{Enter}');
-        expect(screen.queryByRole('button', { name: /Добавить.*мУкА/i })).toBeNull();
-        expect(screen.getAllByRole('button', { name: /Удалить.*Мука/ })).toHaveLength(1);
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
-    it('adds a new ingredient locally and cancels creation without a write', async () => {
+    it('UI-026 keeps the form open with its data when the scrim is pressed', async () => {
         open(); const user = userEvent.setup();
-        await addIngredient(user, 'Корица');
-        await user.click(screen.getByRole('button', { name: 'Отмена' }));
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
-        expect(service.createRecipe).not.toHaveBeenCalled();
-        expect(service.deleteRecipe).not.toHaveBeenCalled();
-        expect(standaloneWrite).not.toHaveBeenCalled();
+        const dialog = await createDialog();
+        await user.type(titleInput(), 'Черновик');
+        fireEvent.pointerDown(listHeading());
+        fireEvent.click(listHeading());
+        expect(dialog.isConnected).toBe(true);
+        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(titleInput().value).toBe('Черновик');
     });
-    it('removes a new chip by keyboard, re-adds it and saves only selected names in order', async () => {
-        open(); const user = await fillRequired();
-        const remove = await addIngredient(user, 'Корица');
-        expect(remove.tabIndex).toBe(0);
-        remove.focus();
+    it('UI-026 returns focus to the control that opened the form', async () => {
+        const user = userEvent.setup();
+        renderWithAuth(<><Link to="/recipes/new">Добавить рецепт</Link>{routes()}</>, memberAuth(), '/recipes');
+        const opener = screen.getByRole('link', { name: 'Добавить рецепт' });
+        await user.click(opener);
+        await createDialog();
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+});
+
+describe('create dish V2 fields', () => {
+    it('UI-006 orders the blocks without headings, chips or a link preview', async () => {
+        open(editPath);
+        const dialog = await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
+        const order = [titleInput(), descriptionInput(), categoryTrigger(), within(dialog).getByText('Ингредиенты'), nameInput(1),
+            within(dialog).getByRole('button', { name: 'Добавить ингредиент' }), within(dialog).getByRole('textbox', { name: 'Ссылка на рецепт' }),
+            within(dialog).getByRole('button', { name: 'Добавить ссылку' })];
+        for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
+        expect(within(dialog).queryByRole('heading', { name: 'Категории' })).toBeNull();
+        expect(within(dialog).queryByRole('link', { name: 'Рецепт бабушки' })).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: /Удалить Десерт/ })).toBeNull();
+        expect(formBody(dialog)?.firstElementChild?.className).toContain('gap-4');
+    });
+    it('UI-008 labels the required title with an asterisk, a placeholder and required state', async () => {
+        open(); const dialog = await createDialog();
+        const title = titleInput();
+        expect(title.getAttribute('aria-required')).toBe('true');
+        expect(title.placeholder).toBe('Например, паста с томатами');
+        expect(within(dialog).getByText('Название блюда').closest('label')?.textContent).toContain('*');
+    });
+    it('UI-009 uses a multi-line description with its placeholder', async () => {
+        open(); await createDialog();
+        const description = descriptionInput();
+        expect(description.tagName).toBe('TEXTAREA');
+        expect(description.placeholder).toBe('Расскажите о блюде');
+        expect(description.getAttribute('aria-required')).toBeNull();
+    });
+    it('UI-007 UI-021 uses the V2 field look and action bar buttons', async () => {
+        open(); const dialog = await createDialog();
+        for (const field of [titleInput(), descriptionInput()]) {
+            expect(field.className).toContain('rounded-[5px]');
+            expect(field.className).toContain('bg-card');
+            expect(field.className).toContain('sm:text-sm');
+        }
+        const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
+        const submit = within(dialog).getByRole('button', { name: 'Создать' });
+        expect(cancel.getAttribute('data-variant')).toBe('ghost');
+        expect(submit.getAttribute('data-variant')).toBe('default');
+        expect(submit.getAttribute('type')).toBe('submit');
+        expect(cancel.parentElement).toBe(submit.parentElement);
+        expect(precedes(cancel, submit)).toBe(true);
+    });
+});
+
+// Spec: docs/ui-specs/create-dish-v2-v2.md (frozen), UI-032..UI-035. jsdom computes neither :hover,
+// :focus-visible nor CSS variables, so the state mapping is asserted as the rendered class contract.
+const classList = (element: Element) => element.className.split(/\s+/);
+const textFieldStateClasses = ['border-field-border', 'hover:border-field-border-hover', 'focus:border-field-border-active',
+    'focus-visible:border-field-border-active', 'outline-none', 'focus-visible:[box-shadow:none]', 'aria-invalid:[box-shadow:none]',
+    'aria-invalid:border-destructive', 'dark:aria-invalid:border-destructive', 'disabled:opacity-50'];
+const removedFieldClasses = ['border-input', 'focus-visible:border-ring', 'focus-visible:ring-3', 'aria-invalid:ring-3', 'dark:aria-invalid:border-destructive/50', 'dark:disabled:bg-input/80'];
+const triggerStateClasses = ['border-field-border', 'hover:border-field-border-hover', 'focus-visible:border-ring', 'outline-none',
+    'data-[state=open]:border-field-border-active', 'aria-invalid:border-destructive', 'disabled:opacity-50', 'disabled:pointer-events-none'];
+function expectTextFieldStates(field: Element) {
+    expect(classList(field)).toEqual(expect.arrayContaining(textFieldStateClasses));
+    for (const removed of removedFieldClasses) expect(classList(field)).not.toContain(removed);
+    expect(field.className).not.toContain('#');
+}
+function expectTriggerStates(trigger: Element) {
+    expect(classList(trigger)).toEqual(expect.arrayContaining(triggerStateClasses));
+    expect(classList(trigger)).not.toContain('border-input');
+    expect(classList(trigger).filter(name => /(^|:)ring-/.test(name))).toEqual([]);
+    expect(trigger.className).not.toContain('#');
+}
+
+describe('create dish V2 field states', () => {
+    it('UI-032 title, description and link inputs use the field border tokens without a focus halo or outline', async () => {
+        open(); await createDialog();
+        for (const field of [titleInput(), descriptionInput(), screen.getByRole('textbox', { name: 'Ссылка на рецепт' }),
+            screen.getByRole('textbox', { name: 'Название ссылки' })]) expectTextFieldStates(field);
+    });
+    it('UI-032 UI-033 invalid fields keep the destructive border contract', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.type(quantityInput(1), '2');
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(titleInput().getAttribute('aria-invalid')).toBe('true'));
+        expect(nameInput(1).getAttribute('aria-invalid')).toBe('true');
+        expectTextFieldStates(titleInput());
+        expectTextFieldStates(nameInput(1));
+    });
+    it('UI-033 ingredient name and quantity inputs follow the text field states', async () => {
+        open(); await createDialog();
+        expectTextFieldStates(nameInput(1));
+        expectTextFieldStates(quantityInput(1));
+    });
+    it('UI-034 category trigger uses token borders, a ring border on keyboard focus and the active border when open', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        expectTriggerStates(categoryTrigger());
+        expect(classList(categoryTrigger())).toContain('hover:bg-background');
+        await user.click(categoryTrigger());
+        await screen.findByRole('listbox', { name: 'Категории' });
+        expect(categoryTrigger().getAttribute('data-state')).toBe('open');
+    });
+    it('UI-035 unit trigger follows UI-034 but keeps the card fill on hover', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        // The modal menu hides the rest of the dialog from the accessibility tree, so keep the element.
+        const trigger = unitTrigger(1);
+        expectTriggerStates(trigger);
+        expect(classList(trigger)).toContain('bg-card');
+        expect(classList(trigger).filter(name => name.startsWith('hover:bg-'))).toEqual([]);
+        trigger.focus();
         await user.keyboard('{Enter}');
-        expect(screen.queryByRole('button', { name: /Удалить.*Корица/ })).toBeNull();
-        await addIngredient(user, 'Мёд');
-        await addIngredient(user, '  Корица  ');
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        await screen.findByRole('menuitemradio', { name: 'гр' });
+        expect(trigger.getAttribute('data-state')).toBe('open');
+    });
+});
+
+describe('create dish V2 categories', () => {
+    it('UI-011 shows the Категория trigger with the selected count and popup state', async () => {
+        open(); await createDialog();
+        const trigger = categoryTrigger();
+        expect(trigger.getAttribute('aria-label')).toBe('Категория, выбрано: 0');
+        expect(trigger.textContent).toBe('Категория0');
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        // Approved deviation from UI-011: aria-required is not allowed on a button (ARIA 1.2); the description carries it.
+        expect(trigger.hasAttribute('aria-required')).toBe(false);
+        const description = (trigger.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent);
+        expect(description).toContain('Обязательное поле');
+    });
+    it('UI-012 lists categories in order and toggles them while the menu stays open', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.click(categoryTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(category => category.name));
+        for (const option of within(listbox).getAllByRole('option')) expect(removesFocusOutline(option)).toBe(false);
+        await user.click(within(listbox).getByRole('option', { name: 'Первое' }));
+        await user.click(within(listbox).getByRole('option', { name: 'Второе' }));
+        expect(listbox.isConnected).toBe(true);
+        expect(within(listbox).getByRole('option', { name: 'Первое' }).getAttribute('aria-selected')).toBe('true');
+        expect(within(listbox).getByRole('option', { name: 'Второе' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Категория, выбрано: 2' }).getAttribute('aria-expanded')).toBe('true');
+        await user.click(within(listbox).getByRole('option', { name: 'Первое' }));
+        expect(within(listbox).getByRole('option', { name: 'Первое' }).getAttribute('aria-selected')).toBe('false');
+        expect(screen.getByRole('button', { name: 'Категория, выбрано: 1' })).toBeTruthy();
+    });
+    it('UI-012 supports arrows and Space, and Escape closes the menu back to the trigger', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        categoryTrigger().focus();
+        await user.keyboard('{Enter}');
+        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        await waitFor(() => expect(listbox.contains(document.activeElement)).toBe(true));
+        within(listbox).getByRole('option', { name: 'Завтрак' }).focus();
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(within(listbox).getByRole('option', { name: 'Обед' }));
+        await user.keyboard(' ');
+        expect(within(listbox).getByRole('option', { name: 'Обед' }).getAttribute('aria-selected')).toBe('true');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Категория, выбрано: 1' }));
+        expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+    });
+    it('UI-012 keeps loading and retry inside the menu', async () => {
+        const pending = deferred<typeof categories>();
+        service.listCategories.mockReturnValueOnce(pending.promise).mockResolvedValue(categories);
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.click(categoryTrigger());
+        expect((await screen.findByRole('status')).textContent).toBe('Загрузка категорий…');
+        await act(async () => pending.reject(new Error('private categories')));
+        expect((await screen.findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
+        expect(document.body.textContent).not.toContain('private categories');
+        await user.click(screen.getByRole('button', { name: 'Повторить' }));
+        expect(await screen.findByRole('option', { name: 'Десерт' })).toBeTruthy();
+    });
+});
+
+describe('create dish V2 ingredients', () => {
+    it('UI-013 UI-017 starts with the label, one empty row and the add button with a trailing plus', async () => {
+        open(); const dialog = await createDialog();
+        expect(within(dialog).getByText('Ингредиенты').textContent).toBe('Ингредиенты');
+        expect(within(dialog).getByText('Ингредиенты').parentElement?.textContent).toBe('Ингредиенты *');
+        expect(nameInputs()).toHaveLength(1);
+        expect(nameInput(1).value).toBe('');
+        expect(quantityInput(1).value).toBe('');
+        expect(unitTrigger(1).textContent).toBe('шт');
+        const add = within(dialog).getByRole('button', { name: 'Добавить ингредиент' });
+        expect(add.lastElementChild?.tagName.toLowerCase()).toBe('svg');
+        expect(add.lastElementChild?.getAttribute('aria-hidden')).toBe('true');
+        expect(add.textContent).toBe('Добавить ингредиент');
+    });
+    it('UI-014 names row controls by position and tabs name, quantity, unit, remove in order', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await fillRow(user, 1, 'Томаты', '2');
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        expect(nameInput(1).placeholder).toBe('Название ингредиента');
+        expect(quantityInput(1).placeholder).toBe('');
+        expect(quantityInput(1).getAttribute('inputmode')).toBe('decimal');
+        nameInput(1).focus();
+        await user.tab(); expect(document.activeElement).toBe(quantityInput(1));
+        await user.tab(); expect(document.activeElement).toBe(unitTrigger(1));
+        await user.tab(); expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Удалить ингредиент «Томаты»' }));
+        await user.tab(); expect(document.activeElement).toBe(nameInput(2));
+    });
+    it('UI-014 uses the compact name placeholder below 640px', async () => {
+        stubViewport(false);
+        open(); await createDialog();
+        expect(nameInput(1).placeholder).toBe('Название');
+    });
+    it('UI-015 offers the eight units in order, defaults to шт and keeps the chosen unit', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        expect(describedText(unitTrigger(1))).toEqual(['шт']);
+        unitTrigger(1).focus();
+        await user.keyboard('{Enter}');
+        const options = await screen.findAllByRole('menuitemradio');
+        expect(options.map(option => option.textContent)).toEqual(['шт', 'с/л', 'ч/л', 'гр', 'кг', 'щип', 'мл', 'л']);
+        expect(screen.getByRole('menuitemradio', { name: 'шт' }).getAttribute('aria-checked')).toBe('true');
+        await user.click(screen.getByRole('menuitemradio', { name: 'гр' }));
+        await waitFor(() => expect(screen.queryByRole('menuitemradio')).toBeNull());
+        expect(unitTrigger(1).textContent).toBe('гр');
+        expect(describedText(unitTrigger(1))).toEqual(['гр']);
+    });
+    it('UI-015 shows a stored unlisted unit as an extra option and saves it unchanged', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 2, unit: 'ч\\л' }] }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(unitTrigger(1).textContent).toBe('ч\\л'));
+        expect(describedText(unitTrigger(1))).toEqual(['ч\\л']);
+        expect(unitTrigger(2).textContent).toBe('шт');
+        unitTrigger(1).focus();
+        await user.keyboard('{Enter}');
+        const options = await screen.findAllByRole('menuitemradio');
+        expect(options.map(option => option.textContent)).toEqual(['шт', 'с/л', 'ч/л', 'гр', 'кг', 'щип', 'мл', 'л', 'ч\\л']);
+        expect(screen.getByRole('menuitemradio', { name: 'ч\\л' }).getAttribute('aria-checked')).toBe('true');
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({
+            ingredients: [{ id: ingredientId, quantity: 2, unit: 'ч\\л' }]
+        })));
+    });
+    it('UI-016 accepts a decimal comma and a decimal dot', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.type(titleInput(), 'Соус');
+        await chooseCategories(user, 'Ужин');
+        await fillRow(user, 1, 'Масло', '0,5');
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        await fillRow(user, 2, 'Соль', '0.5');
+        await chooseUnit(user, 2, 'щип');
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            ingredients: [{ name: 'Мука' }, { name: 'Мёд' }, { name: 'Корица' }]
+            ingredients: [{ name: 'Масло', quantity: 0.5, unit: 'шт' }, { name: 'Соль', quantity: 0.5, unit: 'щип' }]
         })));
-        expect(standaloneWrite).not.toHaveBeenCalled();
     });
-    it('rejects a normalized duplicate of a name already added to the draft', async () => {
+    // "-1" and "abc" can no longer be typed (create-dish-v2-v3 UI-045); "0,0" and "," are still enterable and invalid.
+    it.each([
+        ['0', 'Укажите количество больше нуля.'], ['0,0', 'Укажите количество больше нуля.'],
+        [',', 'Укажите количество больше нуля.'], ['', 'Заполните название и количество.']
+    ])('UI-016 blocks saving with quantity "%s" and marks the quantity invalid', async (quantity, message) => {
         open(); const user = userEvent.setup();
-        await addIngredient(user, 'Корица');
-        await typeIngredientName(user, '  кОРИЦА  ');
-        expect(screen.getByRole('alert').textContent).toBe('Этот ингредиент уже добавлен.');
-        expect(screen.queryByRole('button', { name: /Добавить.*кОРИЦА/i })).toBeNull();
-        expect(screen.getAllByRole('button', { name: /Удалить.*Корица/ })).toHaveLength(1);
-    });
-    it('offers a 30-byte new name and rejects a blank or oversized name', async () => {
-        const user = userEvent.setup();
-        open();
-        await typeIngredientName(user, '   ');
-        expect(screen.queryByRole('button', { name: /Добавить «/ })).toBeNull();
-        const input = screen.getByRole('textbox', { name: 'Название ингредиента' });
-        await user.clear(input);
-        await user.type(input, 'Я'.repeat(15));
-        expect(await screen.findByRole('button', { name: /Добавить «/ })).toBeTruthy();
-        await user.type(input, 'Я');
-        expect(await screen.findByText(/не более 30 байт/)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Добавить «/ })).toBeNull();
-    });
-    it('adds, edits and removes ordered optional links', async () => {
-        open(); const user = await fillRequired();
-        await user.click(screen.getByRole('button', { name: 'Добавить ссылку' }));
-        await user.type(screen.getByRole('textbox', { name: 'Ссылка' }), 'https://example.test/first');
-        await user.type(screen.getByRole('textbox', { name: 'Название ссылки' }), 'Первый');
-        await user.click(screen.getByRole('button', { name: 'Добавить ссылку' }));
-        await user.type(screen.getAllByRole('textbox', { name: 'Ссылка' })[1], 'http://example.test/second');
-        await user.clear(screen.getAllByRole('textbox', { name: 'Название ссылки' })[0]);
-        await user.type(screen.getAllByRole('textbox', { name: 'Название ссылки' })[0], 'Новый');
+        await fillRequired(user);
+        await user.clear(quantityInput(1));
+        if (quantity) await user.type(quantityInput(1), quantity);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ links: [
-            { url: 'https://example.test/first', label: 'Новый' }, { url: 'http://example.test/second', label: '' }
-        ] })));
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(quantityInput(1).getAttribute('aria-invalid')).toBe('true');
+        expect(quantityInput(1).getAttribute('aria-describedby')).toBe(screen.getByText(message).id);
+        expect(nameInput(1).getAttribute('aria-invalid')).toBe('false');
+        expect(service.createRecipe).not.toHaveBeenCalled();
     });
-    it('removes a link before submission', async () => {
-        open(); const user = await fillRequired();
-        await user.click(screen.getByRole('button', { name: 'Добавить ссылку' }));
-        await user.type(screen.getByRole('textbox', { name: 'Ссылка' }), 'javascript:alert(1)');
-        await user.click(screen.getByRole('button', { name: /Удалить ссылку/ }));
+    it('UI-017 adds or focuses the trailing empty row and Enter adds instead of submitting', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        const add = screen.getByRole('button', { name: 'Добавить ингредиент' });
+        await user.click(add);
+        expect(nameInputs()).toHaveLength(2);
+        expect(nameInput(1).value).toBe('Томаты');
+        expect(document.activeElement).toBe(nameInput(2));
+        await user.click(add);
+        expect(nameInputs()).toHaveLength(2);
+        expect(document.activeElement).toBe(nameInput(2));
+        await user.keyboard('{Enter}');
+        expect(nameInputs()).toHaveLength(2);
+        await user.type(nameInput(2), 'Соль');
+        await user.type(quantityInput(2), '1{Enter}');
+        expect(nameInputs()).toHaveLength(3);
+        expect(document.activeElement).toBe(nameInput(3));
+        expect(unitTrigger(3).textContent).toBe('шт');
+        expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+    it('UI-017 saves filled rows in screen order and ignores empty rows', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        await fillRow(user, 2, 'Соль', '1');
+        await chooseUnit(user, 2, 'гр');
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        await chooseUnit(user, 3, 'кг');
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith({
+            title: 'Паста с томатами', description: '', category_ids: ['first-course'],
+            ingredients: [{ name: 'Томаты', quantity: 2, unit: 'шт' }, { name: 'Соль', quantity: 1, unit: 'гр' }], links: []
+        }));
+    });
+    it('UI-017 shows the ingredients error and marks the entry row when only empty rows exist', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.type(titleInput(), 'Паста');
+        await chooseCategories(user, 'Обед');
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const message = await within(dialog).findByText('Добавьте хотя бы один ингредиент');
+        expect(precedes(within(dialog).getByText('Ингредиенты'), message)).toBe(true);
+        expect(precedes(message, nameInput(1))).toBe(true);
+        expect(nameInput(1).getAttribute('aria-invalid')).toBe('true');
+        expect(nameInput(1).getAttribute('aria-describedby')).toContain(message.id);
+        expect(document.activeElement).toBe(nameInput(1));
+        expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+    // A typed name is cut at 30 characters (create-dish-v2-v3 UI-038), so the oversized-name message comes only from a
+    // stored value (UI-039 test below). The focused name input also references its counter (UI-041).
+    it('UI-014 shows row messages for a duplicate and a half-filled row, and a 31-character typed name is cut to a valid 30', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        const add = screen.getByRole('button', { name: 'Добавить ингредиент' });
+        await user.click(add); await fillRow(user, 2, '  тОМАТЫ ', '1');
+        await user.click(add); await fillRow(user, 3, 'Я'.repeat(31), '1');
+        await user.click(add); await fillRow(user, 4, '', '3');
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        expect(await screen.findByText('Этот ингредиент уже добавлен.')).toBeTruthy();
+        expect(nameInput(2).getAttribute('aria-invalid')).toBe('true');
+        expect(describedIds(nameInput(2))).toContain(screen.getByText('Этот ингредиент уже добавлен.').id);
+        expect(nameInput(3).value).toBe('Я'.repeat(30));
+        expect(nameInput(3).getAttribute('aria-invalid')).toBe('false');
+        expect(screen.queryByText('Название ингредиента слишком длинное.')).toBeNull();
+        expect(nameInput(4).getAttribute('aria-invalid')).toBe('true');
+        expect(quantityInput(4).getAttribute('aria-invalid')).toBe('false');
+        expect(screen.getByText('Заполните название и количество.')).toBeTruthy();
+        expect(nameInput(1).getAttribute('aria-invalid')).toBe('false');
+        expect(document.activeElement).toBe(nameInput(2));
+        expect(document.body.textContent).not.toMatch(/байт/);
+        expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+    it('UI-018 hides removal on a sole row and removes rows by keyboard with focus kept in the list', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        expect(screen.queryByRole('button', { name: /^Удалить ингредиент/ })).toBeNull();
+        await fillRow(user, 1, 'Томаты', '2');
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        expect(screen.getByRole('button', { name: 'Удалить ингредиент «Томаты»' })).toBeTruthy();
+        const removeEmpty = screen.getByRole('button', { name: 'Удалить ингредиент 2' });
+        expect(removeEmpty.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        await fillRow(user, 2, 'Соль', '1');
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        screen.getByRole('button', { name: 'Удалить ингредиент «Томаты»' }).focus();
+        await user.keyboard('{Enter}');
+        expect(nameInputs().map(input => (input as HTMLInputElement).value)).toEqual(['Соль', '']);
+        expect(document.activeElement).toBe(nameInput(1));
+        screen.getByRole('button', { name: 'Удалить ингредиент 2' }).focus();
+        await user.keyboard(' ');
+        expect(nameInputs()).toHaveLength(1);
+        expect(document.activeElement).toBe(nameInput(1));
+        expect(screen.queryByRole('button', { name: /^Удалить ингредиент/ })).toBeNull();
+    });
+});
+
+describe('create dish V2 links', () => {
+    it('UI-019 shows one empty pair in a two-column grid and saves it as no link', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        const url = screen.getByRole<HTMLInputElement>('textbox', { name: 'Ссылка на рецепт' });
+        const label = screen.getByRole<HTMLInputElement>('textbox', { name: 'Название ссылки' });
+        expect(url.placeholder).toBe('https://…');
+        expect(label.placeholder).toBe('Например, видео рецепта');
+        expect(url.closest('[data-slot="recipe-link-pair"]')?.className).toContain('sm:grid-cols-2');
+        expect(screen.queryByRole('button', { name: /Удалить ссылку/ })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ links: [] })));
     });
-    it('retains an invalid overbyte title and blocks save instead of truncating', async () => {
-        open(); const user = await fillRequired(); const title = screen.getByRole('textbox', { name: 'Название блюда' });
-        await user.clear(title); await user.type(title, 'Я'.repeat(51));
+    it('UI-020 adds pairs with focus on the URL and removes them down to one', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        const add = screen.getByRole('button', { name: 'Добавить ссылку' });
+        expect(add.getAttribute('data-variant')).toBe('dashed');
+        await user.click(add);
+        expect(screen.getAllByRole('textbox', { name: /^Ссылка на рецепт/ })).toHaveLength(1);
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт' }));
+        await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт' }), 'https://example.test/a');
+        await user.click(add);
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт 2' }));
+        await user.type(screen.getByRole('textbox', { name: 'Название ссылки 2' }), 'Видео');
+        await user.click(add);
+        expect(screen.getAllByRole('textbox', { name: /^Ссылка на рецепт/ })).toHaveLength(3);
+        const removes = screen.getAllByRole('button', { name: /^Удалить ссылку \d$/ });
+        expect(removes.map(button => button.getAttribute('aria-label'))).toEqual(['Удалить ссылку 1', 'Удалить ссылку 2', 'Удалить ссылку 3']);
+        expect(removes[0].getAttribute('data-variant')).toBe('destructive-ghost');
+        expect(removes[0].textContent).toBe('Удалить ссылку');
+        await user.click(screen.getByRole('button', { name: 'Удалить ссылку 1' }));
+        expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название ссылки 1' }).value).toBe('Видео');
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт 1' }));
+        await user.click(screen.getByRole('button', { name: 'Удалить ссылку 2' }));
+        expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название ссылки' }).value).toBe('Видео');
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт' }));
+        expect(screen.queryByRole('button', { name: /Удалить ссылку/ })).toBeNull();
+    });
+    it('UI-019 shows link errors at their fields and saves corrected links in order', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        const add = screen.getByRole('button', { name: 'Добавить ссылку' });
+        await user.type(screen.getByRole('textbox', { name: 'Название ссылки' }), 'Только название');
+        await user.click(add);
+        await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт 2' }), 'javascript:alert(1)');
+        await user.click(add);
+        await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт 3' }), 'http://example.test/second');
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        expect(await screen.findByRole('alert')).toBeTruthy();
-        expect((title as HTMLInputElement).value).toBe('Я'.repeat(51));
+        // Pair 2 already shows the blur message (UI-046); submit adds the empty URL of pair 1, which has a label.
+        const urlErrors = await screen.findAllByText(urlMessage);
+        expect(urlErrors).toHaveLength(2);
+        expect(screen.getByRole('textbox', { name: 'Ссылка на рецепт 1' }).getAttribute('aria-describedby')).toBe(urlErrors[0].id);
+        expect(screen.getByRole('textbox', { name: 'Ссылка на рецепт 2' }).getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByRole('textbox', { name: 'Ссылка на рецепт 3' }).getAttribute('aria-invalid')).toBe('false');
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт 1' }));
+        expect(service.createRecipe).not.toHaveBeenCalled();
+        await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт 1' }), 'https://example.test/first');
+        expect(screen.queryAllByText(urlMessage)).toHaveLength(1);
+        await user.click(screen.getByRole('button', { name: 'Удалить ссылку 2' }));
+        await user.clear(screen.getByRole('textbox', { name: 'Название ссылки 2' }));
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ links: [
+            { url: 'https://example.test/first', label: 'Только название' }, { url: 'http://example.test/second', label: '' }
+        ] })));
+    });
+});
+
+describe('create dish V2 validation and saving', () => {
+    it('UI-022 shows each message at its field without a banner and focuses the title', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const title = await within(dialog).findByText('Введите название блюда');
+        const category = within(dialog).getByText('Выберите хотя бы одну категорию.');
+        expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
+        expect(titleInput().getAttribute('aria-invalid')).toBe('true');
+        expect(titleInput().getAttribute('aria-describedby')).toContain(title.id);
+        expect(precedes(titleInput(), title)).toBe(true);
+        expect(categoryTrigger().getAttribute('aria-invalid')).toBe('true');
+        expect(categoryTrigger().getAttribute('aria-describedby')?.split(' ')).toContain(category.id);
+        expect(precedes(category, categoryTrigger())).toBe(true);
+        expect(within(dialog).queryByRole('alert')).toBeNull();
+        expect(dialog.textContent).not.toContain('Проверьте заполнение полей рецепта.');
+        expect(document.activeElement).toBe(titleInput());
         expect(service.createRecipe).not.toHaveBeenCalled();
     });
-    it('keeps the draft on backend error and retries without duplicate submissions', async () => {
-        const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
-        open(); const user = await fillRequired();
-        await addIngredient(user, 'Корица');
-        const save = screen.getByRole('button', { name: 'Создать' });
-        await user.dblClick(save);
-        expect(service.createRecipe).toHaveBeenCalledTimes(1);
-        expect((save as HTMLButtonElement).disabled).toBe(true);
-        await act(async () => pending.reject(new Error('private SQL 42501')));
-        expect(await screen.findByRole('alert')).toBeTruthy();
+    it('UI-022 clears only the changed field error until the next submit', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await within(dialog).findByText('Введите название блюда');
+        await user.type(titleInput(), 'П');
+        expect(within(dialog).queryByText('Введите название блюда')).toBeNull();
+        expect(titleInput().getAttribute('aria-invalid')).toBe('false');
+        expect(within(dialog).getByText('Выберите хотя бы одну категорию.')).toBeTruthy();
+        await chooseCategories(user, 'Десерт');
+        expect(within(dialog).queryByText('Выберите хотя бы одну категорию.')).toBeNull();
+        expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(document.activeElement).toBe(nameInput(1)));
+    });
+    // Typing cannot exceed the limits any more (create-dish-v2-v3 UI-038); over-limit values come from storage (UI-039).
+    it('UI-008 UI-009 UI-039 keeps stored oversized values, blocks saving with every length message and focuses the first', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({
+            title: 'Я'.repeat(51), description: 'Я'.repeat(1001),
+            ingredients: [{ id: ingredientId, name: 'Я'.repeat(31), quantity: 2, unit: 'шт' }],
+            links: [{ url: 'https://example.test/pie', label: 'L'.repeat(60) }]
+        }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Я'.repeat(51)));
+        expect(descriptionInput().value).toBe('Я'.repeat(1001));
+        expect(nameInput(1).value).toBe('Я'.repeat(31));
+        expect(labelInput().value).toBe('L'.repeat(60));
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        expect(await screen.findByText('Название слишком длинное.')).toBeTruthy();
+        const descriptionError = screen.getByText('Описание слишком длинное.');
+        expect(descriptionInput().getAttribute('aria-invalid')).toBe('true');
+        expect(describedIds(descriptionInput())).toContain(descriptionError.id);
+        expect(nameInput(1).getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByText('Название ингредиента слишком длинное.')).toBeTruthy();
+        expect(labelInput().getAttribute('aria-invalid')).toBe('true');
+        expect(describedIds(labelInput())).toContain(screen.getByText('Название ссылки слишком длинное.').id);
+        expect(document.activeElement).toBe(titleInput());
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(dialog.textContent).not.toMatch(/байт/);
+        await user.click(labelInput());
+        const labelCounter = within(dialog).getByText('60 / 30 символов');
+        expect(classList(labelCounter)).toContain('text-destructive');
+        expect(describedIds(labelInput())).toContain(labelCounter.id);
+        // Once the earlier fields are fixed, submit focuses the next invalid control in order: the link label.
+        await user.clear(titleInput()); await user.type(titleInput(), 'Пирог');
+        await user.clear(descriptionInput());
+        await user.clear(nameInput(1)); await user.type(nameInput(1), 'Мука');
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(document.activeElement).toBe(labelInput()));
+        expect(screen.getByText('Название ссылки слишком длинное.')).toBeTruthy();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+    });
+    it('UI-023 shows a safe save error in the action bar, keeps the data and saves on retry', async () => {
+        service.createRecipe.mockRejectedValueOnce(new Error('private SQL 42501'));
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const alert = await within(dialog).findByRole('alert');
+        expect(alert.textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
         expect(document.body.textContent).not.toContain('private SQL');
-        expect((screen.getByRole('textbox', { name: 'Название блюда' }) as HTMLInputElement).value).toBe('Пирог');
-        expect(screen.getByRole('button', { name: /Удалить.*Корица/ })).toBeTruthy();
+        const cancel = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Отмена' });
+        expect(formBody(dialog)?.contains(alert)).toBe(false);
+        expect(precedes(alert, cancel)).toBe(true);
+        expect(alert.parentElement?.contains(cancel)).toBe(true);
+        expect(cancel.matches(':disabled')).toBe(false);
+        expect(titleInput().value).toBe('Паста с томатами');
+        expect(nameInput(1).value).toBe('Томаты');
+        expect(titleInput().matches(':disabled')).toBe(false);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(service.createRecipe).toHaveBeenCalledTimes(2);
-        expect(service.createRecipe).toHaveBeenLastCalledWith(expect.objectContaining({
-            ingredients: [{ name: 'Мука' }, { name: 'Корица' }]
-        }));
-        expect(standaloneWrite).not.toHaveBeenCalled();
     });
-    it('opens the saved recipe read-error state without allowing duplicate create retry', async () => {
+    it('UI-023 explains a stale ingredient on edit and saves the corrected draft', async () => {
+        service.updateRecipe.mockRejectedValueOnce({ code: '23503', message: 'private stale reference' });
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(nameInput(1).value).toBe('Мука'));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        expect((await screen.findByRole('alert')).textContent).toBe('Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.');
+        expect(document.body.textContent).not.toContain('private stale reference');
+        await user.click(screen.getByRole('button', { name: 'Удалить ингредиент «Мука»' }));
+        await fillRow(user, 1, 'Корица', '1');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, {
+            title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
+            ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }]
+        });
+    });
+    it('UI-023 maps a server duplicate-name rejection to the safe save message', async () => {
+        service.updateRecipe.mockRejectedValueOnce({ code: '22023', message: 'private duplicate ingredient' });
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(nameInput(1).value).toBe('Мука'));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        expect((await screen.findByRole('alert')).textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
+        expect(document.body.textContent).not.toContain('private duplicate');
+    });
+    it('UI-024 disables the form while saving, ignores repeated saves and Escape', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const saving = await within(dialog).findByRole('button', { name: 'Сохранение…' });
+        expect(saving.getAttribute('data-variant')).toBe('default');
+        expect((saving as HTMLButtonElement).disabled).toBe(false);
+        expect(within(dialog).getByRole('status').textContent).toBe('Сохранение…');
+        await user.click(saving);
+        fireEvent.submit(saving.closest('form') as HTMLFormElement);
+        expect(service.createRecipe).toHaveBeenCalledTimes(1);
+        for (const control of [titleInput(), descriptionInput(), categoryTrigger(), nameInput(1), quantityInput(1), unitTrigger(1),
+            within(dialog).getByRole('button', { name: 'Добавить ингредиент' }), within(dialog).getByRole('button', { name: 'Добавить ссылку' }),
+            within(dialog).getByRole('textbox', { name: 'Ссылка на рецепт' }), within(dialog).getByRole('button', { name: 'Отмена' })]) {
+            expect(control.matches(':disabled')).toBe(true);
+        }
+        await user.keyboard('{Escape}');
+        expect(dialog.isConnected).toBe(true);
+        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        await act(async () => pending.resolve(makeRecipe()));
+        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+    });
+    it('UI-025 refreshes the list when a pending save completes after leaving the form, without navigating', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        const user = userEvent.setup();
+        renderWithAuth(<><Link to="/recipes">К списку</Link>{routes()}</>, memberAuth(), '/recipes/new');
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await screen.findByRole('button', { name: 'Сохранение…' });
+        fireEvent.click(screen.getByText('К списку'));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(service.listRecipes).toHaveBeenCalledTimes(1);
+        await act(async () => pending.resolve(makeRecipe()));
+        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    it('UI-025 opens the saved detail and refreshes the list behind it', async () => {
+        const saved = makeRecipe({ id: 'saved-recipe', title: 'Паста с томатами' });
+        service.listRecipes.mockResolvedValueOnce([]).mockResolvedValue([saved]);
+        service.createRecipe.mockResolvedValue(saved);
+        service.getRecipe.mockResolvedValue(saved);
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        expect(await screen.findByRole('dialog', { name: 'Паста с томатами' })).toBeTruthy();
+        expect(screen.getByTestId('location').textContent).toBe('/recipes/saved-recipe');
+        const list = listHeading().parentElement as HTMLElement;
+        expect(await within(list).findByText('Паста с томатами', { selector: 'a *' })).toBeTruthy();
+        expect(service.listRecipes).toHaveBeenCalledTimes(2);
+    });
+    it('UI-025 opens the saved recipe after a read failure without a second create', async () => {
         service.createRecipe.mockRejectedValue(new RecipeSavedReadError(recipeId, new Error('private reload')));
         service.getRecipe.mockRejectedValueOnce(new Error('private reload')).mockResolvedValue(makeRecipe());
-        open(); const user = await fillRequired();
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`));
         expect(await screen.findByRole('alert')).toBeTruthy();
@@ -226,103 +807,331 @@ describe('recipe editor interactions', () => {
         expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
     });
-    it('prefills every persisted field and saves changes to canonical detail', async () => {
-        service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
+    it('UI-029 creates a complete recipe with the keyboard only', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        await user.keyboard('Суп');
+        await user.tab(); await user.keyboard('Горячий');
+        await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
+        await user.keyboard('{Enter}');
+        const first = await screen.findByRole('option', { name: 'Завтрак' });
+        await waitFor(() => expect(screen.getByRole('listbox').contains(document.activeElement)).toBe(true));
+        first.focus();
+        await user.keyboard('{End}{Enter}{Escape}');
+        await waitFor(() => expect(document.activeElement).toBe(categoryTrigger()));
+        await user.tab(); await user.keyboard('Вода');
+        await user.tab(); await user.keyboard('1,5{Enter}');
+        expect(document.activeElement).toBe(nameInput(2));
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith({
+            title: 'Суп', description: 'Горячий', category_ids: ['drink'],
+            ingredients: [{ name: 'Вода', quantity: 1.5, unit: 'шт' }], links: []
+        }));
+    });
+});
+
+describe('create dish V2 edit mode', () => {
+    it('UI-027 prefills every stored field with one trailing empty row and saves by id', async () => {
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
-        open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
-        const title = await screen.findByRole('textbox', { name: 'Название блюда' });
-        expect((title as HTMLInputElement).value).toBe('Пирог');
-        expect((screen.getByRole('textbox', { name: 'Краткое описание' }) as HTMLInputElement).value).toBe('Семейный рецепт');
-        expect(screen.getByRole('button', { name: /Удалить.*Десерт/ })).toBeTruthy();
-        expect(screen.getByRole('button', { name: /Удалить.*Мука/ })).toBeTruthy();
-        expect((screen.getByRole('textbox', { name: 'Ссылка' }) as HTMLInputElement).value).toBe('https://example.test/pie');
-        expect((screen.getByRole('textbox', { name: 'Название ссылки' }) as HTMLInputElement).value).toBe('Рецепт бабушки');
-        await user.clear(title); await user.type(title, 'Новый пирог');
+        service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
+        expect(descriptionInput().value).toBe('Семейный рецепт');
+        expect(categoryTrigger().getAttribute('aria-label')).toBe('Категория, выбрано: 1');
+        expect(nameInputs()).toHaveLength(2);
+        expect(nameInput(1).value).toBe('Мука');
+        expect(quantityInput(1).value).toBe('250');
+        expect(unitTrigger(1).textContent).toBe('гр');
+        expect(nameInput(2).value).toBe('');
+        expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Ссылка на рецепт' }).value).toBe('https://example.test/pie');
+        expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название ссылки' }).value).toBe('Рецепт бабушки');
+        expect(within(dialog).getByText('5 / 50 символов')).toBeTruthy();
+        await user.clear(titleInput()); await user.type(titleInput(), 'Новый пирог');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ title: 'Новый пирог', ingredients: [{ id: ingredientId }], category_ids: ['dessert'] })));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, {
+            title: 'Новый пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
+            ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }]
+        }));
         expect(await screen.findByRole('dialog', { name: 'Новый пирог' })).toBeTruthy();
     });
-    it('replaces a saved ingredient with a new name', async () => {
-        const saved = makeRecipe({ ingredients: [{ id: recipeId, name: 'Мёд', quantity: 1, unit: 'ст.л' }] });
-        service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(saved);
-        service.updateRecipe.mockResolvedValue(saved);
-        open(`/recipes/${recipeId}/edit`);
-        const user = userEvent.setup();
-        await addIngredient(user, 'Корица');
-        await addIngredient(user, 'Мёд');
-        await user.click(screen.getByRole('button', { name: /Удалить.*Корица/ }));
-        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
-        expect(service.updateRecipe).not.toHaveBeenCalled();
+    it('UI-016 UI-027 shows a stored fraction in Russian format and saves a renamed row by name', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1.5, unit: 'кг' }] }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(quantityInput(1).value).toBe('1,5'));
+        await user.type(nameInput(1), ' ржаная');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
-        expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({
-            ingredients: [{ name: 'Мёд' }]
-        }));
-        expect(screen.getByText('Мёд')).toBeTruthy();
-        expect(standaloneWrite).not.toHaveBeenCalled();
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({
+            ingredients: [{ name: 'Мука ржаная', quantity: 1.5, unit: 'кг' }]
+        })));
     });
-    it('cancels editing back to the original detail without writing draft ingredients', async () => {
-        open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
-        await addIngredient(user, 'Корица');
-        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
-        await user.click(await screen.findByRole('button', { name: 'Отмена' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
-        expect(screen.getByText('Мука')).toBeTruthy();
-        expect(screen.queryByText('Корица')).toBeNull();
-        expect(service.updateRecipe).not.toHaveBeenCalled();
-        expect(standaloneWrite).not.toHaveBeenCalled();
+    it('UI-027 shows loading and retry inside the edit container with only Отмена', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe> | null>();
+        service.getRecipe.mockReturnValueOnce(pending.promise).mockResolvedValue(makeRecipe());
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        expect(within(dialog).getByRole('status').textContent).toBe('Загрузка рецепта…');
+        expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy();
+        expect(within(dialog).queryByRole('button', { name: 'Сохранить' })).toBeNull();
+        await act(async () => pending.reject(new Error('private load')));
+        expect((await within(dialog).findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
+        expect(document.body.textContent).not.toContain('private load');
+        await user.click(within(dialog).getByRole('button', { name: 'Повторить' }));
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
     });
-    it('explains a stale ingredient on edit and saves the corrected draft without losing other fields', async () => {
-        service.updateRecipe.mockRejectedValueOnce({ code: '23503', message: 'private stale reference' });
-        open(`/recipes/${recipeId}/edit`);
-        const user = userEvent.setup();
-        const title = await screen.findByRole('textbox', { name: 'Название блюда' });
-        await user.clear(title);
-        await user.type(title, 'Исправленный рецепт');
-        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        const error = await screen.findByRole('alert');
-        expect(error.textContent).toMatch(/ингредиент/i);
-        expect(error.textContent).toMatch(/удал|замен/i);
-        expect(document.body.textContent).not.toContain('private stale reference');
-        expect((title as HTMLInputElement).value).toBe('Исправленный рецепт');
-        await user.click(screen.getByRole('button', { name: /Удалить.*Мука/ }));
-        await addIngredient(user, 'Корица');
-        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
-        expect(service.updateRecipe).toHaveBeenCalledTimes(2);
-        expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, expect.objectContaining({
-            title: 'Исправленный рецепт', description: 'Семейный рецепт', category_ids: ['dessert'],
-            links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], ingredients: [{ name: 'Корица' }]
-        }));
-        expect(standaloneWrite).not.toHaveBeenCalled();
-    });
-    it('denies another member editing even when an edit URL is entered directly', async () => {
-        open(`/recipes/${recipeId}/edit`, memberAuth({ profile: makeProfile({ id: 'other' }) }));
-        expect(await screen.findByRole('alert')).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Сохранить' })).toBeNull();
-        expect(service.updateRecipe).not.toHaveBeenCalled();
-    });
-    it('shows a missing edited recipe with a route back to the list', async () => {
-        service.getRecipe.mockResolvedValue(null); open(`/recipes/${recipeId}/edit`);
-        expect(await screen.findByText(/Рецепт не найден/)).toBeTruthy();
-        const user = userEvent.setup(); await user.click(screen.getByRole('link', { name: /Все рецепты|К рецептам/ }));
+    it('UI-027 shows a missing recipe with a link back to the list', async () => {
+        service.getRecipe.mockResolvedValue(null);
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        expect(await within(dialog).findByText('Рецепт не найден')).toBeTruthy();
+        expect(within(dialog).queryByRole('button', { name: 'Сохранить' })).toBeNull();
+        await user.click(within(dialog).getByRole('link', { name: 'Все рецепты' }));
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
     });
+    it('UI-027 denies another member editing even when the edit URL is entered directly', async () => {
+        open(editPath, memberAuth({ profile: makeProfile({ id: 'other' }) }));
+        const dialog = await editDialog();
+        expect((await within(dialog).findByRole('alert')).textContent).toBe('Недостаточно прав для редактирования рецепта.');
+        expect(within(dialog).queryByRole('textbox', { name: 'Название блюда' })).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: 'Сохранить' })).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+    });
     it('does not retain another account draft after the current account changes', async () => {
-        const { rerenderAuth } = open(); const user = await fillRequired();
+        const { rerenderAuth } = open(); const user = userEvent.setup();
+        await fillRequired(user);
         rerenderAuth(memberAuth({ profile: makeProfile({ id: 'other' }) }));
-        await waitFor(() => expect((screen.getByRole('textbox', { name: 'Название блюда' }) as HTMLInputElement).value).toBe(''));
+        await waitFor(() => expect(titleInput().value).toBe(''));
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         expect(service.createRecipe).not.toHaveBeenCalled();
     });
-    it('opens and closes the ingredient popover with keyboard and restores focus', async () => {
+});
+
+// Spec: docs/ui-specs/create-dish-v2-v3.md (frozen), UI-038..UI-046. jsdom has no layout, resize handle or text
+// overflow rendering, so UI-042 and UI-044 are asserted as class contracts and need a browser check.
+describe('create dish V2 v3 limits, counters and field types', () => {
+    it.each([['390px', false], ['1280px', true]])('UI-038 cuts typed and pasted text at the static limits at %s', async (_width, wide) => {
+        stubViewport(wide);
         open(); const user = userEvent.setup();
-        const trigger = await screen.findByRole('button', { name: 'Добавить ингредиент' });
-        trigger.focus(); await user.keyboard('{Enter}');
-        const input = await screen.findByRole('textbox', { name: 'Название ингредиента' });
-        await waitFor(() => expect(document.activeElement).toBe(input));
-        await user.keyboard('{Escape}');
-        expect(screen.queryByRole('textbox', { name: 'Название ингредиента' })).toBeNull();
-        expect(document.activeElement).toBe(trigger);
+        await createDialog();
+        await user.type(titleInput(), 'Я'.repeat(51));
+        expect(titleInput().value).toBe('Я'.repeat(50));
+        await user.click(nameInput(1));
+        await user.paste('Б'.repeat(40));
+        expect(nameInput(1).value).toBe('Б'.repeat(30));
+        await user.click(descriptionInput());
+        await user.paste('д'.repeat(1200));
+        expect(descriptionInput().value).toBe('д'.repeat(1000));
+        await user.click(labelInput());
+        await user.paste('л'.repeat(31));
+        expect(labelInput().value).toBe('л'.repeat(30));
+        await user.click(urlInput());
+        const longUrl = `https://example.test/${'u'.repeat(100)}`;
+        await user.paste(longUrl);
+        expect(urlInput().value).toBe(longUrl);
+    });
+    it('UI-039 shows a stored over-limit title in full, counts the excess and saves once shortened', async () => {
+        const stored = 'Т'.repeat(62);
+        service.getRecipe.mockResolvedValue(makeRecipe({ title: stored }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe(stored));
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        expect(classList(within(dialog).getByText('62 / 50 символов'))).toContain('text-destructive');
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        expect(await within(dialog).findByText('Название слишком длинное.')).toBeTruthy();
+        expect(titleInput().getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(titleInput());
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        await user.type(titleInput(), 'x');
+        expect(titleInput().value).toBe(stored);
+        await user.type(titleInput(), '{Backspace}'.repeat(12));
+        expect(classList(within(dialog).getByText('50 / 50 символов'))).toContain('text-muted-foreground');
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ title: 'Т'.repeat(50) })));
+    });
+    it('UI-040 shows the title, description and link label counters only while focused and links them', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        const titleCounter = within(dialog).getByText('0 / 50 символов');
+        expect(titleCounter.parentElement?.contains(within(dialog).getByText('Название блюда'))).toBe(true);
+        expect(describedIds(titleInput())).toContain(titleCounter.id);
+        expect(titleCounter.getAttribute('aria-live')).toBeNull();
+        expect(titleCounter.getAttribute('role')).toBeNull();
+        await user.type(titleInput(), 'Паста');
+        expect(classList(within(dialog).getByText('5 / 50 символов'))).toContain('text-muted-foreground');
+        await user.tab();
+        expect(document.activeElement).toBe(descriptionInput());
+        expect(within(dialog).queryByText('5 / 50 символов')).toBeNull();
+        expect(titleInput().getAttribute('aria-describedby')).toBeNull();
+        const descriptionCounter = within(dialog).getByText('0 / 1000 символов');
+        expect(describedIds(descriptionInput())).toContain(descriptionCounter.id);
+        await user.type(urlInput(), 'https://example.test');
+        expect(dialog.textContent).not.toMatch(/символов/);
+        await user.click(within(dialog).getByRole('button', { name: 'Добавить ссылку' }));
+        await user.click(labelInput(' 2'));
+        const labelCounter = within(dialog).getByText('0 / 30 символов');
+        expect(labelInput(' 2').closest('[data-slot="recipe-link-pair"]')?.contains(labelCounter)).toBe(true);
+        expect(labelCounter.parentElement?.contains(labelInput(' 2').labels?.[0] ?? null)).toBe(true);
+        expect(describedIds(labelInput(' 2'))).toContain(labelCounter.id);
+        expect(within(dialog).getAllByText(/символов/)).toHaveLength(1);
+        expect(labelInput(' 1').getAttribute('aria-describedby')).toBeNull();
+        expect(dialog.textContent).not.toMatch(/байт/);
+    });
+    it('UI-041 shows the focused ingredient name counter in the Ингредиенты label row', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRow(user, 1, 'Мука', '1');
+        await user.click(within(dialog).getByRole('button', { name: 'Добавить ингредиент' }));
+        await fillRow(user, 2, 'Томаты', '2');
+        expect(dialog.textContent).not.toMatch(/символов/);
+        await user.click(nameInput(2));
+        const counter = within(dialog).getByText('6 / 30 символов');
+        expect(counter.parentElement?.contains(within(dialog).getByText('Ингредиенты'))).toBe(true);
+        expect(precedes(counter, nameInput(1))).toBe(true);
+        expect(classList(counter)).toContain('text-muted-foreground');
+        expect(describedIds(nameInput(2))).toContain(counter.id);
+        expect(nameInput(1).getAttribute('aria-describedby')).toBeNull();
+        await user.click(nameInput(1));
+        expect(within(dialog).getByText('4 / 30 символов')).toBeTruthy();
+        await user.click(quantityInput(2));
+        expect(dialog.textContent).not.toMatch(/символов/);
+        expect(nameInput(2).getAttribute('aria-describedby')).toBeNull();
+    });
+    it('UI-042 makes the description vertically resizable from a 118px minimum (class contract)', async () => {
+        open(); await createDialog();
+        const classes = classList(descriptionInput());
+        expect(classes).toEqual(expect.arrayContaining(['resize-y', 'h-[118px]', 'min-h-[118px]', 'w-full']));
+        expect(classes).not.toContain('resize-none');
+        expect(classes).not.toContain('resize');
+        expect(classes).not.toContain('field-sizing-content');
+    });
+    it('UI-043 always shows the Markdown helper below the description and above its error', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ description: 'Я'.repeat(1001) }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(descriptionInput().value).toHaveLength(1001));
+        const helper = within(dialog).getByText('Поддерживается Markdown');
+        expect(describedIds(descriptionInput())).toContain(helper.id);
+        expect(precedes(descriptionInput(), helper)).toBe(true);
+        expect(classList(helper)).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
+        expect(within(dialog).getByText('Краткое описание')).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        const error = await within(dialog).findByText('Описание слишком длинное.');
+        expect(precedes(helper, error)).toBe(true);
+        expect(describedIds(descriptionInput())).toEqual(expect.arrayContaining([helper.id, error.id]));
+        await user.click(descriptionInput());
+        expect(classList(within(dialog).getByText('1001 / 1000 символов'))).toContain('text-destructive');
+    });
+    it('UI-044 keeps title, ingredient name, link label and URL single-line with an ellipsis until focused (class contract)', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        for (const field of [titleInput(), nameInput(1), labelInput(), urlInput()]) {
+            expect(field.tagName).toBe('INPUT');
+            expect(classList(field)).toEqual(expect.arrayContaining(['h-11', 'truncate', 'focus:text-clip']));
+        }
+        await user.type(titleInput(), 'Ж'.repeat(50));
+        expect(titleInput().value).toBe('Ж'.repeat(50));
+    });
+    it.each([['a', ''], ['-', ''], [' ', ''], ['1,5,', '1,5'], ['1.5.', '1.5'], ['1,5.', '1,5'], ['123456', '12345']])(
+        'UI-045 typing "%s" into an empty quantity gives "%s"', async (typed, expected) => {
+            open(); const user = userEvent.setup();
+            await createDialog();
+            await user.type(quantityInput(1), typed);
+            expect(quantityInput(1).value).toBe(expected);
+        });
+    it('UI-045 filters pasted quantity text, cuts it to 5 characters and keeps the input attributes', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        expect(quantityInput(1).getAttribute('maxlength')).toBe('5');
+        expect(quantityInput(1).getAttribute('inputmode')).toBe('decimal');
+        await user.click(quantityInput(1));
+        await user.paste('12abc3.4.5');
+        expect(quantityInput(1).value).toBe('123.4');
+        await user.clear(quantityInput(1));
+        await user.paste('123456');
+        expect(quantityInput(1).value).toBe('12345');
+        await user.clear(quantityInput(1));
+        await user.paste('1,5');
+        await user.paste(',7');
+        expect(quantityInput(1).value).toBe('1,57');
+    });
+    it('UI-045 leaves the value and caret unchanged when a rejected character is typed inside the value', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.type(quantityInput(1), '15');
+        await user.keyboard('{ArrowLeft}');
+        await user.keyboard('a');
+        expect(quantityInput(1).value).toBe('15');
+        expect(quantityInput(1).selectionStart).toBe(1);
+        await user.keyboard(',');
+        expect(quantityInput(1).value).toBe('1,5');
+        await user.keyboard('{Home}.');
+        expect(quantityInput(1).value).toBe('1,5');
+        expect(quantityInput(1).selectionStart).toBe(0);
+    });
+    it('UI-039 UI-045 shows a stored quantity longer than 5 characters in full and saves it by the > 0 rule only', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1234.5, unit: 'гр' }] }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(quantityInput(1).value).toBe('1234,5'));
+        await user.type(quantityInput(1), '6');
+        expect(quantityInput(1).value).toBe('1234,5');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({
+            ingredients: [{ id: ingredientId, quantity: 1234.5, unit: 'гр' }]
+        })));
+        expect(screen.queryByText('Укажите количество больше нуля.')).toBeNull();
+    });
+    it('UI-039 UI-045 saves a stored over-length quantity shortened to a still over-length positive value', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1234.56, unit: 'гр' }] }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(quantityInput(1).value).toBe('1234,56'));
+        await user.type(quantityInput(1), '{Backspace}');
+        expect(quantityInput(1).value).toBe('1234,5');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({
+            ingredients: [{ id: ingredientId, quantity: 1234.5, unit: 'гр' }]
+        })));
+        expect(screen.queryByText('Укажите количество больше нуля.')).toBeNull();
+    });
+    it('UI-046 validates a non-empty link URL on blur without moving focus and ignores an empty one', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(urlInput());
+        await user.tab();
+        expect(within(dialog).queryByText(urlMessage)).toBeNull();
+        expect(urlInput().getAttribute('aria-invalid')).toBe('false');
+        await user.type(urlInput(), 'example.com');
+        expect(within(dialog).queryByText(urlMessage)).toBeNull();
+        await user.tab();
+        const message = within(dialog).getByText(urlMessage);
+        expect(urlInput().getAttribute('aria-invalid')).toBe('true');
+        expect(describedIds(urlInput())).toContain(message.id);
+        expect(precedes(urlInput(), message)).toBe(true);
+        expect(document.activeElement).toBe(labelInput());
+        expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+    it('UI-046 re-checks the URL on every change while the message is shown and clears it on the first valid value', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.type(urlInput(), 'ftp://x');
+        await user.tab();
+        expect(within(dialog).getByText(urlMessage)).toBeTruthy();
+        await user.type(urlInput(), '/y');
+        expect(within(dialog).getByText(urlMessage)).toBeTruthy();
+        expect(urlInput().getAttribute('aria-invalid')).toBe('true');
+        await user.type(urlInput(), 'http', { initialSelectionStart: 0, initialSelectionEnd: urlInput().value.length });
+        expect(urlInput().value).toBe('http');
+        expect(within(dialog).getByText(urlMessage)).toBeTruthy();
+        await user.type(urlInput(), '://example.com');
+        expect(within(dialog).queryByText(urlMessage)).toBeNull();
+        expect(urlInput().getAttribute('aria-invalid')).toBe('false');
+        expect(document.activeElement).toBe(urlInput());
+        expect(urlInput().value).toBe('http://example.com');
     });
 });

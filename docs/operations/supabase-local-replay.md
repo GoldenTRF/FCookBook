@@ -80,3 +80,25 @@ Expect different ingredient IDs, `quantity = 1` and `unit = 'ч\л'` for the two
 The storage migration initially produced two expected failures on the previous schema. Existing recipe data lacked separate quantity and unit, and an explicit quantity/unit save was rejected. Before cleanup, its test failed on the three remaining catalog relations. With both migrations present, all five checks passed with `BASELINE_TEST_CONTAINER=fcookbook-recipes-test-baseline node --test tests/supabase-baseline/auth-profiles.integration.mjs`.
 
 The editor test initially failed because typing requested the shared catalog. Five navigation and return-path checks failed because the old catalog was still accessible. The combined targeted run passed all 184 tests with `npx --no-install vitest run tests/adminIngredients.test.tsx tests/recipeService.test.ts tests/router.test.tsx tests/redirect.test.ts tests/navigation.test.tsx tests/recipeEditor.test.tsx tests/App.test.tsx tests/recipePages.test.tsx tests/adminUsers.test.tsx`. The real localhost browser flow and owner-run `npm test`, `npm run lint` and `npm run build` remain pending.
+
+## Character text limits
+
+Migration `20261209100000_count_text_limits_in_characters` counts recipe text limits in characters. It rewrites no data and adds no `NOT VALID` constraint. The validated table checks are a title of 1–100 characters, a description of up to 1000 and an ingredient name of 1–30. Every existing row satisfies them, because a character count never exceeds the old byte count. `save_recipe`, the only write path, enforces the product limits: title 1–50, description up to 1000, ingredient name 1–30 and link label up to 30. The 100-character title bound is a safety limit only, so deleting the author of a recipe with a longer legacy title still succeeds and clears `created_by`.
+
+Before applying it to an existing stack, list the rows over the new limits with this read-only query in local Studio. Only titles and labels can appear. Such a recipe stays readable, and deleting its author is unaffected. Saving it through the form is blocked until the title and label are shortened.
+
+```sql
+SELECT 'recipes.title' AS field, r.id::text AS row_ref, char_length(r.title) AS chars, 50 AS max_chars
+FROM public.recipes r WHERE char_length(r.title) > 50
+UNION ALL SELECT 'recipes.description', r.id::text, char_length(r.description), 1000
+FROM public.recipes r WHERE char_length(r.description) > 1000
+UNION ALL SELECT 'recipe_ingredients.name', i.recipe_id::text || '/' || i.id::text, char_length(i.name), 30
+FROM public.recipe_ingredients i WHERE char_length(i.name) > 30
+UNION ALL SELECT 'recipe_links.label', l.recipe_id::text || '/' || l.ordinal::text, char_length(l.label), 30
+FROM public.recipe_links l WHERE char_length(l.label) > 30
+ORDER BY 1, 2;
+```
+
+Copy the migrations and apply the pending version with the same `cp`, `migration up` and `migration list` commands as in the section above. Expect `20261209100000` in both columns. In the app, a title of 50 Cyrillic characters, a description of 1000 characters, and an ingredient name and link label of 30 Cyrillic characters each save. One more character in any of them is rejected.
+
+Against the unchanged schema the isolated baseline suite had 5 passing checks and 1 failure (`22023 Invalid recipe text`). The suite was then extended with author deletion for an over-limit recipe and the 100-character table bound. On 2026-12-09, in fresh isolated `postgres:17-alpine` containers, `BASELINE_TEST_CONTAINER=fcookbook-recipes-test-baseline node --test tests/supabase-baseline/auth-profiles.integration.mjs` gave 5 passing checks and 1 failure with the earlier `NOT VALID` 50-character title check (author deletion rejected by `recipes_title_check`), and 6 passing checks with the current migration. Local stack replay and staging application remain pending.

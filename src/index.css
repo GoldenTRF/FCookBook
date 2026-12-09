@@ -23,6 +23,9 @@
   --destructive: #A0352B;
   --border: #E9E1D5;
   --input: #9C8F7B;
+  --field-border: #E9E1D5;
+  --field-border-hover: #CCBFAC;
+  --field-border-active: #AEA18E;
   --ring: #66734F;
   --sidebar: #F1EBDD;
   --sidebar-foreground: #302B25;
@@ -50,6 +53,9 @@
   --destructive: #F4A398;
   --border: #403A32;
   --input: #81745F;
+  --field-border: #403A32;
+  --field-border-hover: #5A5246;
+  --field-border-active: #81745F;
   --ring: #A5B58A;
   --sidebar: #25221E;
   --sidebar-foreground: #EDE5D9;
@@ -76,6 +82,9 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field-border: var(--field-border);
+  --color-field-border-hover: var(--field-border-hover);
+  --color-field-border-active: var(--field-border-active);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

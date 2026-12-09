@@ -22,7 +22,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | `src/lib/supabase.ts` | The single browser SDK client, built from `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` |
 | `src/services/auth.ts` | Username mapping; sign-in, sign-up and sign-out; the user's own profile; complete paginated user listing; the `review_user` RPC |
 | `src/services/admin-users.ts` | Calls the server-side account deletion |
-| `src/services/recipes.ts`, `src/types/recipes.ts`, `src/lib/recipe-rules.ts` | Recipe contracts, UTF-8 validation, complete paginated listing, and the `get_recipe`, `save_recipe` and `delete_recipe` RPCs. A save that committed but whose canonical re-read failed is reported separately as `RecipeSavedReadError`. |
+| `src/services/recipes.ts`, `src/types/recipes.ts`, `src/lib/recipe-rules.ts` | Recipe contracts, character-limit validation (exported `*_MAX_LENGTH` constants), complete paginated listing, and the `get_recipe`, `save_recipe` and `delete_recipe` RPCs. A save that committed but whose canonical re-read failed is reported separately as `RecipeSavedReadError`. |
 | `src/contexts/AuthProvider.tsx`, `AuthContext`, `useAuth` | Session, verified profile, derived access, loading and error state, and request revision protection |
 | `src/lib/auth-rules.ts`, `auth-schemas.ts`, `auth-errors.ts` | Shared rules, Zod validation and safe Russian error messages |
 | `src/routes/auth-guards.tsx`, `src/lib/redirect.ts` | Route access for display and validated return destinations |
@@ -119,6 +119,7 @@ The migrations in `supabase/migrations` make up the complete application schema 
 | `20261208090000_describe_recipe_creator` | Adds a column description to `recipes.created_by` |
 | `20261208100000_scope_ingredients` | Creates recipe-owned `recipe_ingredients` and migrates existing memberships into it |
 | `20261208110000_remove_ingredient_catalog` | Drops the retired catalog, its archive tables and catalog RPCs |
+| `20261209100000_count_text_limits_in_characters` | Counts recipe text limits in characters. Validated table checks: title 1–100 (safety bound), description ≤ 1000, ingredient name 1–30. `save_recipe` enforces the product limits: title 1–50, description ≤ 1000, ingredient name 1–30, link label ≤ 30. No `NOT VALID` constraints |
 
 All tables have RLS enabled. Direct reads follow these rules:
 
