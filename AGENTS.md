@@ -43,6 +43,8 @@ Workflow for every task that changes code (steps 4-5 apply when a review runs un
 
 Owner-approved external skills (vendored with provenance in each `PROVENANCE.md`, installed 2026-12-09): `vercel-react-best-practices` and `web-design-guidelines` (UI), `supabase-postgres-best-practices` (data). Project skills and `AGENTS.md` win on conflict. External skills and MCP servers are added only with owner approval.
 
+Architect project skill (owner-approved 2026-12-09, [ADR 0013](docs/decisions/0013-user-facing-news-and-release-gate.md)): [release-news](.claude/skills/release-news/SKILL.md) drafts the user-facing "Новости" entry for a release whose contents are final; the owner approves the text before it is added to `src/content/news.ts` in a separate PR.
+
 The roster, role files and skills are owner-approved. Later changes to them are architecture decisions and need owner approval. Role files and skills hold working rules only; `AGENTS.md` and ADRs stay authoritative when they differ.
 
 ## Constraints

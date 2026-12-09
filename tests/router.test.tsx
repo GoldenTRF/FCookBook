@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { makeAuth, memberAuth, renderWithAuth } from './renderWithAuth';
@@ -6,6 +6,10 @@ import { makeProfile, makeSession } from './authFixtures';
 
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
+vi.mock('../src/content/news', () => ({ newsReleases: [
+    { version: '7.2.0', groups: [{ title: 'Тестовая группа', items: ['Тестовый пункт'] }] },
+    { version: '7.1.0', groups: [{ title: 'Другая группа', items: ['Другой пункт'] }] }
+] }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('../src/services/recipes', async () => {
     const { makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
@@ -29,8 +33,18 @@ describe('complete application route structure', () => {
         }
     });
 
+    // UI-001 (news-v2): the root renders the News page from the bundled changelog, not the placeholder.
+    it('UI-001 renders the News page at the approved member root', () => {
+        renderWithAuth(<AppRoutes />, memberAuth(), '/');
+        const main = within(screen.getByRole('main'));
+        expect(main.getByRole('heading', { level: 1, name: 'Новости' })).toBeTruthy();
+        expect(main.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['7.2.0 latest', '7.1.0']);
+        expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
+        expect(main.queryByText('FCookBook')).toBeNull();
+        expect(screen.getByTestId('location').textContent).toBe('/');
+    });
     it.each([
-        ['/', 'Новости', 'lucide-newspaper'], ['/random', 'Случайный рецепт', 'lucide-book-open']
+        ['/random', 'Случайный рецепт', 'lucide-book-open']
     ])('renders the approved member placeholder %s', (path, title, iconClass) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(screen.getByRole('main').querySelector(`svg.${iconClass}[aria-hidden="true"]`)).toBeTruthy();

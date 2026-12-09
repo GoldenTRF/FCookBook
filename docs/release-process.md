@@ -26,6 +26,19 @@ Test first and subsequent proposals before activation. Avoid a persistent releas
 
 Changelog sections (owner-approved 2026-12-09): `changelog-sections` makes every PR title type visible in the Release PR body and `CHANGELOG.md` — Features, Bug Fixes, Performance Improvements, Reverts, Code Refactoring, Documentation, Tests, Build System, Continuous Integration, Miscellaneous Chores — so technical changes are tracked alongside user-facing ones. The section types must match `scripts/validate-pr-title.mjs`; `tests/releaseConfig.test.ts` enforces this. Accepted consequence: Release Please skips a proposal only when the release notes are empty, so a period with only docs/chore/ci/refactor/test/build commits now produces a patch Release PR (for example 0.3.0 → 0.3.1). This supersedes the earlier "docs/chore → no release proposal" fixture result. Version bumps are unchanged: features and breaking changes bump minor before 1.0, everything else bumps patch. The owner may leave such a Release PR open until there is something worth releasing.
 
+### User-facing News gate
+
+Owner-approved 2026-12-09 ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)). Each released version needs a plain-language entry in `src/content/news.ts`, shown on the "Новости" page. `npm test` fails when the `package.json` version has no entry, so a Release PR stays red until the entry is merged. Procedure when a Release PR is ready to merge:
+
+1. Confirm that no other PR is planned for this release.
+2. Ask the agent to prepare the News entry (project skill `release-news`); review and edit the draft.
+3. Merge it as a separate PR titled `docs(news): add X.Y.Z notes`. Release Please refreshes the Release PR.
+4. Run the Release PR CI; it passes once the entry exists. Then merge the Release PR as before.
+
+Do not add an entry for a version before its Release PR contents are final: the gate checks presence, not completeness.
+
+Never merge a red Release PR. GitHub Free has no branch protection, so nothing prevents it. If a Release PR is merged without its entry, the pending candidate (`autorelease: pending`) fails `verify` on every later master push, nothing is published or proposed, and master CI stays red. No recovery procedure exists yet ([TD-14](technical-debt.md)); recovery is a separate owner-authorized operation.
+
 ### Workflow topology and credentials
 
 Implemented locally: ci.yml for PRs to master (including edited titles), master pushes and manual dispatch; verify.yml for reusable exact-revision checks. PR CI checks out the PR head SHA; push/manual CI checks the event SHA. The reusable workflow rejects non-full-SHA inputs before checkout and disables persisted checkout credentials. Node comes from `.nvmrc`; official checkout/setup-node actions are pinned to verified full commits. Concurrency cancels superseded same-PR runs and is absent from the reusable workflow, keeping future release callers separate. See [verification and hosted acceptance](verification/pr-ci-foundation-2026-12-03.md).
