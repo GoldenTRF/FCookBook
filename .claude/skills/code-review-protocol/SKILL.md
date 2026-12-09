@@ -13,17 +13,17 @@ description: Independent review protocol and report format for FCookBook changes
 
 ## Procedure
 
-1. Establish scope: `git status`, `git diff` against the base branch (or the commit range given), including untracked files and new tests. Read every changed file fully, not only hunks. Read the neighbors it touches (callers, tests, types).
-2. Read the task, acceptance criteria and the docs they point to. Build a checklist of requirements.
+1. Establish scope: `git status`, `git diff --stat` and `git diff` against the base branch (or the commit range given), including untracked files and new tests. Read changed files fully when small; for large files read the changed hunks with enough surrounding code to judge them. Read only the direct neighbors the change touches (callers, tests, types). Do not explore unrelated modules.
+2. Read the brief, its acceptance criteria and the documents it names. Use the ADR index (`docs/decisions/README.md`) to pick ADRs relevant to the changed areas; do not read the whole documentation set. Build a checklist of requirements.
 3. Walk the checklist: is each criterion implemented and covered by a test that would fail without the behavior?
 4. Review by these lenses:
    - **Security and authorization.** RLS, grants, RPC checks, `search_path`, secrets, client-trusted data, injection and XSS, unsafe URLs, exposed keys, service-role usage. Auth must stay enforced by the backend.
    - **Regressions.** Behavior change in code that was not meant to change, race conditions (stale responses, double submit, account switch), error and loading paths, compatibility with the previous frontend build during rollout, changed migrations that were already applied.
    - **Architecture.** Boundaries (components do not touch `supabase`; services hold data access; rules are pure), duplicated logic, wrong layer, new dependency or pattern without approval, scope creep, violations of KISS/DRY/SOLID that will cost real maintenance.
    - **Tests and TDD.** Tests assert observable behavior, cover failure and boundary cases, are not tautological or mirroring the implementation, were not weakened or skipped. Missing coverage for changed behavior is reportable. Red/Green evidence is present in the developer report.
-   - **Project constraints.** Russian UI, Warm/Cozy tokens, accessibility, mobile and desktop parity, owner execution rules (no heavy commands run, no commits or remote actions), documentation and ADR updates.
+   - **Project constraints.** Russian UI, Warm/Cozy tokens, accessibility, mobile and desktop parity, agent execution rules (summary-only output, no installs, commits or remote actions), documentation and ADR updates.
 5. Verify before reporting. For every candidate finding, locate the exact line and confirm the failure scenario by reading the code path. Drop anything you cannot substantiate.
-6. You may run lightweight checks (`git diff --check`, `git log`, a single focused test file relevant to the change). Heavy checks (full test, lint, build, database containers) are requested from the owner via the architect with the exact command.
+6. You may run `git diff --check`, `git log` and the tests or checks needed to confirm a finding, reading only summaries. Do not rerun the full gate unless a finding requires it; use the gate result from the developer or architect report.
 
 ## What goes in the report
 

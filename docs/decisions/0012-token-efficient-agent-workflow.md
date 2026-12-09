@@ -1,0 +1,28 @@
+# ADR 0012 — Token-efficient agent workflow
+
+Date 2026-12-09. Owner-approved. Documentation and agent configuration only.
+
+## Context
+
+The workflow in `AGENTS.md` sent every code change through a developer agent and then the `code-reviewer` agent. Each subagent starts cold. It re-read `AGENTS.md`, preloaded every listed skill (external ones included), restated the task, explored the repository again and returned a long report. The reviewer measured the change against the whole documentation set. Small tasks therefore cost as much context as large ones, while the safety value of the extra steps is concentrated in risky changes.
+
+## Decision
+
+1. **Risk tiers.** The architect assigns each code-changing task a tier and states it with a one-line reason in the brief; the owner may change it. When in doubt, the higher tier applies.
+   - **S** — copy, styling, layout or documentation within one area, no change to data access, authorization presentation, routing guards, services, SQL, scripts, configuration or dependencies. One executor: the architect directly, following the owning role file, or one developer. No `code-reviewer`; the architect checks the diff.
+   - **M** — a single-layer feature or fix without authorization, schema or release impact. One developer. `code-reviewer` runs when the change touches `src/services`, `src/contexts`, `src/routes`, a form that writes data, a shared component in `src/components/ui`, or when the architect judges it risky.
+   - **L** — authorization, RLS, grants, RPC, migrations, Edge Functions, secrets, release or CI, new dependencies, architectural decisions, or mixed UI and data contracts. The full workflow with `code-reviewer` is mandatory.
+   TDD, frozen UI specs and the agent execution rule apply to every tier unchanged.
+2. **Context on demand.** Agents do not re-read `AGENTS.md` when it is already in their context. The brief references files and sections instead of copying them; agents open other documents only for a concrete question. External skills are not preloaded; role files name when to read them.
+3. **Compact handoffs.** The brief contains: tier, goal, acceptance criteria or UI IDs, write scope, documents to read, focused test commands. Developers do not restate the brief; their first message carries only questions, conflicts or missing scenarios. Reports follow the short template in `project-tdd`.
+4. **Diff-scoped review.** The reviewer reads the diff, the changed files and their direct neighbours, the documents named in the brief and the ADRs it identifies as relevant through the ADR index. Documentation remains the standard.
+5. **Concise tool output.** Focused Vitest runs use `--reporter=agent`. Verbose output goes to the git-ignored `logs/` directory and is inspected only when needed. Exit codes are reported.
+6. **Bounded retries.** After two unsuccessful Green attempts for the same scenario, or the same failure recurring, the developer stops and escalates to the architect, who decides or escalates to the owner.
+7. **Agent execution rule.** On 2026-12-09 the owner lifted the 2026-12-04 restriction: agents may run the full test suite, lint, build, type checks and isolated database suites when the task needs them, reading only a summary of the output (log to `logs/`, exit code, tail or failures). The full gate runs once per task after the last behavioral change. Installs, dependency changes, deployment and remote operations still need owner authorization.
+8. **Models unchanged.** All agents keep the current model; the owner declined switching developers to a smaller model.
+
+## Consequences
+
+- Tier S tasks skip the separate reviewer. The architect remains accountable for checking the diff and the tests; mis-tiering is the main risk, mitigated by the "higher tier when in doubt" rule and owner override.
+- Reviewers see less documentation by default, so briefs must name the defining documents accurately.
+- Effect is to be measured with `/cost` on comparable tasks before and after adoption.

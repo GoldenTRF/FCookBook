@@ -16,7 +16,7 @@ The server is `figma-console-mcp` (MCP name `figma-console`, with its Desktop Br
 
 ## Procedure
 
-1. Read `AGENTS.md`, `docs/requirements.md` and the task. Read `src/index.css` (tokens) and the existing components that the design may reuse; the repository, not memory, decides REUSE, EXTEND or NEW.
+1. Read the task and the documents it names (`AGENTS.md` only if it is not already in your context). Read `src/index.css` (tokens) and the existing components that the design may reuse; the repository, not memory, decides REUSE, EXTEND or NEW.
 2. Read the design through the Bridge as described in the `figma-ui-spec` skill. Cover every frame and state in scope, mobile and desktop.
 3. If anything is ambiguous, missing or unmapped, stop and return the open questions with proposed defaults. Do not write the file yet.
 4. When there are no open items, check with Glob that `docs/ui-specs/<slug>.md` does not exist, then write it once with `Status: FROZEN` using the template in the skill.

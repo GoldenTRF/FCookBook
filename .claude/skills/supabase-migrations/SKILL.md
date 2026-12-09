@@ -38,7 +38,7 @@ The release workflow applies SQL **before** publishing the new frontend, so the 
 
 ## Tests
 
-- Database behavior is tested against a throwaway local PostgreSQL container (Docker), never a hosted project. Recipes suite: `node tests/recipes-db/run.mjs --container fcookbook-recipes-test-<suffix>`. Auth/profile baseline suite: `BASELINE_TEST_CONTAINER=<container> node --test tests/supabase-baseline/auth-profiles.integration.mjs`; container setup is in `tests/supabase-baseline/README.md`. These are heavy, so give the owner the exact commands and wait. The target guard rejects hosted databases; do not weaken it.
+- Database behavior is tested against a throwaway local PostgreSQL container (Docker), never a hosted project. Recipes suite: `node tests/recipes-db/run.mjs --container fcookbook-recipes-test-<suffix>`. Auth/profile baseline suite: `BASELINE_TEST_CONTAINER=<container> node --test tests/supabase-baseline/auth-profiles.integration.mjs`; container setup is in `tests/supabase-baseline/README.md`. Run them when needed under the execution rules in `project-tdd`, reading only summaries. The target guard rejects hosted databases; do not weaken it.
 - Cover: allowed path, denied path for each role (anonymous, pending, rejected, blocked, member, owner, other member, approved admin), boundary values of every CHECK, concurrency or atomicity for multi-row writes, and upgrade of pre-populated data when a table changes.
 - Script and workflow changes (`scripts/*.mjs`) have Vitest tests (`tests/stagingMigrations.test.ts`, `productionMigrations.test.ts`) and follow Red/Green.
 - Follow `project-tdd`.
