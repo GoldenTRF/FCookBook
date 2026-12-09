@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import type { BoundFunctions, queries } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { Route, Routes, useNavigate } from 'react-router';
@@ -511,8 +512,8 @@ describe('recipe detail M-15 checkable task list', () => {
         const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
         return { ...rendered, section: within(within(dialog).getByRole('region', { name: 'Описание' })) };
     }
-    const box = (section: ReturnType<typeof within>, name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
-    const states = (section: ReturnType<typeof within>, names: string[]) => names.map(name => box(section, name).checked);
+    const box = (section: BoundFunctions<typeof queries>, name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
+    const states = (section: BoundFunctions<typeof queries>, names: string[]) => names.map(name => box(section, name).checked);
     function expectNoRecipeWrites() {
         expect(service.updateRecipe).not.toHaveBeenCalled();
         expect(service.createRecipe).not.toHaveBeenCalled();
