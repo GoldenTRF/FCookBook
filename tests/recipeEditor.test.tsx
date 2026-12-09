@@ -49,6 +49,12 @@ const urlMessage = 'Введите ссылку, начинающуюся с htt
 const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent);
 // Focus must stay visible through the global :focus-visible outline (index.css); `outline-none` would remove it.
 const removesFocusOutline = (element: Element) => /(^|\s)outline-none(\s|$)/.test(element.className);
+// Issue #53: a successful save returns to the list (no dialog) and shows the success toast.
+async function expectListWithToast(message: string) {
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getAllByRole('status').some(element => element.textContent === message)).toBe(true);
+}
 const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 async function chooseCategories(user: User, ...names: string[]) {
@@ -353,7 +359,8 @@ describe('create dish V2 categories', () => {
         open(); const user = userEvent.setup();
         await createDialog();
         await user.click(categoryTrigger());
-        expect((await screen.findByRole('status')).textContent).toBe('Загрузка категорий…');
+        // The page also keeps an empty success-toast status region (issue #53), so select the loading status by its text.
+        expect(await screen.findByText('Загрузка категорий…', { selector: '[role="status"]' })).toBeTruthy();
         await act(async () => pending.reject(new Error('private categories')));
         expect((await screen.findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
         expect(document.body.textContent).not.toContain('private categories');
@@ -710,7 +717,7 @@ describe('create dish V2 validation and saving', () => {
         expect(nameInput(1).value).toBe('Томаты');
         expect(titleInput().matches(':disabled')).toBe(false);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        await expectListWithToast('Успешно создано');
         expect(service.createRecipe).toHaveBeenCalledTimes(2);
     });
     it('UI-023 explains a stale ingredient on edit and saves the corrected draft', async () => {
@@ -724,7 +731,7 @@ describe('create dish V2 validation and saving', () => {
         await user.click(screen.getByRole('button', { name: 'Удалить ингредиент «Мука»' }));
         await fillRow(user, 1, 'Корица', '1');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        await expectListWithToast('Успешно сохранено');
         expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, {
             title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
             ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }]
@@ -762,7 +769,7 @@ describe('create dish V2 validation and saving', () => {
         expect(dialog.isConnected).toBe(true);
         expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
         await act(async () => pending.resolve(makeRecipe()));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        await expectListWithToast('Успешно создано');
     });
     it('UI-025 refreshes the list when a pending save completes after leaving the form, without navigating', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
@@ -780,7 +787,7 @@ describe('create dish V2 validation and saving', () => {
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(screen.queryByRole('dialog')).toBeNull();
     });
-    it('UI-025 opens the saved detail and refreshes the list behind it', async () => {
+    it('UI-025 #53 returns to the refreshed list with the success toast instead of the detail', async () => {
         const saved = makeRecipe({ id: 'saved-recipe', title: 'Паста с томатами' });
         service.listRecipes.mockResolvedValueOnce([]).mockResolvedValue([saved]);
         service.createRecipe.mockResolvedValue(saved);
@@ -788,23 +795,19 @@ describe('create dish V2 validation and saving', () => {
         open(); const user = userEvent.setup();
         await fillRequired(user);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        expect(await screen.findByRole('dialog', { name: 'Паста с томатами' })).toBeTruthy();
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/saved-recipe');
+        await expectListWithToast('Успешно создано');
         const list = listHeading().parentElement as HTMLElement;
         expect(await within(list).findByText('Паста с томатами', { selector: 'a *' })).toBeTruthy();
         expect(service.listRecipes).toHaveBeenCalledTimes(2);
     });
-    it('UI-025 opens the saved recipe after a read failure without a second create', async () => {
+    it('UI-025 #53 treats a stored recipe whose re-read failed as created, without a second create', async () => {
         service.createRecipe.mockRejectedValue(new RecipeSavedReadError(recipeId, new Error('private reload')));
-        service.getRecipe.mockRejectedValueOnce(new Error('private reload')).mockResolvedValue(makeRecipe());
         open(); const user = userEvent.setup();
         await fillRequired(user);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`));
-        expect(await screen.findByRole('alert')).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Создать' })).toBeNull();
-        await user.click(screen.getByRole('button', { name: /Повторить/ }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        await expectListWithToast('Успешно создано');
+        expect(document.body.textContent).not.toContain('private reload');
+        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
     });
     it('UI-029 creates a complete recipe with the keyboard only', async () => {
@@ -854,7 +857,7 @@ describe('create dish V2 edit mode', () => {
             title: 'Новый пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
             ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }]
         }));
-        expect(await screen.findByRole('dialog', { name: 'Новый пирог' })).toBeTruthy();
+        await expectListWithToast('Успешно сохранено');
     });
     it('UI-016 UI-027 shows a stored fraction in Russian format and saves a renamed row by name', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1.5, unit: 'кг' }] }));

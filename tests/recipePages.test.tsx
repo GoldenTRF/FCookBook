@@ -178,7 +178,8 @@ describe('recipe list and detail', () => {
     });
     it('shows loading while list data is pending and a real empty state afterwards', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>[]>(); service.listRecipes.mockReturnValue(pending.promise);
-        open(); expect(await screen.findByRole('status')).toBeTruthy();
+        // The page also keeps an empty success-toast status region (issue #53), so select the loading status by its text.
+        open(); expect(await screen.findByText('Загрузка рецептов…', { selector: '[role="status"]' })).toBeTruthy();
         await act(async () => pending.resolve([]));
         expect(await screen.findByText(/Пока нет рецептов|Рецептов пока нет/)).toBeTruthy();
     });
