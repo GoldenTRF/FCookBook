@@ -16,7 +16,11 @@ before(() => {
     sql(container, readFileSync(new URL('./legacy.sql', import.meta.url), 'utf8'));
     const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
     // Missing feature migration intentionally proceeds to observable capability assertions.
-    for (const name of existsSync(dir) ? readdirSync(dir).filter(name => /^\d+.*recipe.*\.sql$/.test(name)).sort() : []) {
+    // This suite covers the shared ingredient catalog API, which 20261208100000 replaced. Later migrations are
+    // replayed by tests/supabase-baseline/auth-profiles.integration.mjs (through 20261209100000 and
+    // 20261209140000), tests/recipes-db/groups.integration.mjs and tests/update-notification-db (all of them).
+    const catalogEra = name => /^\d+.*recipe.*\.sql$/.test(name) && name < '20261208100000';
+    for (const name of existsSync(dir) ? readdirSync(dir).filter(catalogEra).sort() : []) {
         sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
         if (name === '20261204000100_recipes.sql') {
             sql(container, `BEGIN; INSERT INTO public.ingredients (id, name) VALUES ('${flourId}', '${upgradeRows[0]}'),(gen_random_uuid(), '${upgradeRows[1]}');

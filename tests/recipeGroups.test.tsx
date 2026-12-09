@@ -1,0 +1,315 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecipesPage } from '../src/pages/recipes/RecipesPage';
+import { recipeService } from '../src/services/recipes';
+import type { RecipeGroup } from '../src/types/recipes';
+import { categories, makeRecipe, recipeId } from './recipeFixtures';
+import { deferred, makeProfile } from './authFixtures';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
+
+// Spec: docs/ui-specs/recipe-groups.md (frozen), UI-051 ... UI-066; UI-064 is the data contract (service tests).
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+} }));
+const service = vi.mocked(recipeService);
+type User = ReturnType<typeof userEvent.setup>;
+
+// Default groups of every user in position order (ADR 0014); ids must be UUIDs for the draft schema.
+const groups: RecipeGroup[] = [
+    { id: '00000000-0000-4000-8000-000000000001', name: 'На неделю' },
+    { id: '00000000-0000-4000-8000-000000000002', name: 'Любимые' },
+    { id: '00000000-0000-4000-8000-000000000003', name: 'Для гостей' },
+    { id: '00000000-0000-4000-8000-000000000004', name: 'Попробовать' }
+];
+const [week, favourite] = groups;
+const adminAuth = () => memberAuth({ profile: makeProfile({ id: 'admin-1', role: 'admin' }), isAdmin: true });
+const otherMemberAuth = () => memberAuth({ profile: makeProfile({ id: 'other' }) });
+
+function open(path: string, auth = memberAuth()) {
+    return renderWithAuth(<Routes>
+        <Route path="/recipes" element={<RecipesPage />} />
+        <Route path="/recipes/new" element={<RecipesPage editor />} />
+        <Route path="/recipes/:id" element={<RecipesPage />} />
+        <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
+    </Routes>, auth, path);
+}
+const editPath = `/recipes/${recipeId}/edit`;
+const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
+const editDialog = () => screen.findByRole('dialog', { name: 'Редактировать блюдо' });
+const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
+const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' });
+const groupsTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Группы, выбрано: \d+$/ });
+const queryGroupsTrigger = () => screen.queryByRole('button', { name: /^Группы, выбрано: \d+$/ });
+const categoryTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Категория, выбрано: \d+$/ });
+const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+    .map(id => document.getElementById(id)?.textContent);
+const hasPaletteColor = (element: Element) => [element, ...element.querySelectorAll('*')].some(node =>
+    /#[0-9a-f]{3,8}\b|\b(?:bg|text|border|fill)-(?:red|green|blue|gray|zinc|neutral|stone|slate|amber|orange|yellow|lime|emerald)-\d/i
+        .test(node.getAttribute('class') ?? ''));
+
+async function chooseCategory(user: User, name: string) {
+    await user.click(categoryTrigger());
+    await user.click(await screen.findByRole('option', { name }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+}
+async function chooseGroups(user: User, ...names: string[]) {
+    await user.click(groupsTrigger());
+    for (const name of names) await user.click(await screen.findByRole('option', { name }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+}
+async function fillRequired(user: User) {
+    await user.type(titleInput(), 'Паста');
+    await chooseCategory(user, 'Первое');
+    await user.type(screen.getByRole('textbox', { name: 'Название ингредиента 1' }), 'Томаты');
+    await user.type(screen.getByRole('textbox', { name: 'Количество 1' }), '2');
+}
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    service.listCategories.mockResolvedValue(categories);
+    service.listGroups.mockResolvedValue(groups);
+    service.listRecipes.mockResolvedValue([makeRecipe()]);
+    service.getRecipe.mockResolvedValue(makeRecipe());
+    service.createRecipe.mockResolvedValue(makeRecipe());
+    service.updateRecipe.mockResolvedValue(makeRecipe());
+});
+
+describe('recipe groups in the form', () => {
+    it('UI-051 UI-052 UI-065 shows the groups block in a new recipe between the description and the category block', async () => {
+        open('/recipes/new');
+        const dialog = await createDialog();
+        const groupsBlock = within(dialog).getByRole('group', { name: 'Положить в группу' });
+        const categoryBlock = within(dialog).getByRole('group', { name: 'Выберите категорию' });
+        expect(within(groupsBlock).getByRole('button', { name: 'Группы, выбрано: 0' })).toBe(groupsTrigger());
+        expect(within(categoryBlock).getByRole('button', { name: 'Категория, выбрано: 0' })).toBe(categoryTrigger());
+        const order = [descriptionInput(), within(dialog).getByText('Положить в группу'), groupsTrigger(),
+            within(dialog).getByText('Выберите категорию'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
+        for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
+        expect(groupsBlock.parentElement?.className).toContain('gap-4');
+        expect(groupsBlock.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2']));
+        // The group list is read only when the menu opens.
+        expect(service.listGroups).not.toHaveBeenCalled();
+    });
+    it('UI-053 labels the category block with "Выберите категорию *" and places the error between heading and trigger', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        const dialog = await createDialog();
+        const heading = within(dialog).getByText('Выберите категорию');
+        const label = heading.parentElement as HTMLElement;
+        expect(label.textContent).toBe('Выберите категорию *');
+        expect(within(label).getByText('*').getAttribute('aria-hidden')).toBe('true');
+        expect(label.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm/5', 'font-medium']));
+        await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+        const error = await within(dialog).findByText('Выберите хотя бы одну категорию.');
+        expect(precedes(label, error) && precedes(error, categoryTrigger())).toBe(true);
+        expect(describedText(categoryTrigger())).toEqual(['Обязательное поле', 'Выберите хотя бы одну категорию.']);
+    });
+    it('UI-054 UI-055 heads the groups block without a marker and shows the trigger like the category trigger', async () => {
+        open('/recipes/new');
+        const dialog = await createDialog();
+        const label = within(dialog).getByText('Положить в группу').parentElement as HTMLElement;
+        expect(label.textContent).toBe('Положить в группу');
+        expect(label.closest('[role="group"]')?.textContent).not.toContain('*');
+        expect(label.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm/5', 'font-medium']));
+        const trigger = groupsTrigger();
+        expect(trigger.textContent).toBe('Группы0');
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        expect(trigger.hasAttribute('aria-required')).toBe(false);
+        expect(trigger.hasAttribute('aria-invalid')).toBe(false);
+        expect(describedText(trigger)).toEqual([]);
+        expect(trigger.className).toBe(categoryTrigger().className);
+    });
+    it('UI-056 lists the groups in order and toggles them while the menu stays open; Escape returns to the trigger', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        await user.click(groupsTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
+        expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(['На неделю', 'Любимые', 'Для гостей', 'Попробовать']);
+        await user.click(within(listbox).getByRole('option', { name: 'На неделю' }));
+        await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
+        expect(listbox.isConnected).toBe(true);
+        expect(within(listbox).getByRole('option', { name: 'На неделю' }).getAttribute('aria-selected')).toBe('true');
+        expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Группы, выбрано: 2' }).getAttribute('aria-expanded')).toBe('true');
+        await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
+        expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('false');
+        expect(groupsTrigger().textContent).toBe('Группы1');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Группы, выбрано: 1' }));
+    });
+    it('UI-056 opens by keyboard with focus on the first option and moves with arrows', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        groupsTrigger().focus();
+        await user.keyboard('{Enter}');
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        await waitFor(() => expect(document.activeElement).toBe(within(listbox).getByRole('option', { name: 'На неделю' })));
+        await user.keyboard('{ArrowDown} ');
+        expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('true');
+    });
+    it('UI-057 shows loading, then the read error with a working retry inside the menu', async () => {
+        const pending = deferred<RecipeGroup[]>();
+        service.listGroups.mockReturnValueOnce(pending.promise).mockResolvedValue(groups);
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        await user.click(groupsTrigger());
+        expect(await screen.findByText('Загрузка групп…', { selector: '[role="status"]' })).toBeTruthy();
+        await act(async () => pending.reject(new Error('private groups')));
+        expect((await screen.findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
+        expect(document.body.textContent).not.toContain('private groups');
+        expect(groupsTrigger().textContent).toBe('Группы0');
+        await user.click(screen.getByRole('button', { name: 'Повторить' }));
+        expect(await screen.findByRole('option', { name: 'Любимые' })).toBeTruthy();
+        expect(service.listGroups).toHaveBeenCalledTimes(2);
+    });
+    it('UI-057 UI-059 shows "Групп пока нет" for no groups and still saves with an empty group list', async () => {
+        service.listGroups.mockResolvedValue([]);
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        await user.click(groupsTrigger());
+        const empty = await screen.findByText('Групп пока нет');
+        expect(empty.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
+        expect(screen.queryAllByRole('option')).toHaveLength(0);
+        await user.keyboard('{Escape}');
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ group_ids: [] })));
+    });
+    it('UI-058 saves a new recipe with the selected groups in list order', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        await fillRequired(user);
+        await chooseGroups(user, 'Любимые', 'На неделю');
+        expect(groupsTrigger().textContent).toBe('Группы2');
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
+        expect(new Set(service.createRecipe.mock.calls[0][0].group_ids)).toEqual(new Set([favourite.id, week.id]));
+    });
+    it('UI-058 prefills the own recipe groups and saves the changed selection, [] after removing the last one', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ groups: [favourite] }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(groupsTrigger().textContent).toBe('Группы1'));
+        await user.click(groupsTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('true');
+        expect(within(listbox).getByRole('option', { name: 'На неделю' }).getAttribute('aria-selected')).toBe('false');
+        await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [] })));
+    });
+    it('UI-058 saves the unchanged prefilled groups of the own recipe', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ groups: [week, favourite] }));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(groupsTrigger().textContent).toBe('Группы2'));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [week.id, favourite.id] })));
+        expect(service.listGroups).not.toHaveBeenCalled();
+    });
+    it('UI-051 UI-052 UI-058 hides groups from an administrator editing another user\'s recipe and sends no group list', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ created_by: 'member-1', groups: [] }));
+        open(editPath, adminAuth()); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
+        expect(within(dialog).queryByText('Положить в группу')).toBeNull();
+        expect(queryGroupsTrigger()).toBeNull();
+        const order = [descriptionInput(), within(dialog).getByText('Выберите категорию'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
+        for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
+        expect(service.updateRecipe.mock.calls[0][1].group_ids ?? null).toBeNull();
+        expect(service.listGroups).not.toHaveBeenCalled();
+    });
+    it('UI-051 shows the groups block to an administrator editing the own recipe', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ created_by: 'admin-1' }));
+        open(editPath, adminAuth());
+        await editDialog();
+        expect(await screen.findByRole('button', { name: 'Группы, выбрано: 0' })).toBeTruthy();
+    });
+    it('UI-059 never validates groups and keeps focus-on-first-error on the title', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+        await within(dialog).findByText('Выберите хотя бы одну категорию.');
+        const groupsBlock = within(dialog).getByRole('group', { name: 'Положить в группу' });
+        expect(groupsBlock.textContent).toBe('Положить в группуГруппы0');
+        expect(groupsTrigger().hasAttribute('aria-invalid')).toBe(false);
+        expect(document.activeElement).toBe(titleInput());
+    });
+    it('UI-060 disables the groups trigger while saving and opens nothing', async () => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        await fillRequired(user);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await screen.findByRole('button', { name: 'Сохранение…' });
+        expect(groupsTrigger().matches(':disabled')).toBe(true);
+        await user.click(groupsTrigger());
+        expect(screen.queryByRole('listbox')).toBeNull();
+        await act(async () => pending.resolve(makeRecipe()));
+    });
+    it('UI-065 tabs from the description to the groups trigger, then to the category trigger', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        descriptionInput().focus();
+        await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
+        await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
+    });
+    it('UI-066 uses no hex or palette colours in the groups and category blocks', async () => {
+        open('/recipes/new'); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(groupsTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        for (const element of [within(dialog).getByRole('group', { name: 'Положить в группу' }),
+            within(dialog).getByRole('group', { name: 'Выберите категорию' }), listbox.parentElement as HTMLElement]) {
+            expect(hasPaletteColor(element)).toBe(false);
+        }
+    });
+});
+
+describe('recipe groups in the detail', () => {
+    async function openDetail(recipe = makeRecipe(), auth = memberAuth()) {
+        service.getRecipe.mockResolvedValue(recipe);
+        open(`/recipes/${recipeId}`, auth);
+        return screen.findByRole('dialog', { name: recipe.title });
+    }
+    it('UI-061 UI-062 shows the own recipe groups as pills between Описание and Категории', async () => {
+        const dialog = await openDetail(makeRecipe({ groups: [week, favourite] }));
+        const headings = within(dialog).getAllByRole('heading');
+        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
+        expect(headings.slice(1).every(heading => heading.tagName === 'H3')).toBe(true);
+        const section = within(dialog).getByRole('region', { name: 'Группы' });
+        const items = within(within(section).getByRole('list')).getAllByRole('listitem');
+        expect(items.map(item => item.textContent)).toEqual(['На неделю', 'Любимые']);
+        const categoryPill = within(within(dialog).getByRole('region', { name: 'Категории' })).getAllByRole('listitem')[0];
+        for (const item of items) expect(item.className).toBe(categoryPill.className);
+        expect(within(section).getByRole('heading').className).toBe(within(within(dialog).getByRole('region', { name: 'Категории' })).getByRole('heading').className);
+        expect(service.listGroups).not.toHaveBeenCalled();
+    });
+    it('UI-063 shows "Группы не выбраны" for the own recipe without groups', async () => {
+        const dialog = await openDetail(makeRecipe({ groups: [] }));
+        const section = within(dialog).getByRole('region', { name: 'Группы' });
+        expect(section.textContent).toBe('ГруппыГруппы не выбраны');
+        expect(within(section).queryByRole('list')).toBeNull();
+        expect(within(section).getByText('Группы не выбраны').className.split(/\s+/))
+            .toEqual(expect.arrayContaining(['text-xs', 'font-medium', 'text-muted-foreground']));
+    });
+    it.each([
+        ['another member', otherMemberAuth],
+        ['an administrator', adminAuth]
+    ])('UI-051 UI-061 hides the Группы section from %s viewing someone else\'s recipe', async (_label, auth) => {
+        const dialog = await openDetail(makeRecipe({ created_by: 'member-1' }), auth());
+        expect(within(dialog).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Категории', 'Ингредиенты', 'Ссылки']);
+        expect(within(dialog).queryByRole('region', { name: 'Группы' })).toBeNull();
+    });
+});

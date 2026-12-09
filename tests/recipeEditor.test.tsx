@@ -12,7 +12,7 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 // requirements are asserted through structure (what scrolls, DOM order) and the documented
 // breakpoint classes, not pixels.
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
+    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
@@ -37,6 +37,7 @@ const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', 
 // Issue #55: one bordered frame around the description tabs, toolbar and textarea (or preview).
 const descriptionFrame = () => screen.getByRole('tablist').closest<HTMLElement>('[data-slot="markdown-field"]');
 const categoryTrigger = () => screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ });
+const groupsTrigger = () => screen.getByRole('button', { name: /^Группы, выбрано: \d+$/ });
 const nameInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Название ингредиента ${row}` });
 const quantityInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Количество ${row}` });
 const unitTrigger = (row: number) => screen.getByRole('button', { name: `Единица измерения ${row}` });
@@ -203,11 +204,13 @@ describe('create dish V2 container', () => {
 });
 
 describe('create dish V2 fields', () => {
-    it('UI-006 orders the blocks without headings, chips or a link preview', async () => {
+    // recipe-groups UI-052 supersedes the UI-006 order: the groups block and the "Выберите категорию *" heading follow the description.
+    it('UI-006 recipe-groups UI-052 orders the blocks without chips or a link preview', async () => {
         open(editPath);
         const dialog = await editDialog();
         await waitFor(() => expect(titleInput().value).toBe('Пирог'));
-        const order = [titleInput(), descriptionInput(), categoryTrigger(), within(dialog).getByText('Ингредиенты'), nameInput(1),
+        const order = [titleInput(), descriptionInput(), groupsTrigger(), within(dialog).getByText('Выберите категорию'), categoryTrigger(),
+            within(dialog).getByText('Ингредиенты'), nameInput(1),
             within(dialog).getByRole('button', { name: 'Добавить ингредиент' }), within(dialog).getByRole('textbox', { name: 'Ссылка на рецепт' }),
             within(dialog).getByRole('button', { name: 'Добавить ссылку' })];
         for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
@@ -518,7 +521,7 @@ describe('create dish V2 ingredients', () => {
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith({
             title: 'Паста с томатами', description: '', category_ids: ['first-course'],
-            ingredients: [{ name: 'Томаты', quantity: 2, unit: 'шт' }, { name: 'Соль', quantity: 1, unit: 'гр' }], links: []
+            ingredients: [{ name: 'Томаты', quantity: 2, unit: 'шт' }, { name: 'Соль', quantity: 1, unit: 'гр' }], links: [], group_ids: []
         }));
     });
     it('UI-017 shows the ingredients error and marks the entry row when only empty rows exist', async () => {
@@ -757,7 +760,8 @@ describe('create dish V2 validation and saving', () => {
         await expectListWithToast('Успешно сохранено');
         expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, {
             title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
-            ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }]
+            ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }],
+            group_ids: []
         });
     });
     it('UI-023 maps a server duplicate-name rejection to the safe save message', async () => {
@@ -839,6 +843,8 @@ describe('create dish V2 validation and saving', () => {
         await waitFor(() => expect(document.activeElement).toBe(titleInput()));
         await user.keyboard('Суп');
         await tabToDescription(user); await user.keyboard('Горячий');
+        // recipe-groups UI-065: the groups trigger sits between the description and the category trigger.
+        await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
         await user.keyboard('{Enter}');
         const first = await screen.findByRole('option', { name: 'Завтрак' });
@@ -852,7 +858,7 @@ describe('create dish V2 validation and saving', () => {
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith({
             title: 'Суп', description: 'Горячий', category_ids: ['drink'],
-            ingredients: [{ name: 'Вода', quantity: 1.5, unit: 'шт' }], links: []
+            ingredients: [{ name: 'Вода', quantity: 1.5, unit: 'шт' }], links: [], group_ids: []
         }));
     });
 });
@@ -878,7 +884,8 @@ describe('create dish V2 edit mode', () => {
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, {
             title: 'Новый пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
-            ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }]
+            ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }],
+            group_ids: []
         }));
         await expectListWithToast('Успешно сохранено');
     });
@@ -1354,13 +1361,14 @@ describe('issue #55 Markdown controls', () => {
         await user.keyboard(' ');
         expect(descriptionInput().value).toBe('Мука\nСоль');
     });
-    it('M-11 corrected UI-029 tab order: title, Текст tab, toolbar, textarea, category', async () => {
+    it('M-11 corrected UI-029 tab order: title, Текст tab, toolbar, textarea, groups (recipe-groups UI-065), category', async () => {
         open(); const user = userEvent.setup();
         await createDialog();
         await waitFor(() => expect(document.activeElement).toBe(titleInput()));
         await user.tab(); expect(document.activeElement).toBe(textTab());
         await user.tab(); expect(formatToolbar()?.contains(document.activeElement)).toBe(true);
         await user.tab(); expect(document.activeElement).toBe(descriptionInput());
+        await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
         textTab().focus();
         await user.keyboard('{ArrowRight}');

@@ -11,7 +11,7 @@ import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
+    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
@@ -248,10 +248,11 @@ describe('recipe detail V2', () => {
         const dialog = await openDetail(makeRecipe({ description: '' }));
         expect(within(dialog).getByText('Описание не добавлено')).toBeTruthy();
     });
+    // recipe-groups UI-061 supersedes the UI-006 order for the viewer's own recipe: "Группы" follows "Описание".
     it('UI-006 and UI-017 stack sections in order with headings below the dialog title', async () => {
         const dialog = await openDetail();
         const headings = within(dialog).getAllByRole('heading');
-        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Категории', 'Ингредиенты', 'Ссылки']);
+        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
         expect(headings.slice(1).every(heading => heading.tagName === 'H3')).toBe(true);
     });
     it('UI-008 shows categories as a list of pills, not removable chips', async () => {

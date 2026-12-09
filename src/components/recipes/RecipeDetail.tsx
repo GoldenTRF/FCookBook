@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { recipeService } from '@/services/recipes';
 import type { Recipe } from '@/types/recipes';
-import { CategoryPills, IngredientRows, ReadError, RecipeLinks } from './recipe-ui';
+import { IngredientRows, NamePills, ReadError, RecipeLinks } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
 import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
 import { recipeScopes } from './recipe-scope';
@@ -48,10 +48,14 @@ function RecipeContent({ recipe, listPath, onDeleted }: { recipe: Recipe; listPa
     const { profile } = useAuth();
     const navigate = useNavigate();
     const allowed = canModifyRecipe(profile, recipe.created_by);
+    // Groups are personal: shown only to the recipe's creator, administrators included (recipe-groups UI-051, ADR 0014).
+    const own = recipe.created_by !== null && recipe.created_by === profile?.id;
     return <>
         <ScrollBody><div className="flex flex-col gap-5">
             <section aria-label="Описание" className="flex flex-col gap-1"><h3 className={`${sectionHeading} text-muted-foreground`}>Описание</h3>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
-            <section aria-label="Категории" className="flex flex-col gap-2"><h3 className={sectionHeading}>Категории</h3><CategoryPills categories={recipe.categories} /></section>
+            {own && <section aria-label="Группы" className="flex flex-col gap-2"><h3 className={sectionHeading}>Группы</h3>{recipe.groups.length > 0
+                ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
+            <section aria-label="Категории" className="flex flex-col gap-2"><h3 className={sectionHeading}>Категории</h3><NamePills items={recipe.categories} /></section>
             <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ингредиенты</h3><IngredientRows ingredients={recipe.ingredients} /></section>
             <section aria-label="Ссылки" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ссылки</h3><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
         </div></ScrollBody>

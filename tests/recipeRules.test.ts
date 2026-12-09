@@ -134,6 +134,24 @@ describe('recipe domain contracts', () => {
     });
 });
 
+describe('recipe group selection in the draft', () => {
+    const groupA = '40000000-0000-4000-8000-00000000000a';
+    const groupB = '40000000-0000-4000-8000-00000000000b';
+    it.each([
+        ['absent', undefined], ['null', null], ['empty', []], ['two groups in the given order', [groupB, groupA]]
+    ])('accepts a %s group selection unchanged', (_label, group_ids) => {
+        expect(recipeDraftSchema.parse(draft({ group_ids })).group_ids).toEqual(group_ids);
+    });
+    it.each([
+        ['a non-UUID', ['week']],
+        ['a duplicate', [groupA, groupA]],
+        ['a duplicate differing in letter case', [groupA, groupA.toUpperCase()]],
+        ['a non-array', groupA]
+    ])('rejects %s in the group selection', (_label, group_ids) => {
+        expect(recipeDraftSchema.safeParse({ ...draft(), group_ids }).success).toBe(false);
+    });
+});
+
 describe('recipe link URL predicate', () => {
     it.each([
         'https://example.test', 'HTTP://example.test/path?q=1#x', 'http://example.test/🍰', ' https://example.test ',

@@ -102,3 +102,18 @@ ORDER BY 1, 2;
 Copy the migrations and apply the pending version with the same `cp`, `migration up` and `migration list` commands as in the section above. Expect `20261209100000` in both columns. In the app, a title of 50 Cyrillic characters, a description of 1000 characters, and an ingredient name and link label of 30 Cyrillic characters each save. One more character in any of them is rejected.
 
 Against the unchanged schema the isolated baseline suite had 5 passing checks and 1 failure (`22023 Invalid recipe text`). The suite was then extended with author deletion for an over-limit recipe and the 100-character table bound. On 2026-12-09, in fresh isolated `postgres:17-alpine` containers, `BASELINE_TEST_CONTAINER=fcookbook-recipes-test-baseline node --test tests/supabase-baseline/auth-profiles.integration.mjs` gave 5 passing checks and 1 failure with the earlier `NOT VALID` 50-character title check (author deletion rejected by `recipes_title_check`), and 6 passing checks with the current migration. Local stack replay and staging application remain pending.
+
+## Personal recipe groups
+
+Migration `20261209140000_recipe_groups` ([ADR 0014](../decisions/0014-personal-recipe-groups.md)) adds `recipe_groups` and `recipe_group_memberships`, seeds the groups "На неделю", "Любимые", "Для гостей" and "Попробовать" for every existing profile and, through an `AFTER INSERT` trigger on `public.profiles`, for every new one. It adds the overload `save_recipe(..., p_group_ids uuid[])` and the field `groups` of `get_recipe`. The previous six-argument `save_recipe` becomes a wrapper that never changes groups, so the previous frontend keeps working. No existing row is rewritten.
+
+Verify it in a disposable container (no network, guarded name) before applying it to a stack:
+
+```zsh
+docker run --detach --rm --name fcookbook-recipes-test-groups --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-groups pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-groups.mjs --container fcookbook-recipes-test-groups
+docker stop fcookbook-recipes-test-groups
+```
+
+Expect 8 passing checks. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section and expect `20261209140000` in both columns. After that, every profile has exactly four groups: `SELECT owner_id, count(*) FROM public.recipe_groups GROUP BY owner_id HAVING count(*) <> 4;` in local Studio returns no rows.

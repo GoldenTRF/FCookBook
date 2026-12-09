@@ -6,6 +6,9 @@ function draft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
     return { ...makeDraft(), ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], ...overrides };
 }
 
+const groupA = '40000000-0000-4000-8000-00000000000a';
+const groupB = '40000000-0000-4000-8000-00000000000b';
+
 const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
@@ -133,10 +136,39 @@ describe('recipe browser service', () => {
                     { name: 'Корица', quantity: 0.5, unit: 'ч/л' },
                     mode === 'create' ? { name: 'Мука', quantity: 2, unit: 'гр' } : { id: ingredientId, quantity: 2, unit: 'ч\\л' }
                 ],
-                p_links: value.links }],
+                p_links: value.links, p_group_ids: null }],
             ['get_recipe', { p_recipe_id: recipeId }]
         ]);
         expect(sdk.from).not.toHaveBeenCalled();
+    });
+    it.each([
+        ['create', 'absent', undefined, null], ['update', 'absent', undefined, null],
+        ['create', 'null', null, null], ['update', 'null', null, null],
+        ['create', 'empty', [], []], ['update', 'empty', [], []],
+        ['create', 'listed', [groupB, groupA], [groupB, groupA]], ['update', 'listed', [groupB, groupA], [groupB, groupA]]
+    ] as const)('on %s sends an %s group selection as p_group_ids', async (mode, _label, group_ids, expected) => {
+        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: makeRecipe(), error: null });
+        const value = draft({ group_ids: group_ids === undefined || group_ids === null ? group_ids : [...group_ids] });
+        await (mode === 'create' ? recipeService.createRecipe(value) : recipeService.updateRecipe(recipeId, value));
+        expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe', expect.objectContaining({
+            p_recipe_id: mode === 'create' ? null : recipeId, p_group_ids: expected
+        }));
+    });
+    it('rejects a duplicate group selection before calling the backend', async () => {
+        await expect(recipeService.createRecipe(draft({ group_ids: [groupA, groupA] }))).rejects.toThrow();
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('returns the caller groups of the recipe from the detail read', async () => {
+        const groups = [{ id: groupA, name: 'На неделю' }, { id: groupB, name: 'Любимые' }];
+        sdk.rpc.mockResolvedValue({ data: makeRecipe({ groups }), error: null });
+        expect((await recipeService.getRecipe(recipeId))?.groups).toEqual(groups);
+    });
+    it.each([
+        ['missing groups', undefined], ['null groups', null], ['a null group', [null]],
+        ['a group without a name', [{ id: groupA }]], ['a numeric group id', [{ id: 1, name: 'Любимые' }]]
+    ])('rejects a detail with %s', async (_label, groups) => {
+        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), groups }, error: null });
+        await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe groups are malformed');
     });
     it.each([
         ['zero quantity', { name: 'Корица', quantity: 0, unit: 'шт' }],
@@ -178,6 +210,37 @@ describe('recipe browser service', () => {
     it('propagates rejected deletion without claiming success', async () => {
         const error = new Error('denied'); sdk.rpc.mockResolvedValue({ data: null, error });
         await expect(recipeService.deleteRecipe(recipeId)).rejects.toBe(error);
+    });
+});
+
+describe('recipe groups', () => {
+    it('lists the caller groups in the order the backend returns them by position', async () => {
+        const groups = [{ id: groupB, name: 'На неделю' }, { id: groupA, name: 'Любимые' }];
+        const query = queryPages([page(groups)]);
+        expect(await recipeService.listGroups()).toEqual(groups);
+        expect(sdk.from).toHaveBeenCalledWith('recipe_groups');
+        expect(query.select).toHaveBeenCalledWith('id,name', { count: 'exact' });
+        expect(query.order.mock.calls).toEqual([['position', { ascending: true }]]);
+        expect(query.range.mock.calls).toEqual([[0, 99]]);
+        expect(query.eq).not.toHaveBeenCalled();
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('collects every page of groups', async () => {
+        queryPages([page([{ id: groupA, name: 'На неделю' }], 2), page([{ id: groupB, name: 'Любимые' }], 2)]);
+        expect((await recipeService.listGroups()).map(({ id }) => id)).toEqual([groupA, groupB]);
+    });
+    it('returns an empty list only when the backend confirms zero groups', async () => {
+        queryPages([page([], 0)]);
+        expect(await recipeService.listGroups()).toEqual([]);
+    });
+    it('propagates a backend error', async () => {
+        const error = new Error('denied');
+        queryPages([{ data: null, count: null, error }]);
+        await expect(recipeService.listGroups()).rejects.toBe(error);
+    });
+    it('rejects a read without a count', async () => {
+        queryPages([page([{ id: groupA, name: 'На неделю' }], null)]);
+        await expect(recipeService.listGroups()).rejects.toThrow('Listing could not be completed');
     });
 });
 
