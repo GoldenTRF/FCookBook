@@ -6,6 +6,7 @@ The UI requirements are also partly superseded. The frozen UI specifications [di
 
 - D1 and the byte parts of D3, line 48 and the `utf8ByteLength` contract: on 2026-12-09 the owner moved the limits to characters in the browser and in the database (title 1–50, description ≤ 1000, ingredient name 1–30, link label ≤ 30; migration `20261209100000_count_text_limits_in_characters`). The form shows a fixed "N / M символов" counter while the field has focus, see [create-dish-v2-v3](ui-specs/create-dish-v2-v3.md);
 - the plain-text description: it is Markdown source and the detail view renders it (create-dish-v2-v3 UI-047 to UI-049);
+- the plain description textarea of the form: superseded by the #55 Markdown controls, see [Issue #55 Markdown controls](#issue-55-markdown-controls);
 - the D6 modal sizes;
 - section C and the detail layout in section D;
 - the `RecipeEditorPage` entry point: `/recipes/new` and `/recipes/:id/edit` now render `RecipesPage` with the editor over the list.
@@ -197,3 +198,42 @@ Explicit expected test counts can be stated only after the approved test package
 6. **Coordinator:** assigns disjoint file ownership, reviews real changes/tests/security boundaries, integrates documentation, requests corrections and provides commands. No concurrent edits to shared files. New agents handle subsequent owner-reported Red fixes.
 
 The owner's task-specific requested test-package workflow is recorded above; actual Red remains a prerequisite, and no implementation begins before verified Red. Owner executes full/lengthy checks and all remote changes. Final owner regression commands from repository root remain `npm test`, `npm run lint`, `npm run build`; isolated DB setup/testing and live acceptance commands must be added when the approved backend/test mechanism is known. No commit, push, release or deployment is performed by this requirements phase.
+
+## Issue #55 Markdown controls
+
+Owner decision of 2026-12-09. There is no Figma design; the reference is GitHub's comment field. The frozen specs stay unchanged. Code and tests cite these IDs.
+
+- **M-01:** the description field has the tabs `Текст` (the default, with the textarea) and `Просмотр`. Switching between them keeps the text.
+- **M-02:** `Просмотр` renders the description with the detail view's `RecipeMarkdown`, with the same sanitising. An empty or whitespace-only description shows `Нечего показывать`. The area is at least 118px high and scrolls inside itself.
+- **M-03:** a toolbar labelled `Форматирование` is visible only on `Текст`. Its icon buttons, in order, are Заголовок, Жирный, Курсив, Ссылка, then a separator, then Маркированный список, Нумерованный список and Чек-лист. Each button has a Russian `aria-label` and a `title`.
+- **M-04:** the buttons work like GitHub's:
+  - Заголовок toggles `### ` on the selected lines.
+  - Жирный (`**…**`) and Курсив (`_…_`) wrap or unwrap the selection, or insert the markers around the caret.
+  - Ссылка turns a selection into `[text](url)` with `url` selected, or inserts `[](url)` with the caret inside the brackets.
+  - The list buttons toggle `- `, `1. ` (numbered in sequence) or `- [ ] ` on the selected lines. A list started mid-line begins on a new line.
+- **M-05:** toolbar edits go through the same path as typing: the error is cleared and the counter updates. An action whose result would exceed the 1000-character limit changes nothing.
+- **M-06:** the buttons do not take the textarea's selection. The toolbar is one Tab stop, and the arrow keys move between its buttons.
+- **M-07:** a description validation error while `Просмотр` is open switches back to `Текст` and focuses the textarea.
+- **M-08:** while the recipe is saving, the tabs and buttons are disabled.
+- **M-09:** one bordered frame in the field tokens holds the tabs, the toolbar and the textarea or preview. The frame shows the rest, hover, focus, invalid and disabled states. The hint, counter and error stay outside the frame. The tabs and buttons are 32px.
+- **M-10:** below `sm` the toolbar has its own row and scrolls horizontally in one line. From `sm`, the tabs and the toolbar share a row.
+- **M-11:** the tabs follow the tablist semantics. The textarea keeps its label, `aria-describedby` and `aria-invalid`. The toolbar has `aria-controls` pointing at the textarea.
+- **M-12:** Ctrl+Z / Cmd+Z right after a toolbar action undoes it, and Redo applies it again, as with typed text. This uses the browser's own undo stack: `execCommand('insertText')`, or `execCommand('delete')` for a pure removal. Where the browser does not support it, the edit is still applied, but without undo.
+
+Owner corrections after the first manual check (2026-12-09):
+
+- **M-13:** the frame looks disabled only while the form is saving, on either tab: when the textarea or the tabs are disabled. Disabled elements inside the preview, such as task-list checkboxes, do not dim it.
+- **M-14:** Enter in a list item of the textarea continues the list, as on GitHub:
+  - In a bulleted, numbered or task item with text, Enter starts the next item with the same indentation and marker. A numbered item gets the next number, and a task item always gets an unchecked box. Text after the caret moves into the new item.
+  - Enter in an empty item removes its marker and leaves an empty line, so the second Enter leaves the list.
+  - Shift+Enter, IME composition, a non-empty selection, a caret inside the marker and a result over the limit keep the default newline.
+  - The edit is undoable, as in M-12.
+- **M-15:** in the recipe card, task-list checkboxes can be ticked by any user who can open the recipe. Ticks are kept on the device (`localStorage` key `fcookbook:recipe-tasks:<recipeId>`, value `{ hash, ticks }`: a hash of the description, never its text, and ticks by task-item order in the document) and never change the recipe or the database. Each box starts from its `[ ]` or `[x]` in the text. Saved ticks reset when the description text changes. When storage is unavailable, ticks work until the card is closed. Each checkbox is named by its item text. The editor preview keeps its checkboxes disabled.
+
+This section supersedes the following frozen requirements:
+
+- create-dish-v2-v3: the "no preview, no toolbar" scope and the details of UI-037 and UI-042.
+- create-dish-v2 UI-029: the tab order is now title, `Текст` tab, toolbar, textarea, category. The 44px target size does not apply to these controls; they are 32px.
+- create-dish-v2 UI-007 and create-dish-v2-v2 UI-032, for the description field only: the border and its states belong to the frame, not the textarea.
+- create-dish-v2-v3 UI-043: the hint sits directly below the frame.
+- create-dish-v2-v3 UI-047, in the recipe card only: task-list checkboxes can be ticked (M-15).

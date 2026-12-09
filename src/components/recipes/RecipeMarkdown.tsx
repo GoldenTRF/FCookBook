@@ -1,5 +1,6 @@
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import type { Components } from 'react-markdown';
+import { createContext, useContext } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/lib/utils';
@@ -43,11 +44,60 @@ const remarkPlugins = [remarkGfm];
 const disallowedElements = ['img'];
 const remarkRehypeOptions = { footnoteLabel: 'Сноски' };
 
-/** Description Markdown (UI-047, UI-048): GFM without raw HTML (shown as text) and without images. */
-export function RecipeMarkdown({ children }: { children: string }) {
+/** Ticks of the task-list items by their position in the document; an item without a tick shows its `[ ]` or `[x]`. */
+export type TaskTicks = Readonly<Partial<Record<number, boolean>>>;
+export interface TaskList { ticks: TaskTicks; onToggle: (index: number, checked: boolean) => void }
+
+// Checkable task lists (M-15): a rehype step numbers the GFM task checkboxes in document order and names each one by
+// the text of its own item (without nested lists); the checkbox component reads the ticks from context.
+interface HastNode { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastNode[] }
+function rehypeTaskItems() {
+    return (tree: HastNode) => {
+        let index = 0;
+        const visit = (node: HastNode) => {
+            const checkbox = node.tagName === 'li' ? taskCheckbox(node) : undefined;
+            if (checkbox?.properties) {
+                checkbox.properties.dataTaskIndex = index++;
+                checkbox.properties.ariaLabel = itemText(node).replace(/\s+/g, ' ').trim();
+            }
+            node.children?.forEach(visit);
+        };
+        visit(tree);
+    };
+}
+function taskCheckbox(item: HastNode) {
+    // A loose list item wraps its content, checkbox included, in a paragraph.
+    const first = item.children?.find(child => child.type === 'element');
+    const candidate = first?.tagName === 'p' ? first.children?.find(child => child.type === 'element') : first;
+    return candidate?.tagName === 'input' && candidate.properties?.type === 'checkbox' ? candidate : undefined;
+}
+function itemText(node: HastNode): string {
+    if (node.type === 'text') return node.value ?? '';
+    if (node.tagName === 'ul' || node.tagName === 'ol' || node.tagName === 'input') return '';
+    return (node.children ?? []).map(itemText).join('');
+}
+const TaskListContext = createContext<TaskList | null>(null);
+function TaskCheckbox({ type, checked = false, 'aria-label': label, 'data-task-index': position }: ComponentProps<'input'> & { 'data-task-index'?: number | string }) {
+    const taskList = useContext(TaskListContext);
+    const index = Number(position);
+    if (!taskList || type !== 'checkbox' || !Number.isInteger(index)) return <input type={type} checked={checked} disabled />;
+    return <input type="checkbox" aria-label={label} checked={taskList.ticks[index] ?? checked}
+        onChange={event => taskList.onToggle(index, event.currentTarget.checked)} className="size-4 cursor-pointer align-middle accent-primary" />;
+}
+const checkableComponents: Components = { ...components, input: TaskCheckbox };
+const checkableRehypePlugins = [rehypeTaskItems];
+
+/**
+ * Description Markdown (UI-047, UI-048): GFM without raw HTML (shown as text) and without images. Task-list checkboxes
+ * are disabled unless `taskList` makes them checkable (M-15, recipe card only).
+ */
+export function RecipeMarkdown({ children, taskList }: { children: string; taskList?: TaskList }) {
     return <div data-slot="recipe-markdown" className={markdownClass}>
-        <Markdown remarkPlugins={remarkPlugins} remarkRehypeOptions={remarkRehypeOptions} components={components} urlTransform={urlTransform} disallowedElements={disallowedElements}>
-            {children}
-        </Markdown>
+        <TaskListContext value={taskList ?? null}>
+            <Markdown remarkPlugins={remarkPlugins} remarkRehypeOptions={remarkRehypeOptions} urlTransform={urlTransform} disallowedElements={disallowedElements}
+                components={taskList ? checkableComponents : components} rehypePlugins={taskList ? checkableRehypePlugins : undefined}>
+                {children}
+            </Markdown>
+        </TaskListContext>
     </div>;
 }

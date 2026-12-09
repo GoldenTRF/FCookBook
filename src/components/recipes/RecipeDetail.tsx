@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { recipeService } from '@/services/recipes';
 import type { Recipe } from '@/types/recipes';
 import { CategoryPills, IngredientRows, ReadError, RecipeLinks } from './recipe-ui';
-import { RecipeMarkdown } from './RecipeMarkdown';
+import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
 import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
 
 const sidePadding = recipeDialogSidePadding;
@@ -47,7 +47,7 @@ function RecipeContent({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () =>
     const allowed = canModifyRecipe(profile, recipe.created_by);
     return <>
         <ScrollBody><div className="flex flex-col gap-5">
-            <section aria-label="Описание" className="flex flex-col gap-1"><h3 className={`${sectionHeading} text-muted-foreground`}>Описание</h3>{recipe.description.trim() ? <RecipeMarkdown>{recipe.description}</RecipeMarkdown> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
+            <section aria-label="Описание" className="flex flex-col gap-1"><h3 className={`${sectionHeading} text-muted-foreground`}>Описание</h3>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
             <section aria-label="Категории" className="flex flex-col gap-2"><h3 className={sectionHeading}>Категории</h3><CategoryPills categories={recipe.categories} /></section>
             <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ингредиенты</h3><IngredientRows ingredients={recipe.ingredients} /></section>
             <section aria-label="Ссылки" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ссылки</h3><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
