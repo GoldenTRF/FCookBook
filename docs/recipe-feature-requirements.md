@@ -50,7 +50,7 @@ Required behavior:
 - Enforce agreed UTF-8 byte, empty-value, link and category/ingredient-reference constraints at the backend, not only in form validation.
 - Migration must preserve existing accounts/data/authorization. Capture prerequisites and provide owner execution and rollback/recovery instructions; do not repair migration history or push remotely automatically.
 
-Backend acceptance requires real database tests against an isolated database, including forged requests, status revocation, cross-owner writes, invalid payloads, concurrent ingredient creation, atomic rollback and account deletion compatibility. Mocked frontend SDK tests cannot establish RLS correctness. Establish the minimum DB test mechanism before dependent implementation; the owner runs substantial provisioning/database commands.
+Backend acceptance requires real database tests against an isolated database, including forged requests, status revocation, cross-owner writes, invalid payloads, concurrent ingredient creation, atomic rollback and account deletion compatibility. Mocked frontend SDK tests cannot establish RLS correctness. Establish the minimum DB test mechanism before dependent implementation; agents may run the isolated database suites under the AGENTS.md agent execution rule; the owner runs remote provisioning.
 
 ### Minimal owner-provided read-only inventory before schema design
 

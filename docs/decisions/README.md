@@ -14,3 +14,4 @@ Accepted means an owner-approved choice, not that all planned parts are implemen
 | [0008](0008-ingredient-persistence-and-administration.md) | Save-time ingredient persistence and shared catalog administration | Superseded by ADR 0011 |
 | [0010](0010-supabase-environments-and-migrations.md) | Isolated Supabase environments, complete baseline and exact-release migration promotion | Proposed design, implemented; baseline and staging verified, production history reconciled, production SQL activation pending. 0009 reserved for stashed issue #19 |
 | [0011](0011-recipe-owned-ingredients.md) | Recipe-owned ingredients and separate quantity and unit | Owner-requested, implemented on master (unreleased); verified in isolated PostgreSQL, local browser acceptance pending |
+| [0012](0012-token-efficient-agent-workflow.md) | Risk-tiered agent workflow, on-demand context and compact handoffs | Accepted 2026-12-09; agent documentation and configuration |

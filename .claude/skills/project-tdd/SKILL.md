@@ -9,9 +9,9 @@ This is a working summary of the "Mandatory TDD" and "Verification" sections of 
 
 ## Cycle
 
-1. **Prepare.** Read the task, `docs/requirements.md`, the relevant ADRs and the code you will touch. Write the acceptance criteria and a scenario list: normal, alternative, boundary, failure, compatibility, interaction. Find the existing tests for the area and run only those focused tests to record the baseline.
+1. **Prepare.** Read the brief, the documents it names and the code you will touch; open other documents only for a concrete question. Write the acceptance criteria and a scenario list: normal, alternative, boundary, failure, compatibility, interaction. Find the existing tests for the area and run only those focused tests to record the baseline.
 2. **Red.** Pick the smallest scenario. Write a test with observable assertions. Run it against unchanged behavior. The failure must be the missing behavior or the bug itself. A typo, import error, wrong path or missing dependency is not Red. For a missing API you may add inert declarations only, then observe the behavioral failure. Record: test name, command, failure cause.
-3. **Green.** Implement the smallest change that passes. Run the focused test, then the other tests of the affected area. Never weaken, skip or delete a test to get Green. If the requirement was wrong, fix the test and get a new valid Red.
+3. **Green.** Implement the smallest change that passes. Run the focused test, then the other tests of the affected area. Never weaken, skip or delete a test to get Green. If the requirement was wrong, fix the test and get a new valid Red. After two unsuccessful Green attempts for the same scenario, or the same failure recurring, stop and escalate to the architect.
 4. **Refactor.** Look for duplication, unclear names, mixed responsibilities and tangled tests. Change only under passing tests, in small steps. Write the assessment even when nothing changes. New behavior starts a new Red.
 
 ## Test conventions in this repository
@@ -22,13 +22,25 @@ This is a working summary of the "Mandatory TDD" and "Verification" sections of 
 - Query the UI like a user: by role, label and visible Russian text. Do not query by CSS class or internal state.
 - Database behavior is tested in `tests/recipes-db/` and `tests/supabase-baseline/` against an isolated PostgreSQL container, with separate commands (see the `supabase-migrations` skill). Never point them at a hosted project.
 
-## Execution limits (owner rule, 2026-12-04)
+## Execution rules (owner, 2026-12-09; `AGENTS.md` agent execution rule)
 
-- Allowed: focused runs such as `npx vitest run tests/<file>.test.tsx -t '<name>'`, and `git diff --check`.
-- Forbidden for agents: `npm test`, unfiltered `vitest run`, `npm run lint`, `npm run build`, `npm ci` or any install, `npx wrangler deploy`, anything that touches a remote Supabase project, and anything long-running or resource-heavy, including in the background.
-- If a required Red/Green run is itself heavy, stop, give the owner the exact command, working directory, purpose and expected result, and wait. Do not assume the outcome.
+- Red/Green: focused runs such as `npx vitest run tests/<file>.test.tsx -t '<name>' --reporter=agent`, and `git diff --check`.
+- Full suite, lint, build, type checks and isolated PostgreSQL container suites are allowed when the task needs them, reading only a summary: `mkdir -p logs; <command> > logs/<name>.log 2>&1; echo "exit $?"`, then `tail -n 40 logs/<name>.log` or `grep` for failures; open only the failing parts. Run the full gate (`npm test`, `npm run lint`, `npm run build`) once, after the last behavioral change, when you are the only developer on the task; on multi-agent tasks the architect runs it.
+- Not covered: dependency installs or changes, `npx wrangler deploy`, anything that touches a remote Supabase project or hosted workflow. These need owner authorization.
 - Never commit, push, publish, deploy or run remote migrations.
 
 ## Report format (to the architect)
 
-Behavior changed; files changed; scenarios and which tests cover them; Red evidence (test, command, cause); Green evidence (commands, result); refactor assessment; commands left for the owner (full test, lint, build); risks and anything not run.
+Do not restate the brief or earlier reports. Keep it to about 15 lines; one line per item:
+
+```
+Status: DONE | BLOCKED | NEEDS DECISION
+Changed: <files>
+Decisions: <only choices not fixed by the brief>
+Red: <test> | <command> | <failure cause>   (one line per scenario)
+Green: <command> -> <pass count, exit code>
+Refactor: <assessment, one line>
+Gate: <npm test / lint / build exit codes and one-line summaries, or who runs it>
+Blockers / risks: <or "none">
+Next: <what the architect should do>
+```

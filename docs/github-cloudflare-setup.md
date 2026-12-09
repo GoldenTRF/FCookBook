@@ -114,7 +114,7 @@ Executed locally during this continuation:
 - Actual pinned Release Please 17.3.0 Manifest fixture execution independently confirmed seven first/subsequent/nonrelease proposals and updater outputs. This is synthetic history, not hosted repository acceptance.
 - Actual local Wrangler/Miniflare serving of an isolated real build with fixture release metadata confirmed JSON/no-store, exact static bytes, nested SPA navigation and HTML fallback for missing JSON. The local server was stopped. This does not validate hosted credentials or edge behavior.
 
-The owner's later test rule is persisted in AGENTS.md: agents run only bounded relevant tests; the owner runs the full regression. Required final owner command, using the project Node/npm toolchain:
+The current test rule is the agent execution rule in AGENTS.md (2026-12-09): agents may run the full regression when needed, reading only a summary. Required final command, using the project Node/npm toolchain:
 
 ```sh
 npm test
