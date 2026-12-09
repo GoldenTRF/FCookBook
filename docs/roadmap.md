@@ -28,7 +28,7 @@ Each row uses one of these status labels:
 | My Recipes (issue #48) | In progress on `feat/48-my-recipes-page` | Owner test, lint and build runs; independent review; visual acceptance |
 | News page and release gate (issue #61, [ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) | In progress on `feat/news-page-changelog` | Independent review; visual acceptance; first gated release 0.4.0 needs its News PR |
 | Random Recipe | Navigation item present and disabled, with a placeholder route. | Feature scope not yet approved |
-| Update notifications (issue #19) | Deferred. The work is preserved in `stash@{0}`, and ADR number 0009 is reserved for it. Its manually applied SQL was rolled back ([recovery](operations/update-notification-recovery.md)). | Owner decision on resuming |
+| Update Notifier (issue #19, [ADR 0009](decisions/0009-update-notifier.md)) | Implemented on `feat/update-notifier`; independent review applied; owner saw the dot and the update prompt in a local browser (2026-12-09) | Full visual acceptance (themes, mobile, keyboard); production migration with the release |
 | Photos and discovery: Storage, search, tags, filters, sorting | Later minor releases | — |
 | Hardening: security, dependencies, performance, accessibility, monitoring, backups | Assessed throughout the project | See [technical debt](technical-debt.md). Real blockers move earlier. |
 | Stable v1.0.0 | Not started | Acceptance in a real environment, security checks and operational release checks |

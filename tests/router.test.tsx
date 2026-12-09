@@ -1,8 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { makeAuth, memberAuth, renderWithAuth } from './renderWithAuth';
 import { makeProfile, makeSession } from './authFixtures';
+import { recipeId } from './recipeFixtures';
 
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
@@ -33,15 +35,35 @@ describe('complete application route structure', () => {
         }
     });
 
-    // UI-001 (news-v2): the root renders the News page from the bundled changelog, not the placeholder.
-    it('UI-001 renders the News page at the approved member root', () => {
-        renderWithAuth(<AppRoutes />, memberAuth(), '/');
+    // UI-001 (news-v2), UN-09: News lives at /news and renders the bundled changelog, not the placeholder.
+    it('UN-09 UI-001 renders the News page at /news', () => {
+        renderWithAuth(<AppRoutes />, memberAuth(), '/news');
         const main = within(screen.getByRole('main'));
         expect(main.getByRole('heading', { level: 1, name: 'Новости' })).toBeTruthy();
         expect(main.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['7.2.0 latest', '7.1.0']);
         expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
         expect(main.queryByText('FCookBook')).toBeNull();
-        expect(screen.getByTestId('location').textContent).toBe('/');
+        expect(screen.getByTestId('location').textContent).toBe('/news');
+    });
+    // UN-09 (owner revision): the approved root redirects to the single canonical All recipes URL.
+    it('UN-09 redirects the approved member root to All recipes', async () => {
+        renderWithAuth(<AppRoutes />, memberAuth(), '/');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(await screen.findByText('Пирог')).toBeTruthy();
+        expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();
+        expect(screen.queryByRole('heading', { level: 1, name: 'Новости' })).toBeNull();
+    });
+    // UN-09: a recipe opened after landing on the root closes back to /recipes.
+    it('UN-09 closes a recipe opened after landing on the root back to All recipes', async () => {
+        const user = userEvent.setup();
+        renderWithAuth(<AppRoutes />, memberAuth(), '/');
+        await user.click(await screen.findByRole('link', { name: /Пирог/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
+        await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();
     });
     it.each([
         ['/random', 'Случайный рецепт', 'lucide-book-open']
@@ -113,7 +135,7 @@ describe('complete application route structure', () => {
     });
     it('does not follow an external post-login URL', () => {
         renderWithAuth(<AppRoutes />, memberAuth(), { pathname: '/login', state: { from: '//evil.example' } });
-        expect(screen.getByTestId('location').textContent).toBe('/');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
     });
     it('shows recovery when the authenticated profile cannot be verified', () => {
         renderWithAuth(<AppRoutes />, makeAuth({ session: makeSession(), isAuthenticated: true, error: 'private-details' }), '/admin/users');
@@ -123,7 +145,7 @@ describe('complete application route structure', () => {
     });
     it.each([
         [makeAuth(), '/login', 'Перейти ко входу'],
-        [memberAuth(), '/', 'К новостям'],
+        [memberAuth(), '/', 'На главную'],
         [makeAuth({ session: makeSession(), isAuthenticated: true, profile: makeProfile({ status: 'pending' }) }), '/account/status', 'Проверить статус']
     ])('provides a not-found action appropriate to the current account', (auth, destination, name) => {
         renderWithAuth(<AppRoutes />, auth, '/not-a-real-page');

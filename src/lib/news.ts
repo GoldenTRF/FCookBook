@@ -1,18 +1,5 @@
 import type { NewsRelease } from '../types/news';
-
-const PLAIN_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-
-function parseVersion(version: string): [number, number, number] | null {
-    const match = PLAIN_SEMVER.exec(version);
-    return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
-}
-
-function compareVersions(left: readonly number[], right: readonly number[]): number {
-    for (let index = 0; index < left.length; index += 1) {
-        if (left[index] !== right[index]) return left[index] - right[index];
-    }
-    return 0;
-}
+import { isNewerVersion, parseVersion } from './versions';
 
 /**
  * Checks the bundled News list against the released package version. Pure; returns human-readable problems,
@@ -27,18 +14,17 @@ export function validateNewsReleases(releases: readonly NewsRelease[], currentVe
     }
 
     const seen = new Set<string>();
-    let previous: { version: string; parts: [number, number, number] } | null = null;
+    let previous: string | null = null;
     for (const release of releases) {
-        const parts = parseVersion(release.version);
-        if (!parts) {
+        if (!parseVersion(release.version)) {
             problems.push(`Version ${JSON.stringify(release.version)} is not plain X.Y.Z SemVer.`);
         } else {
             if (seen.has(release.version)) problems.push(`Version ${release.version} appears more than once.`);
-            else if (previous && compareVersions(previous.parts, parts) < 0) {
-                problems.push(`Entries must be newest first: ${release.version} follows ${previous.version}.`);
+            else if (previous && isNewerVersion(release.version, previous)) {
+                problems.push(`Entries must be newest first: ${release.version} follows ${previous}.`);
             }
             seen.add(release.version);
-            previous = { version: release.version, parts };
+            previous = release.version;
         }
 
         if (release.groups.length === 0) problems.push(`Version ${release.version} has no groups.`);

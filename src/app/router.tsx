@@ -1,8 +1,9 @@
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { GuestRoute, AuthenticatedRoute, ApprovedRoute, AdminRoute } from '@/routes/auth-guards';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { AppLayout } from '@/layouts/AppLayout';
 import { AdminLayout } from '@/layouts/AdminLayout';
+import { UpdateNotifierLayout } from '@/layouts/UpdateNotifierLayout';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { AccountStatusPage } from '@/pages/auth/AccountStatusPage';
@@ -28,9 +29,10 @@ export function AppRoutes() {
         </Route></Route>
         <Route element={<AuthenticatedRoute />}>
             <Route element={<AuthLayout />}><Route path="/account/status" element={<AccountStatusPage />} /></Route>
-            <Route element={<ApprovedRoute />}>
+            <Route element={<ApprovedRoute />}><Route element={<UpdateNotifierLayout />}>
                 <Route element={<AppLayout />}>
-                    <Route path="/" element={<NewsPage releases={newsReleases} />} />
+                    <Route path="/" element={<Navigate to="/recipes" replace />} />
+                    <Route path="/news" element={<NewsPage releases={newsReleases} />} />
                     {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/recipes" element={<RecipesPage />} />
                     <Route path="/recipes/new" element={<RecipesPage editor />} />
@@ -45,7 +47,7 @@ export function AppRoutes() {
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/admin/users" element={<UsersPage />} />
                 </Route></Route>
-            </Route>
+            </Route></Route>
         </Route>
         <Route element={<AuthLayout />}><Route path="*" element={<NotFoundPage />} /></Route>
     </Routes>;

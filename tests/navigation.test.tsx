@@ -13,7 +13,8 @@ beforeEach(() => localStorage.clear());
 
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
-        <Route path="/" element={<h1>Новости</h1>} />
+        <Route path="/" element={<h1>Главная</h1>} />
+        <Route path="/news" element={<h1>Новости</h1>} />
         <Route path="/recipes" element={<h1>Каталог</h1>} />
         <Route path="/recipes/new" element={<h1>Новый рецепт</h1>} />
         <Route path="/recipes/:id" element={<h1>Рецепт</h1>} />
@@ -69,28 +70,39 @@ describe('application navigation', () => {
         await user.tab();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
     });
-    // UI-002 (news-v2): News is an enabled link to / and is active only on /.
+    // UI-002 (news-v2), UN-09: News is an enabled link to /news and is active only on /news.
     it.each([
         ['desktop', 'Основная навигация'],
         ['mobile', 'Мобильная навигация']
-    ])('UI-002 offers News as an enabled link that is active on the root in %s navigation', async (layout, name) => {
+    ])('UN-09 UI-002 offers News as an enabled link that is active on /news in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
         if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
         let news = within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Новости' });
         expect(news.querySelector('svg.lucide-newspaper')).not.toBeNull();
-        expect(news.getAttribute('href')).toBe('/');
+        expect(news.getAttribute('href')).toBe('/news');
         expect(news.hasAttribute('aria-disabled')).toBe(false);
         expect(news.getAttribute('aria-current')).toBeNull();
         expect(news.className).not.toMatch(/(^|\s)bg-sidebar-active-item(\s|$)/);
         await user.click(news);
-        expect(screen.getByTestId('location').textContent).toBe('/');
+        expect(screen.getByTestId('location').textContent).toBe('/news');
         expect(screen.getByRole('heading', { name: 'Новости' })).toBeTruthy();
         if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
         news = within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Новости' });
         expect(news.getAttribute('aria-current')).toBe('page');
         expect(news.className).toMatch(/(^|\s)bg-sidebar-active-item(\s|$)/);
         expect(within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBeNull();
+    });
+    // UN-09 (owner revision): /recipes is the only All recipes URL; the root redirects and is not special-cased.
+    it.each(['/recipes', '/recipes/pie'])('UN-09 marks only All recipes current on %s', path => {
+        renderWithAuth(<Shell />, memberAuth(), path);
+        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+        expect(navigation.getAllByRole('link', { current: 'page' }).map(link => link.textContent)).toEqual(['Все рецепты']);
+    });
+    it('UN-09 marks no navigation item current on the root itself', () => {
+        renderWithAuth(<Shell />, memberAuth(), '/');
+        const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+        expect(navigation.queryAllByRole('link', { current: 'page' })).toEqual([]);
     });
     it('shows a compass for All Recipes', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
