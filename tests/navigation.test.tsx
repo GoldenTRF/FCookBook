@@ -44,7 +44,7 @@ describe('application navigation', () => {
         }
         const nav = within(screen.getByRole('navigation', { name }));
         const disabledLinks = nav.getAllByRole('link').filter(link => link.getAttribute('aria-disabled') === 'true');
-        expect(disabledLinks.map(link => link.textContent)).toEqual(['Новости', 'Случайный рецепт']);
+        expect(disabledLinks.map(link => link.textContent)).toEqual(['Случайный рецепт']);
         for (const link of disabledLinks) {
             expect(link.getAttribute('href')).toBeNull();
             expect(link.getAttribute('aria-current')).toBeNull();
@@ -57,6 +57,8 @@ describe('application navigation', () => {
 
         nav.getByRole('link', { name: 'Все рецепты' }).focus();
         await user.tab({ shift: true });
+        expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Новости' }));
+        await user.tab({ shift: true });
         expect(document.activeElement?.getAttribute('href')).toBe('/');
         expect(document.activeElement?.textContent).toContain('FCookBook');
         nav.getByRole('link', { name: 'Все рецепты' }).focus();
@@ -66,6 +68,29 @@ describe('application navigation', () => {
         expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Добавить рецепт' }));
         await user.tab();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
+    });
+    // UI-002 (news-v2): News is an enabled link to / and is active only on /.
+    it.each([
+        ['desktop', 'Основная навигация'],
+        ['mobile', 'Мобильная навигация']
+    ])('UI-002 offers News as an enabled link that is active on the root in %s navigation', async (layout, name) => {
+        const user = userEvent.setup();
+        renderWithAuth(<Shell />, memberAuth(), '/recipes');
+        if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        let news = within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Новости' });
+        expect(news.querySelector('svg.lucide-newspaper')).not.toBeNull();
+        expect(news.getAttribute('href')).toBe('/');
+        expect(news.hasAttribute('aria-disabled')).toBe(false);
+        expect(news.getAttribute('aria-current')).toBeNull();
+        expect(news.className).not.toMatch(/(^|\s)bg-sidebar-active-item(\s|$)/);
+        await user.click(news);
+        expect(screen.getByTestId('location').textContent).toBe('/');
+        expect(screen.getByRole('heading', { name: 'Новости' })).toBeTruthy();
+        if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        news = within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Новости' });
+        expect(news.getAttribute('aria-current')).toBe('page');
+        expect(news.className).toMatch(/(^|\s)bg-sidebar-active-item(\s|$)/);
+        expect(within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBeNull();
     });
     it('shows a compass for All Recipes', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes');

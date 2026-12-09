@@ -12,7 +12,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
 const appLinks = [
-    { to: '/', label: 'Новости', icon: Newspaper, disabled: true },
+    { to: '/', label: 'Новости', icon: Newspaper },
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
     { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen },
     { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
