@@ -69,6 +69,32 @@ describe('recipe browser service', () => {
         expect(await recipeService.getRecipe(recipeId)).toEqual(canonical);
         expect(sdk.rpc).toHaveBeenCalledWith('get_recipe', { p_recipe_id: recipeId });
     });
+    it('returns quantity and unit of each ingredient from the detail read', async () => {
+        const canonical = makeRecipe({ ingredients: [
+            { id: ingredientId, name: 'Мука', quantity: 0.5, unit: 'кг' },
+            { id: recipeId, name: 'Соль', quantity: 1.25, unit: 'ч\\л' }
+        ] });
+        sdk.rpc.mockResolvedValue({ data: canonical, error: null });
+        const recipe = await recipeService.getRecipe(recipeId);
+        expect(recipe?.ingredients.map(({ quantity, unit }) => [quantity, unit])).toEqual([[0.5, 'кг'], [1.25, 'ч\\л']]);
+    });
+    it.each([
+        ['missing quantity', { id: ingredientId, name: 'Мука', unit: 'кг' }],
+        ['string quantity', { id: ingredientId, name: 'Мука', quantity: '2', unit: 'кг' }],
+        ['non-positive quantity', { id: ingredientId, name: 'Мука', quantity: 0, unit: 'кг' }],
+        ['null quantity', { id: ingredientId, name: 'Мука', quantity: null, unit: 'кг' }],
+        ['missing unit', { id: ingredientId, name: 'Мука', quantity: 1 }],
+        ['empty unit', { id: ingredientId, name: 'Мука', quantity: 1, unit: '' }],
+        ['numeric unit', { id: ingredientId, name: 'Мука', quantity: 1, unit: 3 }],
+        ['null ingredient', null]
+    ])('rejects a detail with an ingredient with %s', async (_label, ingredient) => {
+        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), ingredients: [ingredient] }, error: null });
+        await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe ingredients are malformed');
+    });
+    it('rejects a detail whose ingredients are not an array', async () => {
+        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), ingredients: null }, error: null });
+        await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe ingredients are malformed');
+    });
     it('returns null for a missing detail', async () => {
         sdk.rpc.mockResolvedValue({ data: null, error: null });
         expect(await recipeService.getRecipe(recipeId)).toBeNull();
@@ -87,7 +113,7 @@ describe('recipe browser service', () => {
             ingredients: [{ name: '  Корица  ' }, mode === 'create' ? { name: 'Мука' } : { id: ingredientId }]
         }));
         const canonical = makeRecipe({ title: 'Канонический пирог', ingredients: [
-            { id: recipeId, name: 'Корица' }, { id: ingredientId, name: 'Мука' }
+            { id: recipeId, name: 'Корица', quantity: 1, unit: 'ч\\л' }, { id: ingredientId, name: 'Мука', quantity: 2, unit: 'гр' }
         ] });
         sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: canonical, error: null });
         const result = mode === 'create' ? await recipeService.createRecipe(draft) : await recipeService.updateRecipe(recipeId, draft);
