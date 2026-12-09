@@ -1,0 +1,2 @@
+Vendored from https://github.com/vercel-labs/agent-skills (skills/react-best-practices), commit 5a37a6329fbad3666c3207392a6a7c0110e92efb, MIT, installed 2026-12-09 with owner approval.
+Changes: removed server-* rules, async-api-routes, the compiled AGENTS.md, README.md and metadata.json; removed the server section from SKILL.md; added an FCookBook note. Reviewed in full for injected instructions before install.
