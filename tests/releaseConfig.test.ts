@@ -9,6 +9,10 @@ function json(file: string): Record<string, unknown> {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown> : {};
 }
 
+function rootPackageConfig(): Record<string, unknown> {
+    return (json('release-please-config.json').packages as Record<string, Record<string, unknown>>)['.'];
+}
+
 describe('release bootstrap configuration', () => {
     it('proposes the first Node root release as 0.1.0 with plain v tags and no fabricated prior release', () => {
         expect(json('release-please-config.json')).toMatchObject({
@@ -29,6 +33,35 @@ describe('release bootstrap configuration', () => {
             'bump-minor-pre-major': true,
             'bump-patch-for-minor-pre-major': false
         } } });
+    });
+
+    it('lists every PR title commit type as a visible changelog section with standard headings', () => {
+        expect(rootPackageConfig()['changelog-sections']).toEqual([
+            { type: 'feat', section: 'Features', hidden: false },
+            { type: 'fix', section: 'Bug Fixes', hidden: false },
+            { type: 'perf', section: 'Performance Improvements', hidden: false },
+            { type: 'revert', section: 'Reverts', hidden: false },
+            { type: 'refactor', section: 'Code Refactoring', hidden: false },
+            { type: 'docs', section: 'Documentation', hidden: false },
+            { type: 'test', section: 'Tests', hidden: false },
+            { type: 'build', section: 'Build System', hidden: false },
+            { type: 'ci', section: 'Continuous Integration', hidden: false },
+            { type: 'chore', section: 'Miscellaneous Chores', hidden: false }
+        ]);
+    });
+
+    it('keeps changelog section types in sync with the types the PR title validator accepts', () => {
+        const sections = (rootPackageConfig()['changelog-sections'] ?? []) as { type: string }[];
+        const sectionTypes = sections.map(({ type }) => type);
+        const accepts = (type: string) => spawnSync(process.execPath, ['scripts/validate-pr-title.mjs'], {
+            encoding: 'utf8', env: { PATH: process.env.PATH, PR_TITLE: `${type}: x` }
+        }).status === 0;
+        const candidates = [...new Set([...sectionTypes,
+            'feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'chore', 'ci', 'build', 'revert', 'style', 'deps', 'release'])];
+        const acceptedTypes = candidates.filter(accepts);
+        expect(accepts('style'), 'unlisted type is rejected').toBe(false);
+        expect(new Set(sectionTypes)).toEqual(new Set(acceptedTypes));
+        expect(sectionTypes).toHaveLength(new Set(sectionTypes).size);
     });
 
     it('accepts aligned generated Release PR versions in normal test execution', () => {
