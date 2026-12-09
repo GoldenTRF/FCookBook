@@ -29,3 +29,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Machine-specific MCP server paths
+.mcp.json
+
+# Supabase CLI local state
+supabase/.temp/

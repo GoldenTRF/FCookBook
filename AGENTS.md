@@ -4,9 +4,40 @@
 
 - Read this file before starting, then relevant documents linked from [README.md](README.md) and applicable [ADRs](docs/decisions/README.md). Inspect source and working tree; documentation does not replace evidence.
 - The owner makes final decisions. Communicate in Russian; use English for identifiers, documentation, developer tasks and commit messages.
-- The primary agent is Architect/Technical Lead: analyze constraints, define scope, behavior, acceptance criteria, tests and protected subsystems; delegate substantial implementation to a separate developer agent. Give only relevant context. Read-only analysis and documentation maintenance may be direct; avoid trivial delegation.
-- Developers implement and verify assigned work. The architect independently reviews actual changes, test quality and reports, reruns relevant checks and requests corrections. Owner acceptance is separate. If delegation is unavailable, say so.
+- The primary agent is Architect/Technical Lead: analyze constraints, define scope, behavior, acceptance criteria, tests and protected subsystems; delegate substantial implementation to the project developer agents below. Give only relevant context. Read-only analysis and documentation maintenance may be direct; avoid trivial delegation.
+- Developers implement and verify assigned work. The `code-reviewer` agent reviews the finished change independently; the architect then checks the actual changes, test quality and reports, relies on owner-run checks for heavy verification and requests corrections. Owner acceptance is separate. If delegation is unavailable, say so.
 - Multiple agents need disjoint write ownership or isolated worktrees. Preserve all existing user changes.
+
+## Agent roster
+
+Owner-approved (2026-12-09). Work that falls under the roles below is done only by these four project agents, defined in [.claude/agents/](.claude/agents/): UI specification from Figma, UI implementation, data/database/service implementation, and independent review of such changes. Do not use other agent types for these tasks. Other agent types remain available for unrelated work (documentation lookup, tool configuration, research outside these roles); this is a workflow rule, not a technical block. In tools without subagent support, a human or the primary agent follows the same role file directly.
+
+| Agent | Owns (write access) | Project skills (external skills below are added) |
+| --- | --- | --- |
+| `ui-spec-analyst` | Creates new files in `docs/ui-specs/` only; read-only in Figma. Reads the design through Figma Desktop Bridge and produces the frozen UI requirements list. | [figma-ui-spec](.claude/skills/figma-ui-spec/SKILL.md) |
+| `react-developer` | `src/components`, `src/pages`, `src/layouts`, `src/routes`, `src/app`, `src/index.css`, UI tests. UI tasks. | [project-tdd](.claude/skills/project-tdd/SKILL.md), [react-ui-engineering](.claude/skills/react-ui-engineering/SKILL.md) |
+| `service-developer` | `src/services`, `src/types`, data rules in `src/lib`, `supabase/`, database/script tests, operations docs. Data, migrations, RLS, RPC, Edge Functions, UI-to-database contracts. | [project-tdd](.claude/skills/project-tdd/SKILL.md), [service-layer](.claude/skills/service-layer/SKILL.md), [supabase-migrations](.claude/skills/supabase-migrations/SKILL.md) |
+| `code-reviewer` | Read-only. Independent review against documentation. | [code-review-protocol](.claude/skills/code-review-protocol/SKILL.md) |
+
+Unassigned areas: `service-developer` owns `scripts/`, `.github/workflows`, release configuration and their tests; `src/hooks` and `src/contexts` go to the developer whose contract they serve, as assigned by the architect per task. The architect owns `package.json`, other build/lint configuration and all documentation outside the paths above, including cross-document consistency.
+
+Figma: the Desktop Bridge plugin of `figma-console-mcp` (MCP server `figma-console`) is the primary interface to Figma for all agents. The connection has read and write access, as the owner intends. Writing to a Figma file happens only when the owner explicitly asks for it. `ui-spec-analyst` has a read-only tool allowlist. Other routes to Figma need owner approval. The server runs from the owner's local clone (`.mcp.json`, git-ignored, machine-specific).
+
+UI specifications: for a UI task with a Figma design, `ui-spec-analyst` runs first and writes `docs/ui-specs/<slug>.md` with numbered requirements (UI-001 ...). Open questions are resolved with the owner before the file is written. A file marked `Status: FROZEN` is never edited by anyone. A design change produces `<slug>-v2.md`, written by `ui-spec-analyst` at the architect's request with owner approval. `react-developer` implements exactly the frozen list; a needed deviation is reported to the architect, not implemented. `code-reviewer` checks the change against the spec IDs.
+
+Workflow for every task that changes code:
+
+0. For UI tasks with a Figma design: `ui-spec-analyst` produces the frozen spec first; its path goes into the developer's task.
+1. The architect writes scope, acceptance criteria, scenarios and the write ownership of each agent. Parallel agents never share a file; use isolated worktrees when scopes overlap.
+2. Mixed UI and data tasks are contract-first: `service-developer` delivers types and service signatures with tests, then `react-developer` builds the UI on that contract. The architect passes the contract between them.
+3. Each developer follows Red, Green, Refactor and reports with evidence. Developers obey the execution limits below; heavy commands go to the owner.
+4. After the developers finish, the architect starts `code-reviewer` on the complete change with the task description and the documents that define it. The reviewer reports only critical problems and valuable recommendations, by severity.
+5. Critical findings go back to the owning developer for a new Red/Green cycle, then the change is reviewed again. The architect decides which recommendations to take and records the reasoning, and reports to the owner in Russian.
+6. The reviewer must not be the agent that wrote the change, and developers never review their own work.
+
+Owner-approved external skills (vendored with provenance in each `PROVENANCE.md`, installed 2026-12-09): `vercel-react-best-practices` and `web-design-guidelines` (UI), `supabase-postgres-best-practices` (data). Project skills and `AGENTS.md` win on conflict. External skills and MCP servers are added only with owner approval.
+
+The roster, role files and skills are owner-approved. Later changes to them are architecture decisions and need owner approval. Role files and skills hold working rules only; `AGENTS.md` and ADRs stay authoritative when they differ.
 
 ## Constraints
 

@@ -1,6 +1,6 @@
 # FCookBook
 
-A private collaborative cookbook for a controlled community of approved users. Approved users may read and create recipes; only the creator or an approved administrator may edit/delete a recipe. Authentication, administration and recipe listing/create/edit/delete are implemented locally. News, Random Recipe and the administration overview are placeholders. Issue #11 has owner-confirmed automated Green and a working live recipe flow; PR/hosted CI remain next. See [recipe requirements](docs/recipe-feature-requirements.md), [test commands](docs/verification/recipes-tests-2026-12-04.md) and [database setup](docs/verification/recipes-database-2026-12-04.md). The owner accepted core live authentication flows. See [issue #10 verification](docs/verification/admin-users-preparation-2026-12-04.md) for administration evidence.
+A private collaborative cookbook for a controlled community of approved users. Approved users can read and create recipes. Only the creator or an approved administrator can edit or delete a recipe. Implemented: authentication with manual approval, user administration, and the recipe list, creation, editing and deletion, with fixed categories, links and recipe-owned ingredients. News, Random Recipe, My Recipes and the administration overview are placeholders. Current status and outstanding acceptance are in the [roadmap](docs/roadmap.md).
 
 ## Stack
 
@@ -27,14 +27,15 @@ React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix,
 | `git diff --check` | Tracked-diff whitespace checks |
 | `npx wrangler deploy --dry-run --config wrangler.json` | Packaging check without deployment |
 
-`npx wrangler deploy` requires explicit owner authorization. PR/master CI and the first `0.1.0` release proposal passed on hosted Actions. First publication is blocked by GitHub returning an empty workflow-run PR association despite successful exact-head CI; deployment acceptance is still pending. Follow the [GitHub/Cloudflare activation checklist](docs/github-cloudflare-setup.md) for evidence and recovery. See [PR/CI verification and activation checks](docs/verification/pr-ci-foundation-2026-12-03.md). The owner-selected target is usable [v1.0.0 with authentication, administration and adding dishes without photos](docs/requirements.md#v100-release-boundary).
+Production deployment happens through the release workflow. It applies staging and then production migrations before deploying the retained artifact. This path requires owner-enabled repository flags, and the deployment fails while they are off. Production SQL activation is pending. `npx wrangler deploy` and any manual workflow run require explicit owner authorization. See the [release process](docs/release-process.md) and [GitHub/Cloudflare setup](docs/github-cloudflare-setup.md). The owner selected the target: a usable [v1.0.0 with authentication, administration and adding dishes without photos](docs/requirements.md#v100-release-boundary).
 
 ## Project knowledge
 
-- [Supabase environment separation and migration task](docs/supabase-environments-task.md) — staging has the verified migration chain. See the task for CI, staging automation, and production rollout status.
-- [Agent workflow and mandatory TDD](AGENTS.md)
+- [Supabase environment separation and migration task](docs/supabase-environments-task.md) — staging has the verified migration chain. Current status is in the [roadmap](docs/roadmap.md).
+- [Agent workflow, roster and mandatory TDD](AGENTS.md); role definitions and skills live in `.claude/agents/` and `.claude/skills/`
 - [Architecture and trust boundaries](docs/architecture.md)
 - [Approved requirements](docs/requirements.md)
+- [Recipe requirements (issue #11)](docs/recipe-feature-requirements.md)
 - [Ingredient management requirements](docs/ingredient-management-requirements.md)
 - [Roadmap and acceptance](docs/roadmap.md)
 - [Technical debt](docs/technical-debt.md)
