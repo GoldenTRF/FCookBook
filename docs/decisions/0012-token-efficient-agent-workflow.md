@@ -21,6 +21,14 @@ The workflow in `AGENTS.md` sent every code change through a developer agent and
 7. **Agent execution rule.** On 2026-12-09 the owner lifted the 2026-12-04 restriction: agents may run the full test suite, lint, build, type checks and isolated database suites when the task needs them, reading only a summary of the output (log to `logs/`, exit code, tail or failures). The full gate runs once per task after the last behavioral change. Installs, dependency changes, deployment and remote operations still need owner authorization.
 8. **Models unchanged.** All agents keep the current model; the owner declined switching developers to a smaller model.
 
+## Amendment 2026-12-10 (owner-approved)
+
+Issue #70, a small UI task, used about 31% of the owner's 5-hour limit. Most of it came from one developer agent resumed three times, its context reaching about 237k tokens over about 100 tool calls, and from rework rounds that a data-flow check would have prevented. Added rules, reflected in the `AGENTS.md` workflow:
+
+9. **Fresh agent for fixes.** Review fixes and follow-up changes go to a fresh instance of the owning developer agent with a compact brief, not to a resumed developer with a large context.
+10. **Data flow checked before the brief.** The architect checks the affected components for duplicate reads, stale state and races, and settles them with the owner before delegating.
+11. **Owner questions in one batch.** For Figma UI tasks the architect resolves all behavioural open questions with the owner before starting `ui-spec-analyst`, so the analyst runs once.
+
 ## Consequences
 
 - Tier S tasks skip the separate reviewer. The architect remains accountable for checking the diff and the tests; mis-tiering is the main risk, mitigated by the "higher tier when in doubt" rule and owner override.
