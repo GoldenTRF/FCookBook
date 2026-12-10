@@ -281,13 +281,13 @@ describe('recipe groups in the detail', () => {
     async function openDetail(recipe = makeRecipe(), auth = memberAuth()) {
         service.getRecipe.mockResolvedValue(recipe);
         open(`/recipes/${recipeId}`, auth);
-        return screen.findByRole('dialog', { name: recipe.title });
+        return screen.findByRole('article', { name: recipe.title });
     }
     it('UI-061 UI-062 shows the own recipe groups as pills between Описание and Категории', async () => {
         const dialog = await openDetail(makeRecipe({ groups: [week, favourite] }));
         const headings = within(dialog).getAllByRole('heading');
         expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
-        expect(headings.slice(1).every(heading => heading.tagName === 'H3')).toBe(true);
+        expect(headings.slice(1).every(heading => heading.tagName === 'H2')).toBe(true); // recipe-page UI-012
         const section = within(dialog).getByRole('region', { name: 'Группы' });
         const items = within(within(section).getByRole('list')).getAllByRole('listitem');
         expect(items.map(item => item.textContent)).toEqual(['На неделю', 'Любимые']);

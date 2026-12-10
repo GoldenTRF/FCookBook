@@ -101,6 +101,7 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
         <aside className="sticky top-0 hidden h-svh border-r lg:block"><Sidebar admin={admin} /></aside>
         <div className="min-w-0">
+            {/* Its height (69px) is assumed by the recipe page block below `sm` (RecipeDetail.tsx, recipe-page UI-003). */}
             <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3 lg:hidden">
                 <AppLogo />
                 <Sheet open={open} onOpenChange={setOpen}>
@@ -115,6 +116,7 @@ export function AppShell({ admin = false }: { admin?: boolean }) {
                     </SheetContent>
                 </Sheet>
             </header>
+            {/* RecipeDetail.tsx cancels the `p-5` below `sm` to sit edge to edge (recipe-page UI-003); keep them in sync. */}
             <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl p-5 sm:p-8 lg:p-10 xl:p-12"><Outlet /></main>
         </div>
     </div>;

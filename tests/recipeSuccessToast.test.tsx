@@ -76,7 +76,7 @@ async function saveEdit(user: User) {
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 }
 async function confirmDelete(user: User) {
-    const detail = await screen.findByRole('dialog', { name: 'Пирог' });
+    const detail = await screen.findByRole('article', { name: 'Пирог' });
     await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
     return detail;
@@ -105,12 +105,14 @@ describe('recipe success toast flows (issue #53)', () => {
         expect(toast.contains(document.activeElement)).toBe(false);
         await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
     });
-    it('T-01 T-12 returns to the list after editing and shows "Успешно сохранено"', async () => {
+    // recipe-page UI-009, UI-010: an edit returns to the recipe page and the notice shows over it.
+    it('T-01 T-12 returns to the recipe page after editing and shows "Успешно сохранено"', async () => {
         const user = userEvent.setup();
         await saveEdit(user);
         await findToast('Успешно сохранено');
-        expect(location()).toBe('/recipes');
+        expect(location()).toBe(`/recipes/${recipeId}`);
         expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
     });
     it('T-01 T-12 counts a stored edit whose re-read failed as a success', async () => {
         const { MockRecipeSavedReadError } = await import('./recipeFixtures');
@@ -118,7 +120,7 @@ describe('recipe success toast flows (issue #53)', () => {
         const user = userEvent.setup();
         await saveEdit(user);
         await findToast('Успешно сохранено');
-        expect(location()).toBe('/recipes');
+        expect(location()).toBe(`/recipes/${recipeId}`);
         expect(document.body.textContent).not.toContain('private reload');
         expect(service.updateRecipe).toHaveBeenCalledTimes(1);
     });
@@ -135,20 +137,23 @@ describe('recipe success toast flows (issue #53)', () => {
         const user = userEvent.setup();
         await saveEdit(user);
         await findToast('Успешно сохранено');
-        await user.click(await screen.findByRole('link', { name: /Пирог/ }));
         await confirmDelete(user);
         await findToast('Успешно удалено');
         expect(location()).toBe('/recipes');
     });
-    it('T-07 T-09 removes the toast from the list page after 3 seconds and the exit', async () => {
+    it('T-07 T-09 removes the toast from the recipe page after 3 seconds and the exit', async () => {
+        const user = userEvent.setup({ advanceTimers: ms => vi.advanceTimersByTime(ms) });
+        renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
+        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
+        // Fake timers start once the dialog is ready, so that only the toast timing is controlled by the test (the edit
+        // dialog now opens after the page has loaded the recipe, and Radix finishes its setup on a scheduled render).
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-        await saveEdit(user);
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await findToast('Успешно сохранено');
         act(() => { vi.advanceTimersByTime(3000); });
         act(() => { vi.advanceTimersByTime(200); });
         expect(toasts()).toHaveLength(0);
-        expect(location()).toBe('/recipes');
+        expect(location()).toBe(`/recipes/${recipeId}`);
     });
     it('R1 T-11 announces "Успешно создано" only once the editor no longer obscures the region', async () => {
         const user = userEvent.setup();
@@ -166,10 +171,10 @@ describe('recipe success toast flows (issue #53)', () => {
     it('R1 T-11 announces "Успешно удалено" only once the detail and confirmation no longer obscure the region', async () => {
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}`);
-        await screen.findByRole('dialog', { name: 'Пирог' });
+        await screen.findByRole('article', { name: 'Пирог' });
         const probe = recordAnnouncements();
         try {
-            await user.click(within(screen.getByRole('dialog', { name: 'Пирог' })).getByRole('button', { name: 'Удалить' }));
+            await user.click(within(screen.getByRole('article', { name: 'Пирог' })).getByRole('button', { name: 'Удалить' }));
             await screen.findByRole('alertdialog');
             expectRegionExposed();
             await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
@@ -201,7 +206,7 @@ describe('recipe success toast flows (issue #53)', () => {
         renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
         await screen.findByRole('textbox', { name: 'Название блюда' });
         await user.click(screen.getByRole('button', { name: 'Отмена' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Редактировать' }));
         await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
         await user.keyboard('{Escape}');

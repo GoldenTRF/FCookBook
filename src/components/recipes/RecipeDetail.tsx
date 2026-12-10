@@ -1,7 +1,7 @@
 import { useRecipeRead, canModifyRecipe } from './recipe-state';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { AlertDialog, Dialog } from 'radix-ui';
+import { AlertDialog } from 'radix-ui';
 import { ChevronLeft } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -10,58 +10,93 @@ import { recipeService } from '@/services/recipes';
 import type { Recipe } from '@/types/recipes';
 import { IngredientRows, NamePills, ReadError, RecipeLinks } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
-import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
+import { RecipeEditor } from './RecipeEditor';
+import { recipeDialogSidePadding } from './recipe-dialog';
 import { recipeScopes } from './recipe-scope';
 import type { RecipeScope } from './recipe-scope';
 
 const sidePadding = recipeDialogSidePadding;
 const sectionHeading = 'text-sm/5 font-medium';
+// Page block in the content area (recipe-page UI-001..UI-003): edge to edge below `sm`, cancelling the `main` padding
+// (`p-5`) and filling the viewport under the app top bar (69px: 12px padding twice, 44px content, 1px border); from
+// `sm` a bordered, rounded, shadowless block at the container width that hugs its content. Depends on the top bar
+// height and the `main` padding in src/components/common/AppShell.tsx; keep them in sync. `overflow-clip` keeps the
+// sticky action bar (UI-007) inside the rounded corners without creating a scroll container.
+const pageBlockClass = '-m-5 flex min-h-[calc(100svh-69px)] flex-col overflow-clip bg-card text-card-foreground sm:m-0 sm:min-h-0 sm:rounded-3xl sm:border';
 
-export function RecipeDetail({ id, onDeleted, returnFocus, scope = 'all' }: { id: string; onDeleted: () => void; returnFocus: RefObject<HTMLElement | null>; scope?: RecipeScope }) {
+interface RecipeDetailProps {
+    id: string;
+    /** Shows the edit dialog over the page (<path>/:id/edit, UI-009) once the recipe is loaded. */
+    editing: boolean;
+    onDeleted: () => void;
+    /** A save was stored (also when the form was closed meanwhile). */
+    onPersisted: () => void;
+    /** A save succeeded while the dialog was open. */
+    onSaved: () => void;
+    scope?: RecipeScope;
+}
+
+/**
+ * Recipe page at /recipes/:id or /my-recipes/:id (docs/ui-specs/recipe-page.md; card content per dish-detail-v2).
+ * The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save returned.
+ */
+export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, scope = 'all' }: RecipeDetailProps) {
     const navigate = useNavigate();
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
+    // The recipe returned by the last save replaces the read one (owner, 2026-12-10: no re-read after saving).
+    const [saved, setSaved] = useState<Recipe | null>(null);
+    const recipe = saved ?? data.value;
+    const heading = useRef<HTMLHeadingElement>(null);
+    const editButton = useRef<HTMLButtonElement>(null);
     const listPath = recipeScopes[scope].path;
-    const close = () => navigate(listPath);
-    const title = data.value?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
-    return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
-        <Dialog.Overlay className={recipeDialogOverlayClass} />
-        <Dialog.Content aria-modal="true" aria-describedby="recipe-detail-description" className={recipeDialogContentClass} onCloseAutoFocus={event => {
-            event.preventDefault();
-            returnFocus.current?.focus();
-        }}>
-            <div className={`shrink-0 ${sidePadding} py-4`}>
-                <Button variant="ghost" onClick={close} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
-                <Dialog.Title className="mt-2 break-words font-serif text-[28px]/9 font-bold">{title}</Dialog.Title>
-                <Dialog.Description id="recipe-detail-description" className="sr-only">Просмотр рецепта</Dialog.Description>
-            </div>
-            {data.loading ? <ScrollBody><p role="status">Загрузка рецепта…</p></ScrollBody>
-                : data.error ? <ScrollBody><ReadError retry={data.retry} /></ScrollBody>
-                : data.value ? <RecipeContent recipe={data.value} listPath={listPath} onDeleted={onDeleted} />
-                : <ScrollBody><p>Рецепт не найден</p></ScrollBody>}
-        </Dialog.Content>
-    </Dialog.Root>;
+    const titleId = useId();
+    // The title is the page h1 and receives focus when the page opens (UI-012); the component is keyed by recipe id.
+    useEffect(() => { heading.current?.focus(); }, []);
+    const title = recipe?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
+    // Runs for every stored save, also one that completes after the dialog was closed (e.g. by history Back), so the
+    // page never keeps showing the recipe from before that save (UI-009).
+    function persisted(stored?: Recipe) {
+        setSaved(stored ?? null);
+        // Stored, but the service could not read it back: read it once more to show the current data.
+        if (!stored) data.retry();
+        onPersisted();
+    }
+    return <><article aria-labelledby={titleId} className={pageBlockClass}>
+        <div className={`${sidePadding} py-4`}>
+            <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
+            <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words font-serif text-[28px]/9 font-bold">{title}</h1>
+        </div>
+        {recipe ? <RecipeContent recipe={recipe} listPath={listPath} onDeleted={onDeleted} editButton={editButton} />
+            : data.loading ? <Body><p role="status">Загрузка рецепта…</p></Body>
+            : data.error ? <Body><ReadError retry={data.retry} /></Body>
+            : <Body><p>Рецепт не найден</p></Body>}
+    </article>
+    {/* Loading, error and not-found stay on the page without a dialog. */}
+    {editing && recipe && <RecipeEditor recipe={recipe} scope={scope} returnFocus={editButton} fallbackFocus={heading}
+        onPersisted={persisted} onSaved={onSaved} />}</>;
 }
-function ScrollBody({ children }: { children: ReactNode }) {
-    return <div data-slot="recipe-detail-body" className={`min-h-0 flex-1 overflow-y-auto ${sidePadding} pb-6`}>{children}</div>;
+function Body({ children }: { children: ReactNode }) {
+    return <div className={`flex-1 ${sidePadding} pb-6`}>{children}</div>;
 }
-function RecipeContent({ recipe, listPath, onDeleted }: { recipe: Recipe; listPath: string; onDeleted: () => void }) {
+function RecipeContent({ recipe, listPath, onDeleted, editButton }: { recipe: Recipe; listPath: string; onDeleted: () => void; editButton: RefObject<HTMLButtonElement | null> }) {
     const { profile } = useAuth();
     const navigate = useNavigate();
     const allowed = canModifyRecipe(profile, recipe.created_by);
     // Groups are personal: shown only to the recipe's creator, administrators included (recipe-groups UI-051, ADR 0014).
     const own = recipe.created_by !== null && recipe.created_by === profile?.id;
     return <>
-        <ScrollBody><div className="flex flex-col gap-5">
-            <section aria-label="Описание" className="flex flex-col gap-1"><h3 className={`${sectionHeading} text-muted-foreground`}>Описание</h3>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
-            {own && <section aria-label="Группы" className="flex flex-col gap-2"><h3 className={sectionHeading}>Группы</h3>{recipe.groups.length > 0
+        <Body><div className="flex flex-col gap-5">
+            <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={`${sectionHeading} text-muted-foreground`}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
+            {own && <section aria-label="Группы" className="flex flex-col gap-2"><h2 className={sectionHeading}>Группы</h2>{recipe.groups.length > 0
                 ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
-            <section aria-label="Категории" className="flex flex-col gap-2"><h3 className={sectionHeading}>Категории</h3><NamePills items={recipe.categories} /></section>
-            <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ингредиенты</h3><IngredientRows ingredients={recipe.ingredients} /></section>
-            <section aria-label="Ссылки" className="flex flex-col gap-2"><h3 className={sectionHeading}>Ссылки</h3><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
-        </div></ScrollBody>
-        {allowed && <div className={`flex shrink-0 items-center justify-between gap-3 border-t bg-card ${sidePadding} pt-4 pb-6`}>
+            <section aria-label="Категории" className="flex flex-col gap-2"><h2 className={sectionHeading}>Категории</h2><NamePills items={recipe.categories} /></section>
+            <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ингредиенты</h2><IngredientRows ingredients={recipe.ingredients} /></section>
+            <section aria-label="Ссылки" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ссылки</h2><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
+        </div></Body>
+        {/* Sticks to the viewport bottom until the block ends (recipe-page UI-007). */}
+        {allowed && <div className={`sticky bottom-0 flex items-center justify-between gap-3 border-t bg-card ${sidePadding} pt-4 pb-6`}>
             <DeleteRecipe recipe={recipe} onDeleted={onDeleted} />
-            <Button variant="outline" onClick={() => navigate(`${listPath}/${recipe.id}/edit`)} className="rounded-[5px] bg-card px-6 text-[13px]/[22px]">Редактировать</Button>
+            <Button ref={editButton} variant="outline" onClick={() => navigate(`${listPath}/${recipe.id}/edit`)} className="rounded-[5px] bg-card px-6 text-[13px]/[22px]">Редактировать</Button>
         </div>}
     </>;
 }

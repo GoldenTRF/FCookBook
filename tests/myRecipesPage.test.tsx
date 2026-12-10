@@ -113,34 +113,34 @@ describe('My Recipes list (issue #48)', () => {
 });
 
 describe('My Recipes detail (issue #48)', () => {
-    it('AC-5 links cards to /my-recipes/:id and opens the detail over the My Recipes list', async () => {
+    it('AC-5 links cards to /my-recipes/:id and opens the recipe page', async () => {
         open(); const user = userEvent.setup();
         const card = await main().findByRole('link', { name: /Пирог/ });
         expect(card.getAttribute('href')).toBe(`/my-recipes/${recipeId}`);
         card.focus(); await user.keyboard('{Enter}');
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         expect(location()).toBe(`/my-recipes/${recipeId}`);
     });
-    it.each(['back', 'escape'])('AC-5 AC-8 closes the detail via %s to /my-recipes and restores card focus', async method => {
+    // recipe-page UI-006, UI-012: only Назад leaves the recipe page; Escape does nothing.
+    it('AC-5 AC-8 returns via Назад to /my-recipes and restores card focus', async () => {
         open(); const user = userEvent.setup();
         await user.click(await main().findByRole('link', { name: /Пирог/ }));
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
-        if (method === 'back') await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
-        else await user.keyboard('{Escape}');
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
+        await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
-        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('article')).toBeNull();
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: /Пирог/ })));
     });
     it('AC-5 opens the editor at /my-recipes/:id/edit', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         await user.click(within(dialog).getByRole('button', { name: 'Редактировать' }));
         expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(location()).toBe(`/my-recipes/${recipeId}/edit`);
     });
     it('AC-5 refreshes the list, shows "Успешно удалено" and returns to /my-recipes after deletion', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
-        const detail = await screen.findByRole('dialog', { name: 'Пирог' });
+        const detail = await screen.findByRole('article', { name: 'Пирог' });
         service.listRecipesByCreator.mockResolvedValue([]);
         await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
@@ -164,12 +164,13 @@ describe('My Recipes editor (issue #48)', () => {
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
         expect(service.listRecipes).not.toHaveBeenCalled();
     });
-    it('AC-6 saves an edit, shows "Успешно сохранено" and returns to /my-recipes', async () => {
+    // recipe-page UI-009, UI-010: a saved edit returns to the recipe page, not the list.
+    it('AC-6 saves an edit, shows "Успешно сохранено" and returns to /my-recipes/:id', async () => {
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
-        expect(location()).toBe('/my-recipes');
+        expect(location()).toBe(`/my-recipes/${recipeId}`);
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
     });
     it('AC-6 cancels creation back to /my-recipes', async () => {
@@ -186,16 +187,18 @@ describe('My Recipes editor (issue #48)', () => {
         if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
         else await user.keyboard('{Escape}');
         await waitFor(() => expect(location()).toBe(`/my-recipes/${recipeId}`));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
-    it('AC-6 links a missing recipe in the editor back to My Recipes', async () => {
+    // The edit dialog opens only for a loaded recipe (owner, 2026-12-10); a missing one is the page's not-found state.
+    it('AC-6 shows a missing recipe at /my-recipes/:id/edit as the page not-found state with Назад to My Recipes', async () => {
         service.getRecipe.mockResolvedValue(null);
-        open(`/my-recipes/${recipeId}/edit`);
-        const dialog = await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
-        expect(await within(dialog).findByText('Рецепт не найден')).toBeTruthy();
-        expect(within(dialog).getByRole('link', { name: 'Мои рецепты' }).getAttribute('href')).toBe('/my-recipes');
-        expect(within(dialog).queryByRole('link', { name: 'Все рецепты' })).toBeNull();
+        open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
+        const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
+        expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await user.click(within(missing).getByRole('button', { name: 'Назад' }));
+        await waitFor(() => expect(location()).toBe('/my-recipes'));
     });
 });
 
@@ -231,11 +234,13 @@ describe('All Recipes stays unscoped (issue #48 AC-7)', () => {
         expect(main().getByRole('heading', { level: 1, name: 'Все рецепты' })).toBeTruthy();
         expect(service.listRecipesByCreator).not.toHaveBeenCalled();
     });
-    it('AC-7 keeps the All Recipes fallback link for a missing recipe in the editor', async () => {
+    it('AC-7 shows a missing recipe at /recipes/:id/edit as the page not-found state with Назад to All Recipes', async () => {
         service.getRecipe.mockResolvedValue(null);
-        open(`/recipes/${recipeId}/edit`);
-        const dialog = await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
-        expect(await within(dialog).findByText('Рецепт не найден')).toBeTruthy();
-        expect(within(dialog).getByRole('link', { name: 'Все рецепты' }).getAttribute('href')).toBe('/recipes');
+        open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
+        const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await user.click(within(missing).getByRole('button', { name: 'Назад' }));
+        await waitFor(() => expect(location()).toBe('/recipes'));
+        expect(service.listRecipesByCreator).not.toHaveBeenCalled();
     });
 });
