@@ -8,7 +8,8 @@ import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
 
-// Spec: docs/ui-specs/recipe-context-menu.md (frozen, issue #69). Flows run through the real application routes.
+// Spec: docs/ui-specs/recipe-context-menu.md (frozen, issue #69); its two-item list (UI-008) is superseded by
+// recipe-context-menu-v2.md UI-019 (three items, publication item in the middle; tests/recipePublication.test.tsx). Flows run through the real application routes.
 // jsdom has no layout, so sizes, position and colours (UI-001, UI-002, UI-006, UI-007, UI-009, UI-010) are asserted
 // as class contracts; pixels, hover and dark theme need a browser check.
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
@@ -94,7 +95,7 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
         await user.click(trigger);
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
-        expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(2);
+        expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(3);
     });
 });
 
@@ -104,20 +105,20 @@ describe('menu items (UI-007..UI-010)', () => {
         await user.click(recipeActionsTrigger(await page('Пирог')));
         return { user, menu: await screen.findByRole('menu') };
     }
-    it('UI-008 lists Изменить then Удалить with their icons and nothing else', async () => {
+    it('UI-008 v2 UI-019 lists Изменить, the publication item, Удалить with their icons and nothing else', async () => {
         const { menu } = await openMenu();
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.map(item => item.textContent)).toEqual(['Изменить', 'Удалить']);
+        expect(items.map(item => item.textContent)).toEqual(['Изменить', 'Отозвать', 'Удалить']);
         expect(items.map(item => item.querySelector('svg')?.getAttribute('class'))).toEqual([
-            expect.stringContaining('lucide-pencil'), expect.stringContaining('lucide-trash-2')
+            expect.stringContaining('lucide-pencil'), expect.stringContaining('lucide-globe-off'), expect.stringContaining('lucide-trash-2')
         ]);
         expect(items.every(item => item.querySelector('svg')?.getAttribute('aria-hidden') === 'true')).toBe(true);
-        expect(screen.queryByRole('menuitem', { name: /Опубликовать|Отозвать/ })).toBeNull();
         expect(menu.querySelector('[role="separator"]')).toBeNull();
     });
     it('UI-010 gives Изменить the Default type and Удалить the Destructive type', async () => {
         const { menu } = await openMenu();
-        const [edit, remove] = within(menu).getAllByRole('menuitem');
+        const edit = within(menu).getByRole('menuitem', { name: 'Изменить' });
+        const remove = within(menu).getByRole('menuitem', { name: 'Удалить' });
         expect(edit.getAttribute('data-type')).toBe('default');
         expect(remove.getAttribute('data-type')).toBe('destructive');
         expect(classes(edit)).toEqual(expect.arrayContaining(['text-foreground', 'focus:text-foreground', 'focus:bg-background']));
@@ -131,7 +132,8 @@ describe('menu items (UI-007..UI-010)', () => {
     });
     it('UI-009 lays out both types identically: 44px minimum height, square highlight, 20px icon, 8px gap, 12px inset', async () => {
         const { menu } = await openMenu();
-        const [edit, remove] = within(menu).getAllByRole('menuitem');
+        const edit = within(menu).getByRole('menuitem', { name: 'Изменить' });
+        const remove = within(menu).getByRole('menuitem', { name: 'Удалить' });
         const layout = (item: HTMLElement) => classes(item).filter(name => !/^(focus:)?text-(foreground|destructive)$|\*\*:text-/.test(name));
         expect(layout(edit)).toEqual(layout(remove));
         expect(classes(edit)).toEqual(expect.arrayContaining(['min-h-11', 'rounded-(--radius-control)', 'gap-2', 'px-3', 'text-sm', 'whitespace-nowrap']));
@@ -211,7 +213,7 @@ describe('keyboard (UI-013, UI-016)', () => {
         await user.keyboard('{Enter}');
         const menu = await screen.findByRole('menu');
         await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
-        await user.keyboard('{ArrowDown}');
+        await user.keyboard('{ArrowDown}{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Удалить' }));
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());

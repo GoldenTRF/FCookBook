@@ -282,7 +282,8 @@ describe('create dish V2 fields', () => {
         expect(cancel.getAttribute('data-variant')).toBe('ghost');
         expect(submit.getAttribute('data-variant')).toBe('default');
         expect(submit.getAttribute('type')).toBe('submit');
-        expect(cancel.parentElement).toBe(submit.parentElement);
+        // create-dish-v2-v4 UI-052: «Создать» now sits in a right-hand pair with the globe button, in the same bar.
+        expect(cancel.parentElement).toBe(submit.parentElement?.parentElement);
         expect(precedes(cancel, submit)).toBe(true);
     });
 });
@@ -1818,5 +1819,192 @@ describe('recipe photo field', () => {
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await expectListWithToast('Рецепт сохранён, но фото не загружено', `/recipes/${recipeId}`);
         await waitFor(() => expect(service.getRecipe).toHaveBeenCalledTimes(2));
+    });
+});
+
+// Specs: docs/ui-specs/create-dish-v2-v4.md (UI-051..UI-063, «Создать и опубликовать») and create-dish-v2-v5.md
+// (UI-064..UI-074, the trash button replacing «Отмена» in create mode), both frozen, issue #75. jsdom has no layout,
+// :hover, :active or computed theme, so geometry and state colours are asserted as class contracts; pixels, the 320px
+// row (UI-073) and dark theme need a browser check.
+describe('create dish V2 v4 v5 create action bar', () => {
+    const publishName = 'Создать и опубликовать';
+    const publishButton = () => screen.getByRole<HTMLButtonElement>('button', { name: publishName });
+    const trashButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Отмена' });
+    const submitButton = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Создать|Сохранение…)$/ });
+    const svgClasses = (button: Element) => button.querySelector('svg')?.getAttribute('class')?.split(/\s+/) ?? [];
+    const iconOf = (button: Element) => svgClasses(button).find(name => name.startsWith('lucide-') && name !== 'lucide-icon');
+    const publishedFlag = (call: unknown[]) => (call[2] as { publish?: boolean } | undefined)?.publish ?? false;
+    function mineRoutes() {
+        return <Routes>
+            <Route path="/my-recipes" element={<RecipesPage scope="mine" />} />
+            <Route path="/my-recipes/new" element={<RecipesPage editor scope="mine" />} />
+        </Routes>;
+    }
+
+    it('UI-051 UI-053 UI-057 UI-064 UI-066 UI-070 shows the icon-only globe and trash buttons in the create dialog', async () => {
+        open();
+        const dialog = await createDialog();
+        const globe = publishButton();
+        expect(globe.getAttribute('title')).toBe(publishName);
+        expect(globe.textContent).toBe('');
+        expect(globe.querySelectorAll('svg')).toHaveLength(1);
+        expect(iconOf(globe)).toBe('lucide-globe');
+        expect(globe.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        const trash = trashButton();
+        expect(trash.getAttribute('title')).toBe('Отмена');
+        expect(trash.getAttribute('type')).toBe('button');
+        expect(trash.textContent).toBe('');
+        expect(trash.querySelectorAll('svg')).toHaveLength(1);
+        expect(svgClasses(trash)).toContain('lucide-trash-2');
+        expect(trash.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        for (const button of [globe, trash]) {
+            expect(button.getAttribute('data-size')).toBe('icon');
+            expect(classList(button)).toEqual(expect.arrayContaining(['size-11', 'rounded-(--radius-control)']));
+            expect(classList(button)).toContain('[&_svg]:size-5');
+        }
+        expect(within(dialog).queryByText('Отмена')).toBeNull();
+    });
+    it('UI-051 UI-064 keeps the edit action bar as «Отмена» + «Сохранить» without the globe or a trash icon', async () => {
+        open(editPath);
+        const dialog = await editDialog();
+        const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
+        expect(cancel.textContent).toBe('Отмена');
+        expect(cancel.querySelector('svg')).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: publishName })).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Сохранить' })).toBeTruthy();
+    });
+    it('UI-052 UI-065 places the trash at the left and the globe 12px before «Создать» on the right, in one row', async () => {
+        open();
+        await createDialog();
+        const row = trashButton().parentElement as HTMLElement;
+        expect(classList(row)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between', 'gap-3']));
+        expect(row.firstElementChild).toBe(trashButton());
+        const pair = publishButton().parentElement as HTMLElement;
+        expect(pair.parentElement).toBe(row);
+        expect(submitButton().parentElement).toBe(pair);
+        expect(classList(pair)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-3']));
+        expect(precedes(publishButton(), submitButton())).toBe(true);
+        expect(classList(row)).not.toContain('flex-wrap');
+    });
+    it('UI-054 UI-055 UI-056 UI-063 styles the globe with tokens: primary icon, active-item hover and press, global focus, 60% disabled', async () => {
+        open();
+        await createDialog();
+        const globe = classList(publishButton());
+        expect(publishButton().getAttribute('data-variant')).toBe('ghost');
+        expect(globe).toEqual(expect.arrayContaining(['text-primary', 'hover:text-primary', 'hover:bg-sidebar-active-item',
+            'active:bg-sidebar-active-item', 'active:border-primary', 'aria-disabled:opacity-60', 'focus-visible:outline-solid', 'focus-visible:ring-0']));
+        expect(globe).not.toContain('hover:bg-muted');
+        expect(globe).not.toContain('hover:text-foreground');
+        expect(globe.some(name => /#|\[rgb|-(red|green|gray|zinc)-\d/.test(name))).toBe(false);
+    });
+    it('UI-067 UI-068 UI-069 UI-074 styles the trash with tokens: destructive icon, background hover, active-item press, global focus, 60% disabled', async () => {
+        open();
+        await createDialog();
+        const trash = classList(trashButton());
+        expect(trash).toEqual(expect.arrayContaining(['text-destructive', 'hover:text-destructive', 'hover:bg-background',
+            'active:bg-sidebar-active-item', 'disabled:opacity-60', 'focus-visible:outline-solid', 'focus-visible:ring-0']));
+        expect(trash).not.toContain('hover:bg-muted');
+        expect(trash).not.toContain('hover:text-foreground');
+        expect(trashButton().getAttribute('data-variant')).not.toBe('destructive-ghost');
+        expect(trash.some(name => /#|\[rgb|-(red|green|gray|zinc)-\d/.test(name))).toBe(false);
+    });
+    it('UI-058 creates the recipe published with the globe, once', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await user.click(publishButton());
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
+        expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ title: 'Паста с томатами' }), undefined, { publish: true });
+    });
+    it('UI-058 creates the recipe unpublished with «Создать»', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await user.click(submitButton());
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
+        expect(publishedFlag(service.createRecipe.mock.calls[0])).toBe(false);
+    });
+    it('UI-059 submits as «Создать» (unpublished) on Enter in the title', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        titleInput().focus();
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
+        expect(publishedFlag(service.createRecipe.mock.calls[0])).toBe(false);
+    });
+    it('UI-058 validates the same way with the globe: messages, focus on the title, no request', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(publishButton());
+        expect(await within(dialog).findByText('Введите название блюда')).toBeTruthy();
+        expect(within(dialog).getByText('Выберите хотя бы одну категорию.')).toBeTruthy();
+        expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
+        expect(document.activeElement).toBe(titleInput());
+        expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+    it.each(['globe', 'Создать'] as const)('UI-060 UI-069 disables all three action buttons while a save started by %s runs', async starter => {
+        const pending = deferred<ReturnType<typeof makeRecipe>>();
+        service.createRecipe.mockReturnValueOnce(pending.promise);
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await user.click(starter === 'globe' ? publishButton() : submitButton());
+        expect(await within(dialog).findByRole('button', { name: 'Сохранение…' })).toBeTruthy();
+        expect(publishButton().getAttribute('aria-disabled')).toBe('true');
+        expect(trashButton().matches(':disabled')).toBe(true);
+        await user.click(publishButton());
+        await user.click(submitButton());
+        fireEvent.click(trashButton());
+        expect(service.createRecipe).toHaveBeenCalledTimes(1);
+        await user.keyboard('{Escape}');
+        expect(dialog.isConnected).toBe(true);
+        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        await act(async () => pending.resolve(makeRecipe()));
+        await expectListWithToast('Успешно создано');
+    });
+    it('UI-061 closes with «Успешно создано» on the list after «Создать и опубликовать»', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await user.click(publishButton());
+        await expectListWithToast('Успешно создано');
+    });
+    it('UI-061 shows the save error after a failed «Создать и опубликовать» and enables the buttons again', async () => {
+        service.createRecipe.mockRejectedValueOnce(new Error('private'));
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await user.click(publishButton());
+        expect((await within(dialog).findByRole('alert')).textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
+        expect(publishButton().getAttribute('aria-disabled')).toBeNull();
+        expect(submitButton().textContent).toBe('Создать');
+        expect(trashButton().matches(':disabled')).toBe(false);
+        expect(titleInput().value).toBe('Паста с томатами');
+    });
+    it('UI-062 UI-072 orders the Tab stops trash («Отмена»), globe, «Создать» after the last link control', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        screen.getByRole('button', { name: 'Добавить ссылку' }).focus();
+        await user.tab(); expect(document.activeElement).toBe(trashButton());
+        await user.tab(); expect(document.activeElement).toBe(publishButton());
+        await user.tab(); expect(document.activeElement).toBe(submitButton());
+    });
+    it('UI-071 closes a partly filled create form with the trash button without saving or a notice', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.type(titleInput(), 'Черновик');
+        await user.click(trashButton());
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(screen.queryAllByRole('status').some(region => /Успешно/.test(region.textContent ?? ''))).toBe(false);
+    });
+    it.each(['{Enter}', ' '])('UI-071 closes the My Recipes create form with %s on the focused trash button', async key => {
+        service.listRecipesByCreator.mockResolvedValue([]);
+        renderWithAuth(mineRoutes(), memberAuth(), '/my-recipes/new'); const user = userEvent.setup();
+        await createDialog();
+        trashButton().focus();
+        await user.keyboard(key);
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/my-recipes'));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(service.createRecipe).not.toHaveBeenCalled();
     });
 });

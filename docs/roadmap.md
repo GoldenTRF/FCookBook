@@ -32,6 +32,7 @@ Each row uses one of these status labels:
 | Random Recipe | Navigation item present and disabled, with a placeholder route. | Feature scope not yet approved |
 | Update Notifier (issue #19, [ADR 0009](decisions/0009-update-notifier.md)) | Implemented on `feat/update-notifier`; independent review applied; owner saw the dot and the update prompt in a local browser (2026-12-09) | Full visual acceptance (themes, mobile, keyboard); production migration with the release |
 | Recipe photos ([ADR 0015](decisions/0015-recipe-photos-storage.md)) | Implemented on `feat/recipe-photos`: storage, RLS and RPC, minimal upload UI, thumbnails on cards | Independent review; browser acceptance with real uploads and deletion on the local stack. A designed photo UI comes later |
+| Published/private recipes (issue #75, [ADR 0016](decisions/0016-published-and-private-recipes.md)) | Implemented on `feat/recipe-publish`: `is_published` with RLS/storage enforcement, publish RPC, menu item, «Создать и опубликовать», trash button in the create dialog | Browser acceptance (320px saving row, dark theme, hover/pressed); application to staging/production |
 | Discovery: search, tags, sorting | Later minor releases | — |
 | Hardening: security, dependencies, performance, accessibility, monitoring, backups | Assessed throughout the project | See [technical debt](technical-debt.md). Real blockers move earlier. |
 | Stable v1.0.0 | Not started | Acceptance in a real environment, security checks and operational release checks |

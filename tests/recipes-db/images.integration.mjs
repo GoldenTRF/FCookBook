@@ -62,6 +62,8 @@ before(() => {
         INSERT INTO public.recipes(id, title, description, created_by) VALUES
             ('${R1}', 'Пирог', '', '${uid(1)}'), ('${R2}', 'Суп', '', '${uid(2)}'), ('${R6}', 'Каша', '', '${uid(6)}');
         INSERT INTO storage.buckets(id, name) VALUES ('other', 'other');
+        -- Published explicitly, so that the bucket rules here are not narrowed by recipe readability (ADR 0016). New rows are already published by the column default (decision 7); this states it independently of that default.
+        UPDATE public.recipes SET is_published = true WHERE id IN ('${R1}', '${R2}', '${R6}');
         COMMIT;`);
 });
 

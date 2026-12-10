@@ -53,7 +53,7 @@ The roster, role files and skills are owner-approved. Later changes to them are 
 - Keep master, short-lived branches and PRs. No commit, push, release publication, deployment or remote mutation without explicit owner authorization.
 - Discuss significant architecture, DB, authorization, infrastructure, cost, service or breaking decisions before implementation. Routine choices within approved scope are autonomous.
 - Preserve auth semantics and race protection. Auth/RLS/grants/RPC enforce authorization; browser guards only control presentation. Never trust client role/status metadata.
-- Issue #11: all approved users read/create recipes; only the creator or an approved administrator edits/deletes. No artificial user cap. Do not replace placeholders until feature work is approved.
+- Issue #11: all approved users read published recipes and create recipes (an unpublished recipe is readable only by its creator and approved administrators, issue #75, ADR 0016); only the creator or an approved administrator edits/deletes. No artificial user cap. Do not replace placeholders until feature work is approved.
 - Never expose passwords, private tokens or secret/service-role keys. Keep real environment files ignored. Do not change existing account states without permission.
 - No unapproved global Node changes, audit fix --force, remote migration repair/push, destructive migrations or history rewriting.
 - Prefer simple strict TypeScript, established boundaries and dependencies. TanStack Query needs a concrete requirement and approval. Preserve Warm/Cozy semantic tokens, Russian UI, accessibility and equal mobile/desktop support.

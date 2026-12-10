@@ -34,7 +34,7 @@ beforeEach(() => vi.resetAllMocks());
 
 describe('recipe browser service', () => {
     it('collects each recipe with its categories across shorter pages in stable order', async () => {
-        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '' };
+        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true };
         const a = { ...metadata, id: recipeId, title: 'Пирог' };
         const b = { ...metadata, id: 'second', title: 'Рис' };
         const c = { ...metadata, id: 'third', title: 'Суп' };
@@ -53,13 +53,13 @@ describe('recipe browser service', () => {
         ]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name))',
+            'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name))',
             { count: 'exact' }
         );
         expect(query.order.mock.calls).toContainEqual(['created_at', { ascending: false }]);
         expect(query.order.mock.calls).toContainEqual(['id', { ascending: true }]);
         expect(query.range.mock.calls).toEqual([[0, 99], [2, 101]]);
-        expect(query.eq).not.toHaveBeenCalled();
+        expect(query.eq.mock.calls).toEqual([['is_published', true], ['is_published', true]]);
         expect(sdk.rpc).not.toHaveBeenCalled();
     });
     it('returns an empty list only when the backend confirms zero rows', async () => {
@@ -138,7 +138,7 @@ describe('recipe browser service', () => {
                     { name: 'Корица', quantity: 0.5, unit: 'ч/л' },
                     mode === 'create' ? { name: 'Мука', quantity: 2, unit: 'гр' } : { id: ingredientId, quantity: 2, unit: 'ч\\л' }
                 ],
-                p_links: value.links, p_group_ids: null }],
+                p_links: value.links, p_group_ids: null, p_is_published: mode === 'create' ? false : null }],
             ['get_recipe', { p_recipe_id: recipeId }]
         ]);
         expect(sdk.from).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe('recipe groups', () => {
 
 describe('recipes by creator', () => {
     const creatorId = 'member-1';
-    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '' };
+    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '', is_published: false };
     const noGroups = { recipe_group_memberships: [] };
 
     it('filters by the given creator and returns items with sorted categories', async () => {
@@ -260,7 +260,7 @@ describe('recipes by creator', () => {
         expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, categories: [categories[1], categories[5]], group_ids: [] }]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name)),recipe_group_memberships(group_id)',
+            'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name)),recipe_group_memberships(group_id)',
             { count: 'exact' }
         );
         expect(query.eq.mock.calls).toEqual([['created_by', creatorId]]);

@@ -142,3 +142,18 @@ docker stop fcookbook-recipes-test-images
 ```
 
 Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261210120000` in both columns, then reload the PostgREST schema cache with `NOTIFY pgrst, 'reload schema';`. The real Storage schema blocks direct SQL deletes from `storage.objects` (`storage.protect_delete`), so file deletion is checked through the Storage API from the app, not in SQL.
+
+## Published and private recipes
+
+Migration `20261210150000_recipe_publication` ([ADR 0016](../decisions/0016-published-and-private-recipes.md), issue #75) adds `recipes.is_published` (every existing recipe becomes published; the column keeps `DEFAULT true`, decision 7), the partial index `recipes_published_list_order`, the helper `can_read_recipe(uuid)` and the RPC `set_recipe_published(uuid, boolean)`. It replaces the read policies of `recipes`, `recipe_category_memberships`, `recipe_links`, `recipe_group_memberships` and the `recipe-images` objects so that a hidden recipe, its child rows and its photo files are readable only by its creator and approved administrators (accepted exception, decision 8: the `recipe-images` select policy is `can_read_recipe(...) OR can_delete_recipe_image(name)`, because Storage deletes only rows the caller can select; photo files of a deleted recipe therefore stay readable for approved users, as before). `get_recipe` returns `null` for an unreadable recipe and adds `is_published`. A new overload `save_recipe(..., p_group_ids uuid[], p_is_published boolean)` saves through the seven-argument function and then stores the status in the same transaction; `NULL` keeps it (a create with `NULL` gets the published default). The new frontend always sends `true` or `false` on create and `NULL` on update.
+
+Compatibility: the previous frontend keeps working. Recipes it creates through the six- and seven-argument `save_recipe` in the interval before the new frontend is published are published, as before the release (decision 7). Its "Все рецепты" listing shows only what RLS returns: no hidden recipes exist until the new frontend creates or withdraws one, after which the old listing also shows the caller's own hidden recipes (and all hidden recipes to administrators) until it is replaced.
+
+```zsh
+docker run --detach --rm --name fcookbook-recipes-test-publication --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-publication pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-publication.mjs --container fcookbook-recipes-test-publication
+docker stop fcookbook-recipes-test-publication
+```
+
+Expect 7 passing checks; in the same container the baseline (7), recipes (38), groups (9) and images (6) suites still pass. CI runs it after the images suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261210150000` in both columns, then run `NOTIFY pgrst, 'reload schema';`. After that `SELECT count(*) FROM public.recipes WHERE NOT is_published;` returns 0 until someone creates a hidden recipe.

@@ -308,6 +308,8 @@ test('get_recipe shows each caller only their own groups, and a save never touch
         ${check(`${groupsOf('old_recipe')} = '[]'::jsonb AND ${read('old_recipe')}->>'title' = ${literal(preMigrationTitle)}`, 'a recipe from before the migration reads with empty groups')}
         SELECT ${saveWithGroups(ids('g1_1'))} AS recipe_id \\gset
         RESET ROLE;
+        -- Published explicitly: the other member may read only published recipes (ADR 0016). New rows are already published by the column default (decision 7); this states it independently of that default.
+        UPDATE public.recipes SET is_published = true WHERE id = :'recipe_id';
         -- A membership of another owner's group, as the planned context menu (ADR 0014, extension 1) will create.
         INSERT INTO public.recipe_group_memberships(group_id, recipe_id, added_by) VALUES (:'g2_0', :'recipe_id', '${uid(2)}');
         ${asUser(2)}

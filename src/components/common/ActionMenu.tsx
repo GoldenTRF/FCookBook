@@ -46,11 +46,13 @@ interface ActionMenuItemProps {
     type?: ActionMenuItemType;
     icon: LucideIcon;
     onSelect: () => void;
+    /** Shown but not selectable, e.g. while its request runs (recipe-context-menu-v2 UI-023); the shadcn disabled look. */
+    disabled?: boolean;
     children: ReactNode;
 }
 
-export function ActionMenuItem({ type = 'default', icon: Icon, onSelect, children }: ActionMenuItemProps) {
-    return <DropdownMenuItem data-type={type} onSelect={onSelect} className={cn(itemLayoutClass, itemTypeClasses[type])}>
+export function ActionMenuItem({ type = 'default', icon: Icon, onSelect, disabled = false, children }: ActionMenuItemProps) {
+    return <DropdownMenuItem data-type={type} onSelect={onSelect} disabled={disabled} className={cn(itemLayoutClass, itemTypeClasses[type])}>
         <Icon aria-hidden="true" className="size-5" />{children}
     </DropdownMenuItem>;
 }
