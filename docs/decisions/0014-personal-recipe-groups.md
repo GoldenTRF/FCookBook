@@ -4,7 +4,7 @@ Date 2026-12-09. Owner decisions of 2026-12-09 for issue #49. Accepted; implemen
 
 ## Context
 
-Users want personal groups for recipes, such as "На неделю" or "Любимые". The first release covers only recipes the user created and only through the recipe create/edit form. Group management (create, rename, delete) is not part of this task. The owner plans two later extensions:
+Users want personal groups for recipes, such as "Любимые" or "Попробую". The first release covers only recipes the user created and only through the recipe create/edit form. Group management (create, rename, delete) is not part of this task. The owner plans two later extensions:
 
 1. Adding any recipe, including someone else's, to one's own groups through a recipe context menu ("three dots" on the card or in the recipe dialog). The recipe is referenced, never copied.
 2. Possibly shared groups that several participants can edit.
@@ -17,7 +17,7 @@ Storage:
 - `recipe_group_memberships`: `group_id → recipe_groups ON DELETE CASCADE`, `recipe_id → recipes ON DELETE CASCADE`, `added_by → profiles ON DELETE SET NULL`, `added_at`; primary key `(group_id, recipe_id)`. A membership is a reference: deleting a recipe removes it from every group.
 - The schema has no "own recipe only" constraint. That rule of the first release lives in the RPC, so extension 1 removes one check and needs no data migration.
 
-Default groups: every profile receives the groups "На неделю", "Любимые", "Для гостей", "Попробовать", in this order. A trigger on `profiles` seeds new users, and the migration backfills existing profiles. They are ordinary user-owned rows, so future group management can rename or delete them.
+Default groups: every profile receives the groups "Любимые", "Попробую", in this order (amended 2026-12-10, issue #79; originally "На неделю", "Любимые", "Для гостей", "Попробовать"). A trigger on `profiles` seeds new users, and the migration backfills existing profiles. They are ordinary user-owned rows, so future group management can rename or delete them.
 
 Authorization (enforced in the database; the UI only controls presentation):
 
@@ -36,5 +36,9 @@ Presentation: the "Группы" block in the form and in the recipe detail is s
 ## Consequences
 
 - The group model, its authorization helper and the reference semantics already fit both extensions.
-- Each profile owns four seeded rows. Deleting a user removes their groups and memberships; their recipes stay, as before.
+- Each profile owns two seeded rows (four until the 2026-12-10 amendment). Deleting a user removes their groups and memberships; their recipes stay, as before.
 - `save_recipe` now has one more overload to keep compatible until the wrapper can be removed in a later staged change.
+
+## Amendment 2026-12-10 (issue #79)
+
+Owner decision: the default groups become "Любимые" and "Попробую". A new migration redefines `create_default_recipe_groups`, removes every group membership, deletes the groups "На неделю", "Для гостей" and "Попробовать", keeps each existing "Любимые" row at position 0 and adds "Попробую" at position 1. Emptying all groups is acceptable because groups were never released: only the local test database holds memberships, and users cannot create their own groups.

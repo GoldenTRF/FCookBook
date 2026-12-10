@@ -98,7 +98,7 @@ Disabled items are marked `aria-disabled` and skipped in the tab order. On deskt
 - Links are stored per recipe.
 - Deleting an author's profile clears `created_by` and keeps the recipe.
 
-**Personal groups** ([ADR 0014](decisions/0014-personal-recipe-groups.md)). Each user owns groups, seeded with "На неделю", "Любимые", "Для гостей", "Попробовать". A group references recipes and never copies them. Only the creator of a recipe can set its groups, through the recipe form. Administrators have no extra rights over groups. `get_recipe` returns only the caller's groups. The groups block in the form and the detail view is shown only for a new recipe or the viewer's own recipe. Group management and adding someone else's recipe to a group are not implemented yet.
+**Personal groups** ([ADR 0014](decisions/0014-personal-recipe-groups.md)). Each user owns groups, seeded with "Любимые" and "Попробую". A group references recipes and never copies them. Only the creator of a recipe can set its groups, through the recipe form. Administrators have no extra rights over groups. `get_recipe` returns only the caller's groups. The groups block in the form and the detail view is shown only for a new recipe or the viewer's own recipe. Group management and adding someone else's recipe to a group are not implemented yet.
 
 **List and cards.** The list reads `recipes` together with their category memberships. It loads bounded pages with an exact count and stable ordering. Each card shows a bundled placeholder photo with an English "Placeholder" overlay. This is an intentional temporary state until photo support exists. Photos and Storage are not implemented.
 

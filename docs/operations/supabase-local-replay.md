@@ -116,4 +116,14 @@ node tests/recipes-db/run-groups.mjs --container fcookbook-recipes-test-groups
 docker stop fcookbook-recipes-test-groups
 ```
 
-Expect 8 passing checks. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section and expect `20261209140000` in both columns. After that, every profile has exactly four groups: `SELECT owner_id, count(*) FROM public.recipe_groups GROUP BY owner_id HAVING count(*) <> 4;` in local Studio returns no rows.
+Migration `20261210090000_change_default_recipe_groups` (issue #79) replaces the defaults with "Любимые" (position 0) and "Попробую" (position 1). It redefines `create_default_recipe_groups` with the same signature and privileges, so the trigger seeds new profiles with the two groups. For existing profiles it deletes every row of `recipe_group_memberships` and the groups "На неделю", "Для гостей" and "Попробовать", moves the existing "Любимые" row (same id) to position 0 and adds "Попробую". A profile without "Любимые" gets both groups. Recipes are not changed. The migration takes an `EXCLUSIVE` lock on `profiles`, `recipe_groups` and `recipe_group_memberships` for its short duration; reads continue. The data deletion is intentional: groups were not released yet.
+
+The same runner covers both migrations: it seeds the old four groups with memberships (and a profile without "Любимые") between them and checks the result. Expect 9 passing checks. The baseline suite (`tests/supabase-baseline/README.md`) applies both migrations and expects 7 passing checks. Apply them to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section and expect `20261209140000` and `20261210090000` in both columns. After that, every profile has exactly the two groups and no group has members:
+
+```sql
+SELECT owner_id FROM public.recipe_groups GROUP BY owner_id
+HAVING array_agg(name || '@' || position ORDER BY position) <> ARRAY['Любимые@0', 'Попробую@1'];
+SELECT count(*) FROM public.recipe_group_memberships;
+```
+
+The first query returns no rows and the second returns 0.
