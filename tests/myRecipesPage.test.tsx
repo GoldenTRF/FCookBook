@@ -6,6 +6,7 @@ import { recipeService } from '../src/services/recipes';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred, makeProfile, makeSession } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { chooseRecipeAction } from './recipeActions';
 
 // Issue #48: My Recipes page (owner requirements AC-1..AC-8, no Figma spec). Flows run through the real
 // application routes so the registered /my-recipes URLs, the shell and the success toast are covered together.
@@ -134,7 +135,7 @@ describe('My Recipes detail (issue #48)', () => {
     it('AC-5 opens the editor at /my-recipes/:id/edit', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(dialog).getByRole('button', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, dialog, 'Изменить');
         expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(location()).toBe(`/my-recipes/${recipeId}/edit`);
     });
@@ -142,7 +143,7 @@ describe('My Recipes detail (issue #48)', () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const detail = await screen.findByRole('article', { name: 'Пирог' });
         service.listRecipesByCreator.mockResolvedValue([]);
-        await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
+        await chooseRecipeAction(user, detail, 'Удалить');
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
         await toast('Успешно удалено');
         expect(location()).toBe('/my-recipes');

@@ -9,6 +9,7 @@ import { recipeService } from '../src/services/recipes';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
 
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
@@ -119,26 +120,30 @@ describe('recipe list and detail', () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ created_by: creator }));
         open(`/recipes/${recipeId}`, memberAuth({ profile: makeProfile({ id, role, status }), isAdmin: role === 'admin', isApproved: status === 'approved' }));
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        expect(Boolean(within(dialog).queryByRole('button', { name: 'Удалить' }))).toBe(allowed);
-        expect(Boolean(within(dialog).queryByRole('button', { name: 'Редактировать' }) ?? within(dialog).queryByRole('link', { name: 'Редактировать' }))).toBe(allowed);
+        // recipe-context-menu UI-004: the actions live in the header menu; without any permitted item there is no trigger.
+        expect(Boolean(within(dialog).queryByRole('button', { name: recipeActionsLabel }))).toBe(allowed);
+        expect(within(dialog).queryByRole('button', { name: /^(Удалить|Редактировать|Изменить)$/ })).toBeNull();
+        if (!allowed) return;
+        await userEvent.setup().click(recipeActionsTrigger(dialog));
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Изменить', 'Удалить']);
     });
     it('rechecks visible controls when profile approval is revoked', async () => {
         const { rerenderAuth } = open(`/recipes/${recipeId}`);
-        expect(await screen.findByRole('button', { name: 'Удалить' })).toBeTruthy();
+        expect(await screen.findByRole('button', { name: recipeActionsLabel })).toBeTruthy();
         rerenderAuth(memberAuth({ profile: makeProfile({ status: 'blocked' }), isApproved: false }));
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull());
     });
     it('opens a prefilled editor from the detail action', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(dialog).queryByRole('button', { name: 'Редактировать' }) ?? within(dialog).getByRole('link', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, dialog, 'Изменить');
         expect(await screen.findByRole('textbox', { name: 'Название блюда' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}/edit`);
     });
     it('names deletion confirmation and cancelling preserves the dish', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const detail = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
+        await chooseRecipeAction(user, detail, 'Удалить');
         const confirmation = await screen.findByRole('alertdialog');
         expect(confirmation.textContent).toContain('Пирог');
         await user.click(within(confirmation).getByRole('button', { name: 'Отмена' }));
@@ -149,7 +154,7 @@ describe('recipe list and detail', () => {
         const pending = deferred<void>(); service.deleteRecipe.mockReturnValue(pending.promise);
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const detail = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
+        await chooseRecipeAction(user, detail, 'Удалить');
         const confirmation = await screen.findByRole('alertdialog');
         await user.dblClick(within(confirmation).getByRole('button', { name: /Удалить/ }));
         expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
@@ -163,7 +168,7 @@ describe('recipe list and detail', () => {
         service.deleteRecipe.mockRejectedValueOnce(new Error('private database denial'));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const detail = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
+        await chooseRecipeAction(user, detail, 'Удалить');
         const confirmation = await screen.findByRole('alertdialog');
         await user.click(within(confirmation).getByRole('button', { name: /Удалить/ }));
         expect(await screen.findByRole('alert')).toBeTruthy();
@@ -189,7 +194,7 @@ describe('recipe list and detail', () => {
     it('shows missing detail and allows returning to the list', async () => {
         service.getRecipe.mockResolvedValue(null); open(`/recipes/${recipeId}`);
         expect(await screen.findByText(/Рецепт не найден/)).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
+        expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
     });
     it('shows safe detail failure and retries without claiming the dish is missing', async () => {
         service.getRecipe.mockRejectedValueOnce(new Error('private SQL'));
@@ -304,24 +309,8 @@ describe('recipe detail V2', () => {
         expect(within(dialog).getByText('Ссылки не добавлены')).toBeTruthy();
     });
     // dish-detail-v2 UI-005 (inner scroll) is superseded by recipe-page UI-007, tested in recipePage.test.tsx.
-    it('UI-011 places Удалить before Редактировать in one action bar', async () => {
-        const dialog = await openDetail();
-        const remove = within(dialog).getByRole('button', { name: 'Удалить' });
-        const edit = within(dialog).getByRole('button', { name: 'Редактировать' });
-        expect(remove.parentElement).toBe(edit.parentElement);
-        expect(remove.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-    it('UI-012 renders Удалить as a text-style destructive button, not the tinted one', async () => {
-        const dialog = await openDetail();
-        const remove = within(dialog).getByRole('button', { name: 'Удалить' });
-        expect(remove.getAttribute('data-variant')).toBe('destructive-ghost');
-        expect(remove.className).toContain('text-destructive');
-        expect(remove.className).not.toMatch(/(^|\s)bg-destructive/);
-    });
-    it('UI-013 keeps Редактировать as the outlined button', async () => {
-        const dialog = await openDetail();
-        expect(within(dialog).getByRole('button', { name: 'Редактировать' }).getAttribute('data-variant')).toBe('outline');
-    });
+    // UI-011..UI-013 (action bar, Удалить and Редактировать buttons) are superseded by recipe-context-menu UI-008, UI-010
+    // and UI-015: the menu items, their types and the absence of the bar are tested in recipeContextMenu.test.tsx.
     // dish-detail-v2 UI-001/UI-002 (dialog container) are superseded by recipe-page UI-002/UI-003, tested in recipePage.test.tsx.
     it('UI-015 recipe-page UI-014 keeps loading and not-found states inside the page block with Назад and no actions', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe> | null>(); service.getRecipe.mockReturnValue(pending.promise);
@@ -333,18 +322,18 @@ describe('recipe detail V2', () => {
         const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
         expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
         expect(within(missing).getByRole('button', { name: 'Назад' })).toBeTruthy();
-        expect(within(missing).queryByRole('button', { name: 'Удалить' })).toBeNull();
+        expect(within(missing).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
     });
     it('UI-015 shows the load error title and message with retry and no actions', async () => {
         service.getRecipe.mockRejectedValue(new Error('x')); open(`/recipes/${recipeId}`);
         const dialog = await screen.findByRole('article', { name: 'Ошибка загрузки рецепта' });
         expect(within(dialog).getByRole('alert').textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
         expect(within(dialog).getByRole('button', { name: 'Повторить' })).toBeTruthy();
-        expect(within(dialog).queryByRole('button', { name: 'Редактировать' })).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
     });
     it('UI-014 keeps the confirmation title, description and V2 radius', async () => {
         const dialog = await openDetail(); const user = userEvent.setup();
-        await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+        await chooseRecipeAction(user, dialog, 'Удалить');
         const confirmation = await screen.findByRole('alertdialog', { name: 'Удалить «Пирог»?' });
         expect(within(confirmation).getByText('Рецепт будет удалён. Общие ингредиенты останутся доступны.')).toBeTruthy();
         expect(confirmation.className).toContain('rounded-3xl');

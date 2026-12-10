@@ -8,6 +8,7 @@ import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import { recipeService } from '../src/services/recipes';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { chooseRecipeAction } from './recipeActions';
 
 // Issue #53: success toast after create, edit and delete (owner requirements T-01..T-12, no Figma spec).
 // Flows run through the real application routes (T-12); timing and styling are tested on the component
@@ -77,7 +78,7 @@ async function saveEdit(user: User) {
 }
 async function confirmDelete(user: User) {
     const detail = await screen.findByRole('article', { name: 'Пирог' });
-    await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
+    await chooseRecipeAction(user, detail, 'Удалить');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
     return detail;
 }
@@ -174,7 +175,7 @@ describe('recipe success toast flows (issue #53)', () => {
         await screen.findByRole('article', { name: 'Пирог' });
         const probe = recordAnnouncements();
         try {
-            await user.click(within(screen.getByRole('article', { name: 'Пирог' })).getByRole('button', { name: 'Удалить' }));
+            await chooseRecipeAction(user, screen.getByRole('article', { name: 'Пирог' }), 'Удалить');
             await screen.findByRole('alertdialog');
             expectRegionExposed();
             await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
@@ -206,8 +207,7 @@ describe('recipe success toast flows (issue #53)', () => {
         renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
         await screen.findByRole('textbox', { name: 'Название блюда' });
         await user.click(screen.getByRole('button', { name: 'Отмена' }));
-        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, await screen.findByRole('article', { name: 'Пирог' }), 'Изменить');
         await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
         await user.keyboard('{Escape}');
         await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));

@@ -2,10 +2,11 @@ import { useRecipeRead, canModifyRecipe } from './recipe-state';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { AlertDialog } from 'radix-ui';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Pencil, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
+import { ActionMenu, ActionMenuItem } from '@/components/common/ActionMenu';
 import { recipeService } from '@/services/recipes';
 import type { Recipe } from '@/types/recipes';
 import { IngredientRows, NamePills, ReadError, RecipeLinks } from './recipe-ui';
@@ -21,7 +22,7 @@ const sectionHeading = 'text-sm/5 font-medium';
 // (`p-5`) and filling the viewport under the app top bar (69px: 12px padding twice, 44px content, 1px border); from
 // `sm` a bordered, rounded, shadowless block at the container width that hugs its content. Depends on the top bar
 // height and the `main` padding in src/components/common/AppShell.tsx; keep them in sync. `overflow-clip` keeps the
-// sticky action bar (UI-007) inside the rounded corners without creating a scroll container.
+// content inside the rounded corners without creating a scroll container (UI-007).
 const pageBlockClass = '-m-5 flex min-h-[calc(100svh-69px)] flex-col overflow-clip bg-card text-card-foreground sm:m-0 sm:min-h-0 sm:rounded-3xl sm:border';
 
 interface RecipeDetailProps {
@@ -47,7 +48,8 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
     const [saved, setSaved] = useState<Recipe | null>(null);
     const recipe = saved ?? data.value;
     const heading = useRef<HTMLHeadingElement>(null);
-    const editButton = useRef<HTMLButtonElement>(null);
+    // Edit and delete live in the header menu (recipe-context-menu); its trigger gets focus back after their dialogs (UI-014).
+    const actionsTrigger = useRef<HTMLButtonElement>(null);
     const listPath = recipeScopes[scope].path;
     const titleId = useId();
     // The title is the page h1 and receives focus when the page opens (UI-012); the component is keyed by recipe id.
@@ -63,45 +65,70 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
     }
     return <><article aria-labelledby={titleId} className={pageBlockClass}>
         <div className={`${sidePadding} py-4`}>
-            <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
+            <div className="flex items-center justify-between gap-3">
+                <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
+                {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger} />}
+            </div>
             <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words font-serif text-[28px]/9 font-bold">{title}</h1>
         </div>
-        {recipe ? <RecipeContent recipe={recipe} listPath={listPath} onDeleted={onDeleted} editButton={editButton} />
+        {recipe ? <RecipeContent recipe={recipe} />
             : data.loading ? <Body><p role="status">Загрузка рецепта…</p></Body>
             : data.error ? <Body><ReadError retry={data.retry} /></Body>
             : <Body><p>Рецепт не найден</p></Body>}
     </article>
     {/* Loading, error and not-found stay on the page without a dialog. */}
-    {editing && recipe && <RecipeEditor recipe={recipe} scope={scope} returnFocus={editButton} fallbackFocus={heading}
+    {editing && recipe && <RecipeEditor recipe={recipe} scope={scope} returnFocus={actionsTrigger} fallbackFocus={heading}
         onPersisted={persisted} onSaved={onSaved} />}</>;
 }
 function Body({ children }: { children: ReactNode }) {
     return <div className={`flex-1 ${sidePadding} pb-6`}>{children}</div>;
 }
-function RecipeContent({ recipe, listPath, onDeleted, editButton }: { recipe: Recipe; listPath: string; onDeleted: () => void; editButton: RefObject<HTMLButtonElement | null> }) {
+function RecipeContent({ recipe }: { recipe: Recipe }) {
     const { profile } = useAuth();
-    const navigate = useNavigate();
-    const allowed = canModifyRecipe(profile, recipe.created_by);
     // Groups are personal: shown only to the recipe's creator, administrators included (recipe-groups UI-051, ADR 0014).
     const own = recipe.created_by !== null && recipe.created_by === profile?.id;
+    return <Body><div className="flex flex-col gap-5">
+        <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={`${sectionHeading} text-muted-foreground`}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
+        {own && <section aria-label="Группы" className="flex flex-col gap-2"><h2 className={sectionHeading}>Группы</h2>{recipe.groups.length > 0
+            ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
+        <section aria-label="Категории" className="flex flex-col gap-2"><h2 className={sectionHeading}>Категории</h2><NamePills items={recipe.categories} /></section>
+        <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ингредиенты</h2><IngredientRows ingredients={recipe.ingredients} /></section>
+        <section aria-label="Ссылки" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ссылки</h2><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
+    </div></Body>;
+}
+interface RecipeActionsProps {
+    recipe: Recipe;
+    listPath: string;
+    onDeleted: () => void;
+    triggerRef: RefObject<HTMLButtonElement | null>;
+}
+/**
+ * The header "⋯" menu (recipe-context-menu UI-004, UI-008, UI-011, UI-012). Each item has its own right; without any
+ * item there is no trigger. The delete confirmation lives outside the menu content, which unmounts when the menu closes.
+ */
+function RecipeActions({ recipe, listPath, onDeleted, triggerRef }: RecipeActionsProps) {
+    const { profile } = useAuth();
+    const navigate = useNavigate();
+    const [deleting, setDeleting] = useState(false);
+    const canEdit = canModifyRecipe(profile, recipe.created_by);
+    const canDelete = canModifyRecipe(profile, recipe.created_by);
+    if (!canEdit && !canDelete) return null;
     return <>
-        <Body><div className="flex flex-col gap-5">
-            <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={`${sectionHeading} text-muted-foreground`}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
-            {own && <section aria-label="Группы" className="flex flex-col gap-2"><h2 className={sectionHeading}>Группы</h2>{recipe.groups.length > 0
-                ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
-            <section aria-label="Категории" className="flex flex-col gap-2"><h2 className={sectionHeading}>Категории</h2><NamePills items={recipe.categories} /></section>
-            <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ингредиенты</h2><IngredientRows ingredients={recipe.ingredients} /></section>
-            <section aria-label="Ссылки" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ссылки</h2><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
-        </div></Body>
-        {/* Sticks to the viewport bottom until the block ends (recipe-page UI-007). */}
-        {allowed && <div className={`sticky bottom-0 flex items-center justify-between gap-3 border-t bg-card ${sidePadding} pt-4 pb-6`}>
-            <DeleteRecipe recipe={recipe} onDeleted={onDeleted} />
-            <Button ref={editButton} variant="outline" onClick={() => navigate(`${listPath}/${recipe.id}/edit`)} className="rounded-[5px] bg-card px-6 text-[13px]/[22px]">Редактировать</Button>
-        </div>}
+        <ActionMenu label="Действия с рецептом" triggerRef={triggerRef}>
+            {canEdit && <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`)}>Изменить</ActionMenuItem>}
+            {canDelete && <ActionMenuItem type="destructive" icon={Trash2} onSelect={() => setDeleting(true)}>Удалить</ActionMenuItem>}
+        </ActionMenu>
+        {canDelete && <DeleteRecipe recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}
     </>;
 }
-function DeleteRecipe({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () => void }) {
-    const [open, setOpen] = useState(false);
+interface DeleteRecipeProps {
+    recipe: Recipe;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onDeleted: () => void;
+    returnFocus: RefObject<HTMLElement | null>;
+}
+function DeleteRecipe({ recipe, open, onOpenChange, onDeleted, returnFocus }: DeleteRecipeProps) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(false);
     const pending = useRef(false);
@@ -110,14 +137,14 @@ function DeleteRecipe({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () => 
     async function remove() {
         if (pending.current) return;
         pending.current = true; setBusy(true); setError(false);
-        try { await recipeService.deleteRecipe(recipe.id); if (active.current) { setOpen(false); onDeleted(); } }
+        try { await recipeService.deleteRecipe(recipe.id); if (active.current) { onOpenChange(false); onDeleted(); } }
         catch { if (active.current) setError(true); }
         finally { pending.current = false; if (active.current) setBusy(false); }
     }
-    return <AlertDialog.Root open={open} onOpenChange={next => { if (!busy) { setOpen(next); setError(false); } }}>
-        <AlertDialog.Trigger asChild><Button variant="destructive-ghost" className="rounded-[5px] px-6 text-[13px]/[22px]">Удалить</Button></AlertDialog.Trigger>
+    return <AlertDialog.Root open={open} onOpenChange={next => { if (!busy) { onOpenChange(next); setError(false); } }}>
         <AlertDialog.Portal><AlertDialog.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
-            <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto rounded-3xl border bg-card p-6 text-card-foreground shadow-xl">
+            {/* Opened from the menu, which has already unmounted: focus goes back to its trigger (UI-014). */}
+            <AlertDialog.Content onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }} className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto rounded-3xl border bg-card p-6 text-card-foreground shadow-xl">
                 <AlertDialog.Title className="break-words text-xl font-semibold">Удалить «{recipe.title}»?</AlertDialog.Title>
                 <AlertDialog.Description className="text-sm text-muted-foreground">Рецепт будет удалён. Общие ингредиенты останутся доступны.</AlertDialog.Description>
                 {error && <p role="alert" className="text-sm text-destructive">Не удалось удалить рецепт. Попробуйте ещё раз.</p>}
