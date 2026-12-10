@@ -96,6 +96,8 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 2px);
+  /* Shared 5px radius of controls, menus and menu items. Use `rounded-(--radius-control)`: `cn` does not merge the `rounded-control` name over shadcn radius classes. */
+  --radius-control: 5px;
   --font-sans: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 }

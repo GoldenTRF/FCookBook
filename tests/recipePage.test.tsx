@@ -8,6 +8,7 @@ import { recipeService } from '../src/services/recipes';
 import { categories, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
 
 // Spec: docs/ui-specs/recipe-page.md (frozen, issue #70): the recipe detail is a page block, not a dialog.
 // Flows run through the real application routes and shell. jsdom has no layout, so UI-002, UI-003 and UI-007
@@ -40,7 +41,7 @@ function HistoryProbe({ onReady }: { onReady: (navigate: ReturnType<typeof useNa
 async function openEditFromPage(user: User) {
     let navigate: ReturnType<typeof useNavigate> | undefined;
     renderWithAuth(<><AppRoutes /><HistoryProbe onReady={value => { navigate = value; }} /></>, memberAuth(), `/recipes/${recipeId}`);
-    await user.click(within(await page('Пирог')).getByRole('button', { name: 'Редактировать' }));
+    await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
     await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
     return { back: () => act(async () => { await navigate?.(-1); }) };
 }
@@ -98,14 +99,16 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
         for (let i = 0; i < 25; i++) { await user.tab(); reached.add(document.activeElement); }
         expect([...reached].some(element => element !== null && !block.contains(element))).toBe(true);
     });
-    it('UI-012 orders the Tab stops Назад, content links, Удалить, Редактировать', async () => {
+    // recipe-context-menu UI-016 supersedes the Tab order: Назад, the menu trigger, content links.
+    it('UI-012 recipe-context-menu UI-016 orders the Tab stops Назад, actions trigger, content links', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page('Пирог');
         await waitFor(() => expect(document.activeElement).toBe(within(block).getByRole('heading', { level: 1 })));
-        const stops: string[] = [];
-        for (let i = 0; i < 3; i++) { await user.tab(); stops.push(document.activeElement?.textContent ?? ''); }
-        expect(stops).toEqual(['Рецепт бабушки', 'Удалить', 'Редактировать']);
-        for (let i = 0; i < 3; i++) await user.tab({ shift: true });
+        await user.tab();
+        expect(document.activeElement?.textContent).toBe('Рецепт бабушки');
+        const stops: (string | null)[] = [];
+        for (let i = 0; i < 2; i++) { await user.tab({ shift: true }); stops.push(document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? null); }
+        expect(stops).toEqual([recipeActionsLabel, 'Назад']);
         expect(document.activeElement).toBe(within(block).getByRole('button', { name: 'Назад' }));
     });
 });
@@ -140,7 +143,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page('Пирог');
         service.listRecipesByCreator.mockResolvedValue([]);
-        await user.click(within(block).getByRole('button', { name: 'Удалить' }));
+        await chooseRecipeAction(user, block, 'Удалить');
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
         await toast('Успешно удалено');
         expect(location()).toBe('/my-recipes');
@@ -155,23 +158,23 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(await pageBehindDialog('Пирог')).not.toBeNull();
         expect(screen.queryByText(listTitle, { selector: 'h1' })).toBeNull();
     });
-    it.each(['cancel', 'escape'])('UI-009 closes a directly opened edit dialog via %s to the recipe page, focusing Редактировать', async method => {
+    it.each(['cancel', 'escape'])('UI-009 closes a directly opened edit dialog via %s to the recipe page, focusing the actions trigger (recipe-context-menu UI-014)', async method => {
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
         await screen.findByRole('textbox', { name: 'Название блюда' });
         if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
         else await user.keyboard('{Escape}');
         await waitFor(() => expect(location()).toBe(`/my-recipes/${recipeId}`));
         const block = await page('Пирог');
-        await waitFor(() => expect(document.activeElement).toBe(within(block).getByRole('button', { name: 'Редактировать' })));
+        await waitFor(() => expect(document.activeElement).toBe(recipeActionsTrigger(block)));
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
-    it('UI-009 returns focus to Редактировать after cancelling an edit opened from the page', async () => {
+    it('UI-009 returns focus to the actions trigger after cancelling an edit opened from the page (recipe-context-menu UI-014)', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        await user.click(within(await page('Пирог')).getByRole('button', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await screen.findByRole('textbox', { name: 'Название блюда' });
         await user.click(screen.getByRole('button', { name: 'Отмена' }));
         await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Редактировать' })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: recipeActionsLabel })));
     });
     it.each(scopes)('UI-009 UI-010 saves at %s/:id/edit back to the updated recipe page with "Успешно сохранено"', async list => {
         open(`${list}/${recipeId}/edit`); const user = userEvent.setup();
@@ -185,7 +188,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(location()).toBe(`${list}/${recipeId}`);
         expect(await page('Новый пирог')).toBeTruthy();
         expect(screen.queryByRole('dialog')).toBeNull();
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Редактировать' })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: recipeActionsLabel })));
         expect(service.getRecipe).toHaveBeenCalledTimes(1);
     });
     it('reads the recipe once for a directly opened edit dialog and prefills it from the page data', async () => {
@@ -194,9 +197,9 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' }).value).toBe('Семейный рецепт');
         expect(service.getRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
     });
-    it('reads the recipe once for page → Редактировать → save and shows the saved data', async () => {
+    it('reads the recipe once for page → Изменить → save and shows the saved data', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
-        await user.click(within(await page('Пирог')).getByRole('button', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
         service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог', ingredients: [{ id: 'i2', name: 'Сахар', quantity: 1, unit: 'кг' }] }));
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
@@ -248,7 +251,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         await act(async () => pending.resolve(makeRecipe({ title: 'Новый пирог' })));
         expect(await page('Новый пирог')).toBeTruthy();
         expect(service.getRecipe).toHaveBeenCalledTimes(1);
-        await user.click(screen.getByRole('button', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, await page('Новый пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Новый пирог'));
     });
     it('UI-009 re-reads once when a saved-but-unread edit completes after leaving the dialog', async () => {
@@ -264,7 +267,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(await page('Новый пирог')).toBeTruthy();
         expect(service.getRecipe).toHaveBeenCalledTimes(2);
     });
-    it('UI-009 UI-010 re-reads once after a saved-but-unread edit and returns focus to Редактировать', async () => {
+    it('UI-009 UI-010 re-reads once after a saved-but-unread edit and returns focus to the actions trigger', async () => {
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
         service.updateRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private read')));
         const user = userEvent.setup();
@@ -274,14 +277,14 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(location()).toBe(`/recipes/${recipeId}`);
         expect(await page('Новый пирог')).toBeTruthy();
         expect(service.getRecipe).toHaveBeenCalledTimes(2);
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Редактировать' })));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: recipeActionsLabel })));
         expect(document.body.textContent).not.toContain('private');
     });
     it('UI-009 UI-012 re-reads after a saved-but-unread edit and focuses the h1 when that read fails', async () => {
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockRejectedValue(new Error('private reload'));
         service.updateRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private read')));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        await user.click(within(await page('Пирог')).getByRole('button', { name: 'Редактировать' }));
+        await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
@@ -312,8 +315,7 @@ describe('recipe page states (recipe-page UI-014)', () => {
         const missing = await page('Просмотр рецепта');
         expect(within(missing).getByRole('heading', { level: 1 }).textContent).toBe('Просмотр рецепта');
         expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
-        expect(within(missing).queryByRole('button', { name: 'Удалить' })).toBeNull();
-        expect(within(missing).queryByRole('button', { name: 'Редактировать' })).toBeNull();
+        expect(within(missing).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
         await userEvent.setup().click(within(missing).getByRole('button', { name: 'Назад' }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
     });
@@ -324,7 +326,7 @@ describe('recipe page states (recipe-page UI-014)', () => {
         expect(within(failed).getByRole('heading', { level: 1 }).textContent).toBe('Ошибка загрузки рецепта');
         expect(within(failed).getByRole('alert').textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
         expect(within(failed).getByRole('button', { name: 'Назад' })).toBeTruthy();
-        expect(within(failed).queryByRole('button', { name: 'Редактировать' })).toBeNull();
+        expect(within(failed).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
         expect(document.body.textContent).not.toContain('private failure');
         await user.click(within(failed).getByRole('button', { name: 'Повторить' }));
         expect(await page('Пирог')).toBeTruthy();
@@ -343,7 +345,7 @@ describe('recipe page shell (recipe-page UI-015)', () => {
     });
 });
 
-// jsdom has no layout: these assert the documented class contract of the page container and action bar.
+// jsdom has no layout: these assert the documented class contract of the page container.
 describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-016)', () => {
     const classes = (element: Element) => element.getAttribute('class')?.split(/\s+/) ?? [];
     it('UI-002 UI-003 UI-016 uses a token-coloured block, edge to edge below sm and bordered, rounded, shadowless from sm', async () => {
@@ -361,15 +363,14 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
         expect(list.some(name => name.startsWith('min-h-[calc(100svh'))).toBe(true);
         expect(list).toContain('sm:min-h-0');
     });
-    it('UI-007 has no inner scroll area and keeps the action bar sticky at the bottom of the block', async () => {
+    // recipe-context-menu UI-015 removes the sticky action bar of UI-007; the block ends with the content body.
+    it('UI-007 has no inner scroll area and no action bar (recipe-context-menu UI-015)', async () => {
         open(`/recipes/${recipeId}`);
         const block = await page('Пирог');
         for (const element of [block, ...block.querySelectorAll('*')]) {
             expect(classes(element).some(name => /^overflow-(y-)?(auto|scroll|hidden)$/.test(name))).toBe(false);
+            expect(classes(element)).not.toContain('sticky');
         }
-        const bar = within(block).getByRole('button', { name: 'Удалить' }).parentElement as HTMLElement;
-        expect(bar).toBe(within(block).getByRole('button', { name: 'Редактировать' }).parentElement);
-        expect(classes(bar)).toEqual(expect.arrayContaining(['sticky', 'bottom-0', 'border-t', 'bg-card']));
-        expect(bar).toBe(block.lastElementChild);
+        expect(block.lastElementChild?.contains(within(block).getByRole('region', { name: 'Ссылки' }))).toBe(true);
     });
 });
