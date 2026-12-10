@@ -247,17 +247,18 @@ describe('recipe groups', () => {
 describe('recipes by creator', () => {
     const creatorId = 'member-1';
     const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '' };
+    const noGroups = { recipe_group_memberships: [] };
 
     it('filters by the given creator and returns items with sorted categories', async () => {
         const a = { ...metadata, id: recipeId, title: 'Пирог' };
         const query = queryPages([
-            page([{ ...a, recipe_category_memberships: [{ category: categories[5] }, { category: null }, { category: categories[1] }] }])
+            page([{ ...a, ...noGroups, recipe_category_memberships: [{ category: categories[5] }, { category: null }, { category: categories[1] }] }])
         ]);
 
-        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, categories: [categories[1], categories[5]] }]);
+        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, categories: [categories[1], categories[5]], group_ids: [] }]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
+            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name)),recipe_group_memberships(group_id)',
             { count: 'exact' }
         );
         expect(query.eq.mock.calls).toEqual([['created_by', creatorId]]);
@@ -266,14 +267,48 @@ describe('recipes by creator', () => {
         expect(sdk.rpc).not.toHaveBeenCalled();
     });
     it('applies the creator filter on every page of a multi-page listing', async () => {
-        const a = { ...metadata, id: recipeId, title: 'Пирог', recipe_category_memberships: [] };
-        const b = { ...metadata, id: 'second', title: 'Рис', recipe_category_memberships: [] };
+        const a = { ...metadata, ...noGroups, id: recipeId, title: 'Пирог', recipe_category_memberships: [] };
+        const b = { ...metadata, ...noGroups, id: 'second', title: 'Рис', recipe_category_memberships: [] };
         const query = queryPages([page([a], 2), page([b], 2)]);
 
         expect((await recipeService.listRecipesByCreator(creatorId)).map(({ id }) => id)).toEqual([recipeId, 'second']);
         expect(sdk.from).toHaveBeenCalledTimes(2);
         expect(query.eq.mock.calls).toEqual([['created_by', creatorId], ['created_by', creatorId]]);
         expect(query.range.mock.calls).toEqual([[0, 99], [1, 100]]);
+    });
+    it('returns the caller group IDs of each recipe from the same paginated read, once per group', async () => {
+        const a = { ...metadata, id: recipeId, title: 'Пирог', recipe_category_memberships: [] };
+        const b = { ...metadata, id: 'second', title: 'Рис', recipe_category_memberships: [] };
+        const c = { ...metadata, id: 'third', title: 'Суп', recipe_category_memberships: [] };
+        const query = queryPages([
+            page([
+                { ...a, recipe_group_memberships: [{ group_id: groupB }, { group_id: groupA }, { group_id: groupB }] },
+                { ...b, recipe_group_memberships: [] }
+            ], 3),
+            page([{ ...c, recipe_group_memberships: [{ group_id: groupA }] }], 3)
+        ]);
+
+        const items = await recipeService.listRecipesByCreator(creatorId);
+        expect(items.map(({ id, group_ids }) => [id, [...group_ids].sort()])).toEqual([
+            [recipeId, [groupA, groupB]], ['second', []], ['third', [groupA]]
+        ]);
+        expect(items[0]).not.toHaveProperty('recipe_group_memberships');
+        expect(query.range.mock.calls).toEqual([[0, 99], [2, 101]]);
+        expect(sdk.from).toHaveBeenCalledTimes(2);
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('does not add group IDs to the all-recipes listing', async () => {
+        const query = queryPages([page([{ ...metadata, id: recipeId, title: 'Пирог', recipe_category_memberships: [] }])]);
+        const [item] = await recipeService.listRecipes();
+        expect(item).not.toHaveProperty('group_ids');
+        expect(query.select).toHaveBeenCalledWith(expect.not.stringContaining('recipe_group_memberships'), { count: 'exact' });
+    });
+    it.each([
+        ['missing memberships', undefined], ['null memberships', null], ['a null membership', [null]],
+        ['a membership without a group', [{}]], ['a null group id', [{ group_id: null }]], ['a numeric group id', [{ group_id: 1 }]]
+    ])('rejects a listing with %s', async (_label, memberships) => {
+        queryPages([page([{ ...metadata, id: recipeId, title: 'Пирог', recipe_category_memberships: [], recipe_group_memberships: memberships }])]);
+        await expect(recipeService.listRecipesByCreator(creatorId)).rejects.toThrow('Recipe group memberships are malformed');
     });
     it('returns an empty list for a creator without recipes', async () => {
         const query = queryPages([page([], 0)]);

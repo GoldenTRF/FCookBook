@@ -4,6 +4,8 @@ export interface RecipeSummary {
 }
 export interface Category { id: string; name: string }
 export interface RecipeListItem extends RecipeSummary { categories: Category[] }
+/** A recipe of the "My recipes" listing with the IDs of the caller's groups that contain it (unique, unordered). */
+export interface MyRecipeListItem extends RecipeListItem { group_ids: string[] }
 export interface Ingredient { id: string; name: string }
 export interface RecipeIngredient extends Ingredient { quantity: number; unit: string }
 export interface RecipeLink { url: string; label: string }

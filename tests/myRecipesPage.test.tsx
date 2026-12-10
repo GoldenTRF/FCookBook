@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
-import { categories, makeRecipe, recipeId } from './recipeFixtures';
+import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
+import type { RecipeGroup } from '../src/types/recipes';
+import { myRecipesGroupFilterKey } from '../src/lib/recipe-group-filter-storage';
 import { deferred, makeProfile, makeSession } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction } from './recipeActions';
@@ -14,7 +16,7 @@ vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockRe
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
-    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
+    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
@@ -25,7 +27,7 @@ const creatorAuth = (isAdmin = false) => memberAuth({
     session: makeSession(creatorId), isAdmin,
     profile: makeProfile({ id: creatorId, role: isAdmin ? 'admin' : 'member' })
 });
-const mine = makeRecipe({ created_by: creatorId });
+const mine = makeMyRecipe({ created_by: creatorId });
 const location = () => screen.getByTestId('location').textContent;
 const main = () => within(screen.getByRole('main', { hidden: true }));
 const toast = (message: string) => waitFor(() => expect(screen.getAllByRole('status').some(region => region.textContent === message)).toBe(true));
@@ -45,10 +47,12 @@ async function fillRequired(user: User) {
 
 beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
     service.listRecipes.mockResolvedValue([makeRecipe({ id: 'foreign', title: 'Чужой суп', created_by: 'other' })]);
     service.listRecipesByCreator.mockResolvedValue([mine]);
     service.getRecipe.mockResolvedValue(mine);
     service.listCategories.mockResolvedValue(categories);
+    service.listGroups.mockResolvedValue([]);
     service.createRecipe.mockResolvedValue(mine);
     service.updateRecipe.mockResolvedValue(mine);
     service.deleteRecipe.mockResolvedValue(undefined);
@@ -64,7 +68,7 @@ describe('My Recipes list (issue #48)', () => {
         expect(screen.queryByText('Чужой суп')).toBeNull();
     });
     it('AC-3 shows loading while the list is pending', async () => {
-        const pending = deferred<ReturnType<typeof makeRecipe>[]>();
+        const pending = deferred<ReturnType<typeof makeMyRecipe>[]>();
         service.listRecipesByCreator.mockReturnValue(pending.promise);
         open();
         expect(await screen.findByText('Загрузка рецептов…', { selector: '[role="status"]' })).toBeTruthy();
@@ -84,7 +88,7 @@ describe('My Recipes list (issue #48)', () => {
         expect(service.listRecipes).not.toHaveBeenCalled();
     });
     it('AC-3 reloads for the new profile after an account change and ignores the old response', async () => {
-        const old = deferred<ReturnType<typeof makeRecipe>[]>();
+        const old = deferred<ReturnType<typeof makeMyRecipe>[]>();
         service.listRecipesByCreator.mockReturnValueOnce(old.promise).mockResolvedValue([]);
         const { rerenderAuth } = open();
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledWith(creatorId));
@@ -243,5 +247,274 @@ describe('All Recipes stays unscoped (issue #48 AC-7)', () => {
         await user.click(within(missing).getByRole('button', { name: 'Назад' }));
         await waitFor(() => expect(location()).toBe('/recipes'));
         expect(service.listRecipesByCreator).not.toHaveBeenCalled();
+    });
+});
+
+// Spec: docs/ui-specs/my-recipes-groups-filter.md (frozen, issue #91). jsdom has no layout, so spacing and widths
+// (UI-001, UI-002), states and colours (UI-004, UI-015) are asserted as class contracts; pixels need a browser check.
+describe('My Recipes groups filter (issue #91)', () => {
+    const favourite: RecipeGroup = { id: 'group-favourite', name: 'Любимые' };
+    const later: RecipeGroup = { id: 'group-later', name: 'Попробую' };
+    const alpha = makeMyRecipe({ id: 'alpha', title: 'Альфа', created_by: creatorId, group_ids: [favourite.id] });
+    const beta = makeMyRecipe({ id: 'beta', title: 'Бета', created_by: creatorId, group_ids: [later.id, favourite.id] });
+    const gamma = makeMyRecipe({ id: 'gamma', title: 'Гамма', created_by: creatorId, group_ids: [] });
+    const triggerName = /^Группы, выбрано: \d+$/;
+    const store = (ids: string[], profileId = creatorId) => localStorage.setItem(myRecipesGroupFilterKey(profileId), JSON.stringify(ids));
+    const stored = (profileId = creatorId): unknown => JSON.parse(localStorage.getItem(myRecipesGroupFilterKey(profileId)) ?? 'null');
+    const trigger = () => main().getByRole('button', { name: triggerName });
+    const queryTrigger = () => main().queryByRole('button', { name: triggerName });
+    const findTrigger = () => main().findByRole('button', { name: triggerName });
+    const titles = () => main().queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent);
+    const classes = (element: Element | null) => element?.getAttribute('class')?.split(/\s+/) ?? [];
+    const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const option = (name: string) => screen.findByRole('option', { name });
+    async function toggle(user: User, ...names: string[]) {
+        if (!screen.queryByRole('listbox', { name: 'Группы' })) await user.click(await findTrigger());
+        for (const name of names) await user.click(await option(name));
+    }
+    beforeEach(() => {
+        service.listRecipesByCreator.mockResolvedValue([alpha, beta, gamma]);
+        service.listGroups.mockResolvedValue([favourite, later]);
+    });
+
+    it('UI-001 UI-003 UI-010 shows all recipes with no selection, the trigger between h1 and grid, count 0', async () => {
+        open();
+        const button = await findTrigger();
+        expect(button.getAttribute('aria-label')).toBe('Группы, выбрано: 0');
+        expect(button.textContent).toBe('Группы0');
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+        const heading = main().getByRole('heading', { level: 1, name: 'Мои рецепты' });
+        const firstCard = main().getByRole('link', { name: 'Альфа' });
+        expect(precedes(heading, button) && precedes(button, firstCard)).toBe(true);
+        expect(classes(heading.closest('section'))).toContain('space-y-8');
+        // One read each on mount, in parallel (architect data flow).
+        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+    });
+    it('UI-003 UI-005 shows the decorative 14px folder icon before the label and the count at the right', async () => {
+        open();
+        const button = await findTrigger();
+        const icon = button.querySelector('svg');
+        expect(icon).not.toBeNull();
+        expect(icon?.getAttribute('aria-hidden')).toBe('true');
+        expect(classes(icon)).toEqual(expect.arrayContaining(['lucide-folder', 'size-3.5', 'shrink-0']));
+        const label = within(button).getByText('Группы');
+        expect(precedes(icon as Element, label)).toBe(true);
+        expect(classes(label.parentElement)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1']));
+        expect(classes(button)).toEqual(expect.arrayContaining(['justify-between', 'px-4', 'min-h-11', 'text-muted-foreground', 'focus-visible:text-foreground']));
+        expect(button.lastElementChild?.textContent).toBe('0');
+    });
+    it('UI-002 makes the trigger full width below sm and 25% of the list block from sm, the menu as wide as the trigger', async () => {
+        open(); const user = userEvent.setup();
+        const button = await findTrigger();
+        expect(classes(button)).toContain('w-full');
+        expect(classes(button.parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
+        expect(button.parentElement?.parentElement?.tagName).toBe('SECTION');
+        await user.click(button);
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        expect(classes(listbox.parentElement)).toContain('w-(--radix-popover-trigger-width)');
+    });
+    it('UI-008 UI-010 filters by one or more groups (OR, each once, list order), keeping the menu open', async () => {
+        open(); const user = userEvent.setup();
+        await user.click(await findTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        expect(within(listbox).getAllByRole('option').map(item => item.textContent)).toEqual(['Любимые', 'Попробую']);
+        await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
+        expect(titles()).toEqual(['Альфа', 'Бета']);
+        await user.click(within(listbox).getByRole('option', { name: 'Попробую' }));
+        expect(titles()).toEqual(['Альфа', 'Бета']);
+        expect(listbox.isConnected).toBe(true);
+        expect(trigger().getAttribute('aria-label')).toBe('Группы, выбрано: 2');
+        expect(trigger().getAttribute('aria-expanded')).toBe('true');
+        expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('true');
+        await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
+        expect(titles()).toEqual(['Бета']);
+        expect(trigger().textContent).toBe('Группы1');
+        expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('false');
+        await user.click(within(listbox).getByRole('option', { name: 'Попробую' }));
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+    });
+    it('UI-011 shows the empty block with "Добавить рецепт" under the visible dropdown when nothing matches', async () => {
+        service.listRecipesByCreator.mockResolvedValue([gamma]);
+        open(); const user = userEvent.setup();
+        await toggle(user, 'Любимые');
+        expect(main().getByText('У вас пока нет рецептов')).toBeTruthy();
+        const add = main().getByRole('link', { name: 'Добавить рецепт' });
+        expect(add.getAttribute('href')).toBe('/my-recipes/new');
+        expect(precedes(trigger(), add)).toBe(true);
+        await user.click(await option('Любимые'));
+        expect(titles()).toEqual(['Гамма']);
+        expect(main().queryByText('У вас пока нет рецептов')).toBeNull();
+    });
+    it('UI-012 shows the dropdown with the empty block for an empty list', async () => {
+        service.listRecipesByCreator.mockResolvedValue([]);
+        open();
+        expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
+        expect(precedes(trigger(), main().getByRole('link', { name: 'Добавить рецепт' }))).toBe(true);
+    });
+    it('UI-012 renders no dropdown while the list loads and shows loading until the groups read settles too', async () => {
+        const recipes = deferred<ReturnType<typeof makeMyRecipe>[]>();
+        const groups = deferred<RecipeGroup[]>();
+        service.listRecipesByCreator.mockReturnValue(recipes.promise);
+        service.listGroups.mockReturnValue(groups.promise);
+        store([favourite.id]);
+        open();
+        expect(await screen.findByText('Загрузка рецептов…', { selector: '[role="status"]' })).toBeTruthy();
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+        expect(queryTrigger()).toBeNull();
+        await act(async () => recipes.resolve([alpha, beta, gamma]));
+        expect(screen.getByText('Загрузка рецептов…')).toBeTruthy();
+        expect(queryTrigger()).toBeNull();
+        expect(titles()).toEqual([]);
+        await act(async () => groups.resolve([favourite, later]));
+        expect(trigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        expect(titles()).toEqual(['Альфа', 'Бета']);
+    });
+    it('UI-012 renders no dropdown on the list read error and shows it after a successful retry', async () => {
+        service.listRecipesByCreator.mockRejectedValueOnce(new Error('private backend'));
+        open(); const user = userEvent.setup();
+        expect(await screen.findByRole('alert')).toBeTruthy();
+        expect(queryTrigger()).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Повторить' }));
+        expect(await findTrigger()).toBeTruthy();
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+    });
+    it('UI-013 stores each toggle per user and restores the selection on return', async () => {
+        const first = open(); const user = userEvent.setup();
+        await findTrigger();
+        await toggle(user, 'Попробую');
+        expect(stored()).toEqual([later.id]);
+        await toggle(user, 'Любимые');
+        expect(new Set(stored() as string[])).toEqual(new Set([later.id, favourite.id]));
+        await toggle(user, 'Попробую');
+        expect(stored()).toEqual([favourite.id]);
+        first.unmount();
+        open(); const again = userEvent.setup();
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        expect(titles()).toEqual(['Альфа', 'Бета']);
+        await again.click(trigger());
+        expect((await option('Любимые')).getAttribute('aria-selected')).toBe('true');
+        expect((await option('Попробую')).getAttribute('aria-selected')).toBe('false');
+    });
+    it('UI-013 keeps another user\'s selection independent', async () => {
+        store([favourite.id]);
+        const { rerenderAuth } = open();
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        rerenderAuth(memberAuth({ session: makeSession('next-user'), profile: makeProfile({ id: 'next-user' }) }));
+        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenLastCalledWith('next-user'));
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Группы, выбрано: 0');
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+        expect(stored()).toEqual([favourite.id]);
+        expect(stored('next-user')).toBeNull();
+    });
+    it('UI-013 drops stored IDs of deleted groups from the count, the filter and the storage', async () => {
+        store(['group-deleted', later.id]);
+        open();
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        expect(titles()).toEqual(['Бета']);
+        expect(stored()).toEqual([later.id]);
+    });
+    it('UI-013 treats a selection of only deleted groups as no selection', async () => {
+        store(['group-deleted']);
+        open();
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Группы, выбрано: 0');
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+        expect(stored()).toEqual([]);
+    });
+    it('UI-009 shows the list unfiltered on a groups read error, keeps the stored selection and applies it after retry', async () => {
+        service.listGroups.mockRejectedValueOnce(new Error('private groups'));
+        store([favourite.id]);
+        open(); const user = userEvent.setup();
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Группы, выбрано: 0');
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+        expect(stored()).toEqual([favourite.id]);
+        await user.click(trigger());
+        expect((await screen.findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
+        expect(document.body.textContent).not.toContain('private groups');
+        await user.click(screen.getByRole('button', { name: 'Повторить' }));
+        expect((await option('Любимые')).getAttribute('aria-selected')).toBe('true');
+        expect(trigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        expect(titles()).toEqual(['Альфа', 'Бета']);
+        expect(service.listGroups).toHaveBeenCalledTimes(2);
+    });
+    it('UI-009 shows "Загрузка групп…" in the menu while a groups retry is pending', async () => {
+        const retry = deferred<RecipeGroup[]>();
+        service.listGroups.mockRejectedValueOnce(new Error('x')).mockReturnValueOnce(retry.promise);
+        open(); const user = userEvent.setup();
+        await user.click(await findTrigger());
+        await user.click(await screen.findByRole('button', { name: 'Повторить' }));
+        expect(await screen.findByText('Загрузка групп…', { selector: '[role="status"]' })).toBeTruthy();
+        expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
+        await act(async () => retry.resolve([favourite, later]));
+        expect(await option('Любимые')).toBeTruthy();
+    });
+    it('UI-009 shows "Групп пока нет" when the user has no groups', async () => {
+        service.listGroups.mockResolvedValue([]);
+        open(); const user = userEvent.setup();
+        await user.click(await findTrigger());
+        expect(await screen.findByText('Групп пока нет')).toBeTruthy();
+        expect(screen.queryAllByRole('option')).toHaveLength(0);
+    });
+    it('UI-008 UI-014 opens the menu from the page read without reading groups again; Escape returns focus', async () => {
+        open(); const user = userEvent.setup();
+        await user.click(await findTrigger());
+        await option('Любимые');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(document.activeElement).toBe(trigger());
+        await user.click(trigger());
+        expect(await option('Любимые')).toBeTruthy();
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+    });
+    it('UI-014 tabs from the h1 to the trigger, opens by keyboard on the first option, and exposes the multiselect list', async () => {
+        open(); const user = userEvent.setup();
+        await findTrigger();
+        main().getByRole('heading', { level: 1, name: 'Мои рецепты' }).focus();
+        await user.tab();
+        expect(document.activeElement).toBe(trigger());
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        await user.keyboard('{Enter}');
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
+        await waitFor(() => expect(document.activeElement).toBe(within(listbox).getByRole('option', { name: 'Любимые' })));
+        await user.keyboard('{ArrowDown} ');
+        expect(within(listbox).getByRole('option', { name: 'Попробую' }).getAttribute('aria-selected')).toBe('true');
+        expect(titles()).toEqual(['Бета']);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(document.activeElement).toBe(trigger()));
+        await user.tab();
+        expect(document.activeElement).toBe(main().getByRole('link', { name: 'Бета' }));
+    });
+    it('UI-010 drops a recipe from the filtered list after an edit removes it from the selected group', async () => {
+        const edited = makeMyRecipe({ created_by: creatorId, group_ids: [favourite.id], groups: [favourite] });
+        service.listRecipesByCreator.mockResolvedValue([edited]);
+        service.getRecipe.mockResolvedValue(edited);
+        store([favourite.id]);
+        open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Группы, выбрано: 1' })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
+        const ungrouped = makeMyRecipe({ created_by: creatorId, group_ids: [], groups: [] });
+        service.listRecipesByCreator.mockResolvedValue([ungrouped]);
+        service.getRecipe.mockResolvedValue(ungrouped);
+        await user.click(screen.getByRole('button', { name: 'Группы, выбрано: 1' }));
+        await user.click(await option('Любимые'));
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await toast('Успешно сохранено');
+        expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [] }));
+        await user.click(within(await screen.findByRole('article', { name: 'Пирог' })).getByRole('button', { name: 'Назад' }));
+        await waitFor(() => expect(location()).toBe('/my-recipes'));
+        expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
+        expect(trigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2);
+    });
+    it('UI-016 renders no groups dropdown and reads no groups on All Recipes', async () => {
+        store([favourite.id]);
+        open('/recipes');
+        expect(await main().findByRole('link', { name: /Чужой суп/ })).toBeTruthy();
+        expect(queryTrigger()).toBeNull();
+        expect(classes(main().getByRole('heading', { level: 1, name: 'Все рецепты' }).closest('section'))).toContain('space-y-6');
+        expect(service.listGroups).not.toHaveBeenCalled();
     });
 });

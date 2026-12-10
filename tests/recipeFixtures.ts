@@ -1,4 +1,4 @@
-import type { Category, Recipe, RecipeDraft } from '../src/types/recipes';
+import type { Category, MyRecipeListItem, Recipe, RecipeDraft } from '../src/types/recipes';
 
 export const recipeId = '10000000-0000-4000-8000-000000000001';
 export const ingredientId = '20000000-0000-4000-8000-000000000001';
@@ -16,6 +16,11 @@ export function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
         created_at: '2026-12-04T12:00:00Z', updated_at: '2026-12-04T12:00:00Z',
         categories: [categories[7]], ingredients: [{ id: ingredientId, name: 'Мука', quantity: 250, unit: 'гр' }],
         links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [], ...overrides };
+}
+
+/** A recipe usable both as a "My recipes" listing item and as its detail. */
+export function makeMyRecipe(overrides: Partial<Recipe & MyRecipeListItem> = {}): Recipe & MyRecipeListItem {
+    return { ...makeRecipe(), group_ids: [], ...overrides };
 }
 
 // Boundary error type supplied by the mocked recipe service; no SDK import required.
