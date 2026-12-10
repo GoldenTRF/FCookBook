@@ -14,7 +14,8 @@ import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
@@ -181,7 +182,7 @@ describe('actions (UI-011, UI-012, UI-014, UI-015)', () => {
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
         await waitFor(() => expect(screen.getAllByRole('status').some(region => region.textContent === 'Успешно удалено')).toBe(true));
-        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
+        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({ id: recipeId }));
     });
     it('UI-012 opens the confirmation again after it was cancelled', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();

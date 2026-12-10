@@ -100,7 +100,9 @@ Disabled items are marked `aria-disabled` and skipped in the tab order. On deskt
 
 **Personal groups** ([ADR 0014](decisions/0014-personal-recipe-groups.md)). Each user owns groups, seeded with "Любимые" and "Попробую". A group references recipes and never copies them. Only the creator of a recipe can set its groups, through the recipe form. Administrators have no extra rights over groups. `get_recipe` returns only the caller's groups. The groups block in the form and the detail view is shown only for a new recipe or the viewer's own recipe. Group management and adding someone else's recipe to a group are not implemented yet.
 
-**List and cards.** The list reads `recipes` together with their category memberships. It loads bounded pages with an exact count and stable ordering. Each card shows a bundled placeholder photo with an English "Placeholder" overlay. This is an intentional temporary state until photo support exists. Photos and Storage are not implemented.
+**List and cards.** The list reads `recipes` together with their category memberships and photo paths. It loads bounded pages with an exact count and stable ordering. Each card shows the recipe thumbnail through a signed URL. It falls back to the bundled placeholder photo with its English "Placeholder" overlay when the recipe has no photo, or when signing or loading fails.
+
+**Photos** ([ADR 0015](decisions/0015-recipe-photos-storage.md)). Each recipe has at most one photo. It is stored as a thumbnail and a full image in the private Storage bucket `recipe-images`, and `recipes.image_thumb_path` and `image_full_path` hold the object names. The browser compresses the chosen file (`src/lib/recipe-image-processing.ts`) before anything is saved. `src/services/recipe-images.ts` uploads the files, signs URLs in batches and caches them in memory, and removes replaced or deleted files as best effort. A photo that fails to upload after the recipe was saved is reported as `RecipePhotoSaveError`. The form has a minimal photo field, first in the form, that will be redesigned. The recipe page shows the full image (ADR 0015 amendment). Orphaned files are not cleaned up (TD-15).
 
 ## Administration
 
@@ -129,6 +131,8 @@ The migrations in `supabase/migrations` make up the complete application schema 
 | `20261209100000_count_text_limits_in_characters` | Counts recipe text limits in characters. Validated table checks: title 1–100 (safety bound), description ≤ 1000, ingredient name 1–30. `save_recipe` enforces the product limits: title 1–50, description ≤ 1000, ingredient name 1–30, link label ≤ 30. No `NOT VALID` constraints |
 | `20261209120000_update_acknowledgements` | `update_acknowledgements` (one highest seen version per account), the approved own-account RPCs `get_update_acknowledgement` and `acknowledge_update` (never lowers the version), and a `0.3.0` backfill for accounts approved at migration time (issue #19) |
 | `20261209140000_recipe_groups` | `recipe_groups` and `recipe_group_memberships`, owner-only read RLS, the `can_edit_recipe_group` helper, default groups seeded by a `profiles` trigger with a backfill, `get_recipe` returning the caller's `groups`, and a `save_recipe` overload with `p_group_ids` (`NULL` leaves memberships unchanged; the previous signature delegates with `NULL`) (issue #49) |
+| `20261210090000_change_default_recipe_groups` | Default groups become "Любимые" and "Попробую" (issue #79) |
+| `20261210120000_recipe_images` | Paired photo path columns on `recipes`; the private `recipe-images` bucket (2 MB, WebP/JPEG); the `can_edit_recipe` helper; `storage.objects` policies (SELECT for approved users; INSERT for the recipe editor, by the first folder; DELETE for the editor, or for any approved user once the recipe is gone; no UPDATE); `set_recipe_image`; `get_recipe` returning the paths (ADR 0015) |
 
 All tables have RLS enabled. Direct reads follow these rules:
 
@@ -142,7 +146,7 @@ Writes go through SECURITY DEFINER RPCs with an empty `search_path`. These RPCs 
 
 ## Delivery
 
-- **CI** (`ci.yml`, which calls the reusable `verify.yml`): checks the PR title against Conventional Commits. It then runs a locked install, lint, tests and build, using placeholder Vite values, Node from `.nvmrc` and read-only permissions. It also runs secret-free PostgreSQL checks in one disposable container: `tests/supabase-baseline/auth-profiles.integration.mjs` (including signup seeding of recipe groups), `tests/recipes-db/run.mjs` and `tests/recipes-db/run-groups.mjs`. The other suites (`tests/supabase-recovery`, `tests/update-notification-db`) are run by the owner separately in disposable containers.
+- **CI** (`ci.yml`, which calls the reusable `verify.yml`): checks the PR title against Conventional Commits. It then runs a locked install, lint, tests and build, using placeholder Vite values, Node from `.nvmrc` and read-only permissions. It also runs secret-free PostgreSQL checks in one disposable container: `tests/supabase-baseline/auth-profiles.integration.mjs` (including signup seeding of recipe groups), `tests/recipes-db/run.mjs`, `tests/recipes-db/run-groups.mjs` and `tests/recipes-db/run-images.mjs` (recipe photo storage policies, ADR 0015). The other suites (`tests/supabase-recovery`, `tests/update-notification-db`) are run by the owner separately in disposable containers.
 - **Release** (`release.yml`): Release Please proposes PRs with the version and changelog. `scripts/release-publish.mjs` publishes only the exact verified candidate SHA and keeps the build artifact ([ADR 0005](decisions/0005-exact-candidate-publication.md)).
 - **Deploy** (`deploy.yml`, called by the release workflow or run manually as a retry):
   1. Resolves the published tag.

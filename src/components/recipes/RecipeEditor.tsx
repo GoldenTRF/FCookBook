@@ -19,8 +19,8 @@ interface RecipeEditorProps {
      * save succeeded but the service could not read it back.
      */
     onPersisted: (saved?: Recipe) => void;
-    /** A save succeeded while the dialog was open. */
-    onSaved: (recipeId: string) => void;
+    /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
+    onSaved: (recipeId: string, notice?: string) => void;
     scope?: RecipeScope;
     /** Preferred focus target on close when it is rendered; otherwise focus returns to the opener. */
     returnFocus?: RefObject<HTMLElement | null>;
@@ -45,7 +45,14 @@ export function RecipeEditor({ recipe, onPersisted, onSaved, scope = 'all', retu
     return <Dialog.Root open onOpenChange={open => { if (!open && !saving) close(); }}>
         <Dialog.Overlay className={recipeDialogOverlayClass} />
         <Dialog.Content aria-modal="true" className={recipeDialogContentClass}
-            onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
+            onOpenAutoFocus={event => {
+                opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                // The photo field precedes the title (owner, 2026-12-10), but the form still opens on the title (UI-029).
+                // A disabled title cannot take focus; Radix then focuses the first focusable element in the dialog.
+                const title = event.currentTarget instanceof HTMLElement ? event.currentTarget.querySelector<HTMLElement>('#recipe-title') : null;
+                title?.focus();
+                if (title && document.activeElement === title) event.preventDefault();
+            }}
             onCloseAutoFocus={event => {
                 event.preventDefault();
                 const target = [returnFocus?.current, opener.current, fallbackFocus?.current]

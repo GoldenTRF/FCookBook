@@ -1,13 +1,25 @@
 import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
+import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
+import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
 import type {
-    Category, MyRecipeListItem, Recipe, RecipeDraft, RecipeGroup, RecipeListItem, RecipeSummary
+    Category, MyRecipeListItem, Recipe, RecipeDraft, RecipeGroup, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    RecipeSummary
 } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
     readonly recipeId: string;
     constructor(recipeId: string, cause: unknown) {
         super('Saved recipe could not be loaded', { cause });
+        this.recipeId = recipeId;
+    }
+}
+
+/** The recipe was saved, but its photo change was not (upload or set_recipe_image failed); the previous photo stays. */
+export class RecipePhotoSaveError extends Error {
+    readonly recipeId: string;
+    constructor(recipeId: string, cause: unknown) {
+        super('Recipe was saved but its photo was not', { cause });
         this.recipeId = recipeId;
     }
 }
@@ -33,7 +45,8 @@ async function collectPages<T>(
     }
 }
 
-interface RecipeListRow extends RecipeSummary {
+interface RecipeListRow extends Omit<RecipeSummary, keyof RecipeImagePaths> {
+    image_thumb_path?: unknown; image_full_path?: unknown;
     recipe_category_memberships: { category: Category | null }[];
 }
 
@@ -41,8 +54,8 @@ interface MyRecipeListRow extends RecipeListRow {
     recipe_group_memberships: unknown;
 }
 
-const RECIPE_LIST_COLUMNS =
-    'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))';
+const RECIPE_LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,image_thumb_path,image_full_path,' +
+    'recipe_category_memberships(category:recipe_categories(id,name))';
 // A to-many embed is aggregated per recipe, so it neither repeats recipe rows nor changes the exact count. Row-level
 // security returns only memberships of the caller's own groups (ADR 0014).
 const MY_RECIPE_LIST_COLUMNS = `${RECIPE_LIST_COLUMNS},recipe_group_memberships(group_id)`;
@@ -62,9 +75,17 @@ function readRecipeRows<T extends RecipeListRow>(columns: string, creatorId?: st
     });
 }
 
+/** Both paths when both are strings, otherwise no photo (the columns are paired by a database constraint). */
+function imagePathsOf(value: { image_thumb_path?: unknown; image_full_path?: unknown }): RecipeImagePaths {
+    const { image_thumb_path: thumb, image_full_path: full } = value;
+    return typeof thumb === 'string' && typeof full === 'string'
+        ? { image_thumb_path: thumb, image_full_path: full }
+        : { image_thumb_path: null, image_full_path: null };
+}
+
 function toListItem({ recipe_category_memberships, ...recipe }: RecipeListRow): RecipeListItem {
     return {
-        ...recipe,
+        ...recipe, ...imagePathsOf(recipe), thumb_url: null,
         categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
     };
 }
@@ -81,18 +102,24 @@ function groupIdsOf(memberships: unknown): string[] {
     return [...new Set(ids)];
 }
 
+/** Adds the signed thumbnail URLs; signing never fails the listing. */
+async function withThumbUrls<T extends RecipeListItem>(items: T[]): Promise<T[]> {
+    const urls = await signThumbUrls(items.map(item => item.image_thumb_path));
+    return items.map(item => ({ ...item, thumb_url: item.image_thumb_path ? urls.get(item.image_thumb_path) ?? null : null }));
+}
+
 async function listRecipes(): Promise<RecipeListItem[]> {
-    return (await readRecipeRows<RecipeListRow>(RECIPE_LIST_COLUMNS)).map(toListItem);
+    return withThumbUrls((await readRecipeRows<RecipeListRow>(RECIPE_LIST_COLUMNS)).map(toListItem));
 }
 
 /** The creator's recipes with the IDs of the caller's groups that contain each one, in one paginated read. */
 async function listRecipesByCreator(creatorId: string): Promise<MyRecipeListItem[]> {
     if (!creatorId) throw new Error('Recipe creator is required');
     const rows = await readRecipeRows<MyRecipeListRow>(MY_RECIPE_LIST_COLUMNS, creatorId);
-    return rows.map(({ recipe_group_memberships, ...row }) => ({
+    return withThumbUrls(rows.map(({ recipe_group_memberships, ...row }) => ({
         ...toListItem(row),
         group_ids: groupIdsOf(recipe_group_memberships)
-    }));
+    })));
 }
 
 function hasValidIngredientAmounts(recipe: Recipe): boolean {
@@ -115,7 +142,8 @@ async function getRecipe(id: string): Promise<Recipe | null> {
     if (data === null) return null;
     if (!hasValidIngredientAmounts(data)) throw new Error('Recipe ingredients are malformed');
     if (!hasValidGroups(data)) throw new Error('Recipe groups are malformed');
-    return data;
+    const paths = imagePathsOf(data);
+    return { ...data, ...paths, thumb_url: await getThumbUrl(paths.image_thumb_path) };
 }
 
 /** The current user's recipe groups, by position. Row-level security returns only the caller's own groups. */
@@ -136,8 +164,40 @@ async function listCategories(): Promise<Category[]> {
     return categories.sort(compareCategories);
 }
 
-async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe> {
+async function setRecipeImage(recipeId: string, paths: RecipeImagePaths): Promise<RecipeImagePaths | null> {
+    const { data, error } = await supabase.rpc('set_recipe_image', {
+        p_recipe_id: recipeId, p_thumb_path: paths.image_thumb_path, p_full_path: paths.image_full_path
+    });
+    if (error) throw error;
+    // The change is committed; an unreadable result only means the previous files are not known for removal.
+    return typeof data === 'object' && data !== null ? imagePathsOf(data) : null;
+}
+
+/** A PostgREST error with a SQLSTATE: the database answered and rejected the call, so nothing was committed. */
+function isServerRejection(error: unknown): boolean {
+    if (typeof error !== 'object' || error === null || !('code' in error)) return false;
+    return typeof error.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code);
+}
+
+/**
+ * Uploads and sets the new photo and returns the replaced paths. When set_recipe_image fails it throws; the uploaded
+ * files are removed only after a definite rejection. A transport failure may hide a committed change that references
+ * them, so they are kept and may become an orphan (TD-15).
+ */
+async function replaceRecipeImage(recipeId: string, image: ProcessedRecipeImage): Promise<RecipeImagePaths | null> {
+    const uploaded = await uploadRecipeImage(recipeId, image);
+    try {
+        return await setRecipeImage(recipeId, uploaded);
+    } catch (cause) {
+        if (isServerRejection(cause)) await removeRecipeImageFiles([uploaded.image_thumb_path, uploaded.image_full_path]);
+        throw cause;
+    }
+}
+
+async function saveRecipe(id: string | null, draft: RecipeDraft, photo: RecipePhotoChange = { kind: 'keep' }): Promise<Recipe> {
     const normalized = recipeDraftSchema.parse(draft);
+    // An unusable file stops the save before anything is written (RecipeImageValidationError).
+    const image = photo.kind === 'replace' ? await processRecipeImage(photo.file) : null;
     const { data: recipeId, error } = await supabase.rpc('save_recipe', {
         p_recipe_id: id,
         p_title: normalized.title,
@@ -149,19 +209,33 @@ async function saveRecipe(id: string | null, draft: RecipeDraft): Promise<Recipe
     });
     if (error) throw error;
     if (typeof recipeId !== 'string' || !recipeId) throw new Error('Recipe save was not confirmed');
+    let replaced: RecipeImagePaths | null = null;
+    try {
+        if (image) replaced = await replaceRecipeImage(recipeId, image);
+        else if (photo.kind === 'remove' && id !== null) {
+            replaced = await setRecipeImage(recipeId, { image_thumb_path: null, image_full_path: null });
+        }
+    } catch (cause) {
+        throw new RecipePhotoSaveError(recipeId, cause);
+    }
     try {
         const recipe = await getRecipe(recipeId);
         if (!recipe) throw new Error('Saved recipe was not found');
         return recipe;
     } catch (cause) {
         throw new RecipeSavedReadError(recipeId, cause);
+    } finally {
+        // After the re-read, as the flow requires; removal never throws.
+        if (replaced) await removeRecipeImageFiles([replaced.image_thumb_path, replaced.image_full_path]);
     }
 }
 
-async function deleteRecipe(id: string): Promise<void> {
+/** Deletes the recipe, then removes its photo files (the paths the caller already holds) as best effort. */
+async function deleteRecipe(id: string, images?: RecipeImagePaths): Promise<void> {
     const { data, error } = await supabase.rpc('delete_recipe', { p_recipe_id: id });
     if (error) throw error;
     if (data !== true) throw new Error('Recipe deletion was not confirmed');
+    if (images) await removeRecipeImageFiles([images.image_thumb_path, images.image_full_path]);
 }
 
 export const recipeService = {
@@ -170,7 +244,7 @@ export const recipeService = {
     getRecipe,
     listCategories,
     listGroups,
-    createRecipe: (draft: RecipeDraft): Promise<Recipe> => saveRecipe(null, draft),
-    updateRecipe: (id: string, draft: RecipeDraft): Promise<Recipe> => saveRecipe(id, draft),
+    createRecipe: (draft: RecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> => saveRecipe(null, draft, photo),
+    updateRecipe: (id: string, draft: RecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> => saveRecipe(id, draft, photo),
     deleteRecipe
 };

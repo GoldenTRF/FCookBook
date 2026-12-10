@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { ActionMenu, ActionMenuItem } from '@/components/common/ActionMenu';
 import { recipeService } from '@/services/recipes';
+import { getThumbUrl } from '@/services/recipe-images';
 import type { Recipe } from '@/types/recipes';
 import { IngredientRows, NamePills, ReadError, RecipeLinks } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
@@ -32,8 +33,8 @@ interface RecipeDetailProps {
     onDeleted: () => void;
     /** A save was stored (also when the form was closed meanwhile). */
     onPersisted: () => void;
-    /** A save succeeded while the dialog was open. */
-    onSaved: () => void;
+    /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
+    onSaved: (notice?: string) => void;
     scope?: RecipeScope;
 }
 
@@ -54,6 +55,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
     const titleId = useId();
     // The title is the page h1 and receives focus when the page opens (UI-012); the component is keyed by recipe id.
     useEffect(() => { heading.current?.focus(); }, []);
+    const photo = useRecipePhoto(recipe?.image_full_path ?? null, recipe?.title ?? '');
     const title = recipe?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
     // Runs for every stored save, also one that completes after the dialog was closed (e.g. by history Back), so the
     // page never keeps showing the recipe from before that save (UI-009).
@@ -63,12 +65,14 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
         if (!stored) data.retry();
         onPersisted();
     }
-    return <><article aria-labelledby={titleId} className={pageBlockClass}>
+    return <>{photo && <RecipePhoto photo={photo} className="mb-4 hidden aspect-video sm:block sm:rounded-3xl" />}
+    <article aria-labelledby={titleId} className={pageBlockClass}>
         <div className={`${sidePadding} py-4`}>
             <div className="flex items-center justify-between gap-3">
                 <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
                 {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger} />}
             </div>
+            {photo && <RecipePhoto photo={photo} className="mt-2 block aspect-4/3 rounded-[5px] sm:hidden" />}
             <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words font-serif text-[28px]/9 font-bold">{title}</h1>
         </div>
         {recipe ? <RecipeContent recipe={recipe} />
@@ -78,7 +82,48 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
     </article>
     {/* Loading, error and not-found stay on the page without a dialog. */}
     {editing && recipe && <RecipeEditor recipe={recipe} scope={scope} returnFocus={actionsTrigger} fallbackFocus={heading}
-        onPersisted={persisted} onSaved={onSaved} />}</>;
+        onPersisted={persisted} onSaved={(_id, notice) => onSaved(notice)} />}</>;
+}
+interface Photo {
+    url: string;
+    alt: string;
+    onError: (url: string) => void;
+}
+/**
+ * The signed URL of the recipe's full photo (ADR 0015; owner, 2026-12-10), signed once per path. The first load error
+ * signs the path again once, as RecipeCard does; a second error, no URL or the same URL leaves the page without a photo.
+ * A result for another path or URL arrives late and is ignored. Null without a photo.
+ */
+function useRecipePhoto(path: string | null, title: string): Photo | null {
+    const [signed, setSigned] = useState<{ path: string; url: string | null; retried: boolean } | null>(null);
+    // Both placements show the same URL and fail together; one failure of a URL starts at most one attempt.
+    const failedUrl = useRef<string | null>(null);
+    useEffect(() => {
+        if (!path) return;
+        let active = true;
+        void getThumbUrl(path).then(url => { if (active) setSigned({ path, url, retried: false }); });
+        return () => { active = false; };
+    }, [path]);
+    const current = signed && signed.path === path ? signed : null;
+    if (!current?.url) return null;
+    const { path: signedPath, url, retried } = current;
+    function onError(failed: string) {
+        if (failed !== url || failedUrl.current === failed) return;
+        failedUrl.current = failed;
+        if (retried) { setSigned(previous => previous?.url === failed ? { ...previous, url: null } : previous); return; }
+        setSigned(previous => previous?.url === failed ? { ...previous, retried: true } : previous);
+        void getThumbUrl(signedPath, { refresh: true }).then(fresh => {
+            setSigned(previous => previous?.path !== signedPath || previous.url !== failed ? previous
+                : { ...previous, url: fresh && fresh !== failed ? fresh : null });
+        });
+    }
+    return { url, alt: `Фото: ${title}`, onError };
+}
+// Below `sm` the photo is a card inside the page block; from `sm` it sits above the block. Only one placement is
+// displayed; the other has `display: none`, which also removes it from the accessibility tree. Not lazy: above the fold.
+function RecipePhoto({ photo, className }: { photo: Photo; className: string }) {
+    return <img src={photo.url} alt={photo.alt} decoding="async" className={`w-full object-cover ${className}`}
+        onError={() => photo.onError(photo.url)} />;
 }
 function Body({ children }: { children: ReactNode }) {
     return <div className={`flex-1 ${sidePadding} pb-6`}>{children}</div>;
@@ -137,7 +182,7 @@ function DeleteRecipe({ recipe, open, onOpenChange, onDeleted, returnFocus }: De
     async function remove() {
         if (pending.current) return;
         pending.current = true; setBusy(true); setError(false);
-        try { await recipeService.deleteRecipe(recipe.id); if (active.current) { onOpenChange(false); onDeleted(); } }
+        try { await recipeService.deleteRecipe(recipe.id, recipe); if (active.current) { onOpenChange(false); onDeleted(); } }
         catch { if (active.current) setError(true); }
         finally { pending.current = false; if (active.current) setBusy(false); }
     }

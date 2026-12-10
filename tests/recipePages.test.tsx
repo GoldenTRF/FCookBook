@@ -1,21 +1,26 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { BoundFunctions, queries } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { Route, Routes, useNavigate } from 'react-router';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecipeCard } from '../src/components/recipes/RecipeCard';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService } from '../src/services/recipes';
+import { getThumbUrl } from '../src/services/recipe-images';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
 
-vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
+vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
+const thumbService = vi.mocked(getThumbUrl);
 function NavigationProbe({ onReady }: { onReady: (navigate: ReturnType<typeof useNavigate>) => void }) {
     const navigate = useNavigate();
     useEffect(() => { onReady(navigate); }, [navigate, onReady]);
@@ -35,6 +40,8 @@ function open(path = '/recipes', auth = memberAuth()) {
 }
 beforeEach(() => {
     vi.resetAllMocks();
+    // The recipe page signs its full photo (owner, 2026-12-10); the service never throws and resolves null when unsigned.
+    thumbService.mockResolvedValue(null);
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listCategories.mockResolvedValue(categories);
@@ -157,7 +164,7 @@ describe('recipe list and detail', () => {
         await chooseRecipeAction(user, detail, 'Удалить');
         const confirmation = await screen.findByRole('alertdialog');
         await user.dblClick(within(confirmation).getByRole('button', { name: /Удалить/ }));
-        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
+        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({ id: recipeId }));
         expect(detail.isConnected).toBe(true);
         service.listRecipes.mockResolvedValue([]);
         await act(async () => pending.resolve());
@@ -567,4 +574,104 @@ describe('recipe detail M-15 checkable task list', () => {
             await user.click(box(section, 'мука'));
             expect(box(section, 'мука').checked).toBe(true);
         });
+});
+
+// ADR 0015 owner decisions 3 and 6: a card shows the signed thumbnail, or the local placeholder with its overlay when
+// there is no photo or the image fails to load.
+describe('recipe photos on cards', () => {
+    const thumbUrl = 'https://storage.test/signed/thumb.webp?token=1';
+    const cardImage = (card: HTMLElement) => within(card).getByAltText('');
+    it('shows the thumbnail without the placeholder overlay when the recipe has a photo', async () => {
+        service.listRecipes.mockResolvedValue([makeRecipe({ thumb_url: thumbUrl, image_thumb_path: 'a/b/thumb.webp', image_full_path: 'a/b/full.webp' })]);
+        open();
+        const card = await screen.findByRole('link', { name: 'Пирог' });
+        expect(cardImage(card).getAttribute('src')).toBe(thumbUrl);
+        expect(cardImage(card).className).toContain('object-cover');
+        expect(within(card).queryByText('Placeholder')).toBeNull();
+    });
+    it('shows the placeholder with its overlay when the recipe has no photo', async () => {
+        open();
+        const card = await screen.findByRole('link', { name: 'Пирог' });
+        expect(cardImage(card).getAttribute('src')).not.toBe(thumbUrl);
+        expect(within(card).getByText('Placeholder')).toBeTruthy();
+    });
+    const thumbPath = 'a/b/thumb.webp';
+    const photoRecipe = makeRecipe({ thumb_url: thumbUrl, image_thumb_path: thumbPath, image_full_path: 'a/b/full.webp' });
+    const freshUrl = 'https://storage.test/signed/thumb.webp?token=fresh';
+    const card = (recipe: typeof photoRecipe) => <MemoryRouter><RecipeCard recipe={recipe} onClick={() => undefined} /></MemoryRouter>;
+    const shownCard = () => screen.getByRole('link', { name: 'Пирог' });
+    it('falls back to the placeholder when the thumbnail fails to load and retries a new URL', async () => {
+        thumbService.mockResolvedValue(null);
+        const view = render(card(photoRecipe));
+        fireEvent.error(cardImage(shownCard()));
+        expect(await within(shownCard()).findByText('Placeholder')).toBeTruthy();
+        expect(cardImage(shownCard()).getAttribute('src')).not.toBe(thumbUrl);
+        const next = 'https://storage.test/signed/thumb.webp?token=2';
+        view.rerender(card({ ...photoRecipe, thumb_url: next }));
+        expect(cardImage(shownCard()).getAttribute('src')).toBe(next);
+        expect(screen.queryByText('Placeholder')).toBeNull();
+    });
+    it('signs the thumbnail again after a load error and shows the fresh URL', async () => {
+        thumbService.mockResolvedValue(freshUrl);
+        render(card(photoRecipe));
+        fireEvent.error(cardImage(shownCard()));
+        await waitFor(() => expect(cardImage(shownCard()).getAttribute('src')).toBe(freshUrl));
+        expect(thumbService).toHaveBeenCalledExactlyOnceWith(thumbPath, { refresh: true });
+        expect(within(shownCard()).queryByText('Placeholder')).toBeNull();
+    });
+    it('falls back to the placeholder without another signing when the fresh URL fails too', async () => {
+        thumbService.mockResolvedValue(freshUrl);
+        render(card(photoRecipe));
+        fireEvent.error(cardImage(shownCard()));
+        await waitFor(() => expect(cardImage(shownCard()).getAttribute('src')).toBe(freshUrl));
+        fireEvent.error(cardImage(shownCard()));
+        expect(within(shownCard()).getByText('Placeholder')).toBeTruthy();
+        expect(cardImage(shownCard()).getAttribute('src')).not.toBe(freshUrl);
+        fireEvent.error(cardImage(shownCard()));
+        await act(async () => { await Promise.resolve(); });
+        expect(thumbService).toHaveBeenCalledTimes(1);
+        expect(within(shownCard()).getByText('Placeholder')).toBeTruthy();
+    });
+    it('falls back to the placeholder when signing again returns no URL or the same URL', async () => {
+        thumbService.mockResolvedValueOnce(null).mockResolvedValueOnce(thumbUrl);
+        render(card(photoRecipe));
+        fireEvent.error(cardImage(shownCard()));
+        expect(await within(shownCard()).findByText('Placeholder')).toBeTruthy();
+        expect(thumbService).toHaveBeenCalledExactlyOnceWith(thumbPath, { refresh: true });
+        cleanup();
+        render(card(photoRecipe));
+        fireEvent.error(cardImage(shownCard()));
+        expect(await within(shownCard()).findByText('Placeholder')).toBeTruthy();
+        expect(thumbService).toHaveBeenCalledTimes(2);
+    });
+    it('ignores a fresh URL that arrives after the thumbnail URL changed or the card unmounted', async () => {
+        const late = deferred<string | null>();
+        thumbService.mockReturnValue(late.promise);
+        const view = render(card(photoRecipe));
+        fireEvent.error(cardImage(shownCard()));
+        expect(thumbService).toHaveBeenCalledTimes(1);
+        const next = 'https://storage.test/signed/thumb.webp?token=2';
+        view.rerender(card({ ...photoRecipe, thumb_url: next }));
+        await act(async () => { late.resolve(freshUrl); await late.promise; });
+        expect(cardImage(shownCard()).getAttribute('src')).toBe(next);
+        const unmounted = deferred<string | null>();
+        thumbService.mockReturnValue(unmounted.promise);
+        fireEvent.error(cardImage(shownCard()));
+        view.unmount();
+        await act(async () => { unmounted.resolve(freshUrl); await unmounted.promise; });
+        expect(thumbService).toHaveBeenCalledTimes(2);
+    });
+});
+
+// ADR 0015 "Delete a recipe": the page passes the photo paths of the recipe it holds; no extra read.
+describe('recipe photo deletion', () => {
+    it('passes the photo paths of the shown recipe to the delete', async () => {
+        const paths = { image_thumb_path: `${recipeId}/u/thumb.webp`, image_full_path: `${recipeId}/u/full.webp` };
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        open(`/recipes/${recipeId}`); const user = userEvent.setup();
+        await chooseRecipeAction(user, await screen.findByRole('article', { name: 'Пирог' }), 'Удалить');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }));
+        await waitFor(() => expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining(paths)));
+        expect(service.getRecipe).toHaveBeenCalledTimes(1);
+    });
 });

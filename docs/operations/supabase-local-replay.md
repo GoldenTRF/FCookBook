@@ -127,3 +127,18 @@ SELECT count(*) FROM public.recipe_group_memberships;
 ```
 
 The first query returns no rows and the second returns 0.
+
+## Recipe photos
+
+Migration `20261210120000_recipe_images` ([ADR 0015](../decisions/0015-recipe-photos-storage.md), issue #43) adds the nullable, paired columns `recipes.image_thumb_path` and `recipes.image_full_path` (check `recipes_image_paths_paired`; existing recipes stay without a photo), the private Storage bucket `recipe-images` (2 MB, `image/webp` and `image/jpeg`), the functions `can_edit_recipe(uuid)`, `recipe_image_recipe_id(text)`, `can_delete_recipe_image(text)` and the RPC `set_recipe_image(uuid, text, text)`, three policies on `storage.objects` (`SELECT`, `INSERT`, `DELETE`; no `UPDATE`) and the two path fields of `get_recipe`. `save_recipe` and `delete_recipe` are unchanged, so the previous frontend keeps working.
+
+The isolated suite uses the minimal Storage stand-in at the end of `tests/recipes-db/legacy.sql` (`storage.buckets`, `storage.objects`, `storage.foldername`). Expect 6 passing checks; the groups suite, which replays every later migration, still expects 9. CI (`verify.yml`, `database` job) runs this suite after the groups suite, in the same disposable container.
+
+```zsh
+docker run --detach --rm --name fcookbook-recipes-test-images --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-images pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-images.mjs --container fcookbook-recipes-test-images
+docker stop fcookbook-recipes-test-images
+```
+
+Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261210120000` in both columns, then reload the PostgREST schema cache with `NOTIFY pgrst, 'reload schema';`. The real Storage schema blocks direct SQL deletes from `storage.objects` (`storage.protect_delete`), so file deletion is checked through the Storage API from the app, not in SQL.

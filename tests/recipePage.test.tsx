@@ -1,10 +1,11 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
+import { getThumbUrl } from '../src/services/recipe-images';
 import { categories, makeMyRecipe, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
@@ -16,11 +17,14 @@ import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
+vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
 const service = vi.mocked(recipeService);
+const signUrl = vi.mocked(getThumbUrl);
 type User = ReturnType<typeof userEvent.setup>;
 
 const scopes = [['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои рецепты']] as const;
@@ -61,6 +65,7 @@ beforeEach(() => {
     service.listGroups.mockResolvedValue([]);
     service.updateRecipe.mockResolvedValue(makeRecipe());
     service.deleteRecipe.mockResolvedValue(undefined);
+    signUrl.mockResolvedValue(null);
 });
 
 describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
@@ -372,5 +377,78 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
             expect(classes(element)).not.toContain('sticky');
         }
         expect(block.lastElementChild?.contains(within(block).getByRole('region', { name: 'Ссылки' }))).toBe(true);
+    });
+});
+
+// Owner, 2026-12-10 (ADR 0015, no UI specification): the page shows the recipe's full photo. Below `sm` it is a card
+// inside the page block; from `sm` it sits above the block. The two placements are toggled by CSS (display: none),
+// which jsdom does not apply, so both copies are in the DOM here; pixels and breakpoints need a browser check.
+describe('recipe page photo', () => {
+    const paths = { image_thumb_path: `${recipeId}/u/thumb.webp`, image_full_path: `${recipeId}/u/full.webp` };
+    const signed = 'https://storage.test/signed/full.webp?token=1';
+    const fresh = 'https://storage.test/signed/full.webp?token=2';
+    const photos = () => screen.queryAllByRole('img', { name: 'Фото: Пирог' });
+    const fail = (url: string) => { for (const photo of photos().filter(image => image.getAttribute('src') === url)) fireEvent.error(photo); };
+
+    it('shows the signed full photo with the recipe title as its text alternative', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        signUrl.mockResolvedValue(signed);
+        open(`/recipes/${recipeId}`);
+        await page('Пирог');
+        await waitFor(() => expect(photos().length).toBeGreaterThan(0));
+        for (const photo of photos()) {
+            expect(photo.getAttribute('src')).toBe(signed);
+            expect(photo.getAttribute('decoding')).toBe('async');
+            expect(photo.getAttribute('loading')).toBeNull();
+        }
+        expect(signUrl).toHaveBeenCalledTimes(1);
+        expect(signUrl).toHaveBeenCalledWith(paths.image_full_path);
+    });
+    // jsdom has no layout, so the two breakpoint placements are asserted as a DOM-order and class contract.
+    it('places one desktop copy above the page block and one mobile copy inside it before the title', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        signUrl.mockResolvedValue(signed);
+        open(`/recipes/${recipeId}`);
+        const article = await page('Пирог');
+        await waitFor(() => expect(photos()).toHaveLength(2));
+        const classes = (element: Element) => element.className.split(/\s+/);
+        const follows = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const desktop = photos().filter(photo => !article.contains(photo));
+        const mobile = photos().filter(photo => article.contains(photo));
+        expect(desktop).toHaveLength(1);
+        expect(mobile).toHaveLength(1);
+        expect(follows(desktop[0], article)).toBe(true);
+        expect(classes(desktop[0])).toEqual(expect.arrayContaining(['hidden', 'sm:block', 'aspect-video', 'sm:rounded-3xl', 'mb-4']));
+        expect(follows(mobile[0], within(article).getByRole('heading', { level: 1, name: 'Пирог' }))).toBe(true);
+        expect(classes(mobile[0])).toEqual(expect.arrayContaining(['sm:hidden', 'aspect-4/3', 'rounded-[5px]']));
+    });
+    it('shows no photo without a stored photo and does not sign', async () => {
+        open(`/recipes/${recipeId}`);
+        expect(within(await page('Пирог')).getByText('Мука')).toBeTruthy();
+        expect(screen.queryAllByRole('img')).toHaveLength(0);
+        expect(signUrl).not.toHaveBeenCalled();
+    });
+    it('shows no photo when the stored photo cannot be signed', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        open(`/recipes/${recipeId}`);
+        await page('Пирог');
+        await waitFor(() => expect(signUrl).toHaveBeenCalledTimes(1));
+        await act(async () => { await Promise.resolve(); });
+        expect(photos()).toHaveLength(0);
+    });
+    it('re-signs the full path once on a load error and removes the photo when the fresh URL fails too', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        signUrl.mockResolvedValueOnce(signed).mockResolvedValueOnce(fresh);
+        open(`/recipes/${recipeId}`);
+        await page('Пирог');
+        await waitFor(() => expect(photos().length).toBeGreaterThan(0));
+        fail(signed);
+        await waitFor(() => expect(photos().every(photo => photo.getAttribute('src') === fresh)).toBe(true));
+        expect(photos().length).toBeGreaterThan(0);
+        expect(signUrl).toHaveBeenCalledTimes(2);
+        expect(signUrl).toHaveBeenLastCalledWith(paths.image_full_path, { refresh: true });
+        fail(fresh);
+        await waitFor(() => expect(photos()).toHaveLength(0));
+        expect(signUrl).toHaveBeenCalledTimes(2);
     });
 });
