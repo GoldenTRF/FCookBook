@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService } from '../src/services/recipes';
 import type { RecipeGroup } from '../src/types/recipes';
-import { categories, makeRecipe, recipeId } from './recipeFixtures';
+import { categories, makeRecipe, MockRecipeGroupUnavailableError, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
@@ -13,7 +13,8 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 // The pages render RecipeCard, whose image service would create the real Supabase client (absent in CI).
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn(async () => null) }));
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
-    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
@@ -201,12 +202,13 @@ describe('recipe groups in the form', () => {
         expect(await screen.findByRole('option', { name: 'Любимые' })).toBeTruthy();
         expect(service.listGroups).toHaveBeenCalledTimes(2);
     });
-    it('UI-057 UI-059 shows "Групп пока нет" for no groups and still saves with an empty group list', async () => {
+    // GM-10 (docs/requirements.md, group management) replaces the UI-057 empty text in the form.
+    it('UI-057 UI-059 GM-10 shows the empty text pointing to My Recipes and still saves with an empty group list', async () => {
         service.listGroups.mockResolvedValue([]);
         open('/recipes/new'); const user = userEvent.setup();
         await createDialog();
         await user.click(groupsTrigger());
-        const empty = await screen.findByText('Групп пока нет');
+        const empty = await screen.findByText('Групп пока нет. Создайте их в разделе «Мои рецепты».');
         expect(empty.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
         expect(screen.queryAllByRole('option')).toHaveLength(0);
         await user.keyboard('{Escape}');
@@ -306,6 +308,58 @@ describe('recipe groups in the form', () => {
             within(dialog).getByRole('group', { name: 'Выберите категорию' }), listbox.parentElement as HTMLElement]) {
             expect(hasPaletteColor(element)).toBe(false);
         }
+    });
+});
+
+// docs/requirements.md "Recipe group management" GM-11: a selected group deleted meanwhile (for example in another tab).
+describe('a deleted selected group on save (GM-11)', () => {
+    const message = 'Одна из выбранных групп удалена. Выберите группы заново.';
+    it('GM-11 shows the message and keeps the create form open with the typed values', async () => {
+        service.createRecipe.mockRejectedValue(new MockRecipeGroupUnavailableError('x'));
+        open('/recipes/new'); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await chooseGroups(user, 'Любимые');
+        await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+        expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBe(dialog);
+        expect(titleInput().value).toBe('Паста');
+    });
+    it('GM-11 keeps only the selected groups that still exist, so the next save carries valid group ids', async () => {
+        service.createRecipe.mockRejectedValueOnce(new MockRecipeGroupUnavailableError('x'));
+        open('/recipes/new'); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await chooseGroups(user, 'На неделю', 'Любимые');
+        // «Любимые» was deleted in another tab and «На неделю» renamed.
+        service.listGroups.mockResolvedValue([{ ...week, name: 'Будни' }, ...groups.slice(2)]);
+        await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+        await waitFor(() => expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1'));
+        await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(2));
+        expect(service.createRecipe.mock.calls[1][0].group_ids).toEqual([week.id]);
+    });
+    it('GM-11 clears the group selection when the group list cannot be read', async () => {
+        service.createRecipe.mockRejectedValueOnce(new MockRecipeGroupUnavailableError('x'));
+        open('/recipes/new'); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await fillRequired(user);
+        await chooseGroups(user, 'На неделю', 'Любимые');
+        service.listGroups.mockRejectedValue(new Error('offline'));
+        await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+        await waitFor(() => expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 0'));
+        expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBe(dialog);
+    });
+    it('GM-11 shows the message and keeps the edit form open', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ groups: [favourite] }));
+        service.updateRecipe.mockRejectedValue(new MockRecipeGroupUnavailableError('x'));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
+        expect(screen.getByRole('dialog', { name: 'Редактировать блюдо' })).toBe(dialog);
     });
 });
 

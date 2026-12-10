@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { RECIPE_DESCRIPTION_MAX_LENGTH, RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
 import { RecipeImageValidationError } from '@/lib/recipe-image-processing';
-import { recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
+import { RecipeGroupUnavailableError, recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
 import type { Category, Recipe, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
@@ -89,10 +89,22 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             else if (error instanceof RecipePhotoSaveError) onSaved(error.recipeId, photoNotSavedNotice);
             // The photo was rejected before anything was saved.
             else if (error instanceof RecipeImageValidationError) setPhotoError(error.message);
+            // A selected group was deleted meanwhile, e.g. in another tab (GM-11); nothing was saved.
+            else if (error instanceof RecipeGroupUnavailableError) {
+                setSaveError('Одна из выбранных групп удалена. Выберите группы заново.');
+                await keepExistingGroups();
+            }
             else setSaveError(typeof error === 'object' && error !== null && 'code' in error && error.code === '23503'
                 ? 'Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.'
                 : 'Не удалось сохранить рецепт. Попробуйте ещё раз.');
         } finally { if (active.current) setPending(false); else savingRef.current = false; }
+    }
+    // GM-11: the deleted group is no longer listed, so it could not be unselected; keep only the groups that still exist
+    // (with their current names), or none when the list cannot be read. The form stays pending meanwhile.
+    async function keepExistingGroups() {
+        const existing = await recipeService.listGroups().catch(() => []);
+        if (!active.current) return;
+        setGroups(current => current.flatMap(group => existing.find(item => item.id === group.id) ?? []));
     }
     function toggleGroup(group: RecipeGroup) {
         setGroups(current => toggleById(current, group));

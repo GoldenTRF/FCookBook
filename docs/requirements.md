@@ -83,6 +83,23 @@ Issue #93 adds a «Категории» multiselect filter to **Мои реце�
 
 Issue #75 lets authors publish recipes or keep them private ([ADR 0016](decisions/0016-published-and-private-recipes.md); frozen UI specs [recipe-context-menu-v2](ui-specs/recipe-context-menu-v2.md), [create-dish-v2-v4](ui-specs/create-dish-v2-v4.md), [create-dish-v2-v5](ui-specs/create-dish-v2-v5.md)). **Все рецепты** lists only published recipes, and the filters apply on top of that list. **Мои рецепты** is unchanged. A recipe that is not published is readable only by its creator and approved administrators, as enforced by RLS, `get_recipe` and the storage policy. The creator or an administrator switches the status with «Опубликовать» / «Отозвать» in the recipe page menu. The create dialog has «Создать» (not published), an icon button «Создать и опубликовать» and, in place of «Отмена», a red trash button. Existing recipes stay published.
 
+## Recipe group management
+
+Owner decisions of 2026-12-10, recorded in the [ADR 0014 amendment for group management](decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-group-management). No Figma design; the UI reuses existing components, Warm/Cozy tokens and the modal pattern of the recipe editor.
+
+- GM-01 On **Мои рецепты**, directly after the «Группы» filter and 4px from it, an icon-only button with the accessible name «Настроить группы» (`Settings` icon, the ghost icon style of «Выйти» and the theme switcher; owner change 2026-12-10) opens the dialog «Мои группы». From 640px the «Группы» field stays a quarter of the list width, as «Категории»; below that the field and the button share one row. All Recipes and the recipe form have no entry point.
+- GM-02 The dialog lists the user's groups by position. Each row shows the name, the number of recipes («3 рецепта», with Russian plural forms) and the buttons «Переименовать группу «<name>»» and «Удалить группу «<name>»» (accessible names; icons may be visual).
+- GM-03 Loading shows «Загрузка групп…»; a failed read shows «Не удалось загрузить группы» with «Повторить»; no groups shows «У вас пока нет групп».
+- GM-04 Below the list: a field «Название новой группы» and the button «Добавить», with the counter «<N> из 20». At 20 groups the field and button are disabled and the hint «Можно создать не больше 20 групп» is shown.
+- GM-05 Validation before sending (trimmed value): empty → «Введите название»; over 30 characters → «Не больше 30 символов»; the same name as another group ignoring case → «Такая группа уже есть». The same messages come from the corresponding database errors; the limit error shows the GM-04 hint; anything else shows «Не удалось сохранить. Попробуйте ещё раз.» The error is linked to its field (`aria-invalid`, `aria-describedby`).
+- GM-06 Rename happens in the row: the name becomes a filled field with focus, Enter or «Сохранить» saves, Esc or «Отмена» cancels and returns focus to the rename button. An unchanged name closes the field without a request.
+- GM-07 Delete asks in the row: «Удалить группу «<name>»? Рецепты останутся.» with the number of recipes in it, and the buttons «Удалить» and «Отмена». After deletion focus moves to the next row, else the previous one, else the new group field.
+- GM-08 Only one change runs at a time: while it is pending, the dialog's controls are disabled and the dialog cannot be closed (Esc, overlay and close button do nothing). A group missing on the server (deleted elsewhere) shows «Группа уже удалена» and the list is read again.
+- GM-09 After the dialog closes with at least one change, the page re-reads its group list once; the filter keeps only existing selected groups. The recipe list is not re-read. Focus returns to «Настроить группы».
+- GM-10 The recipe form's group selector with no groups shows «Групп пока нет. Создайте их в разделе «Мои рецепты».»
+- GM-11 Saving a recipe with a group that was deleted meanwhile shows «Одна из выбранных групп удалена. Выберите группы заново.» and keeps the form open.
+- GM-12 Mobile and desktop are equally supported: the dialog fits a 360px screen without horizontal scrolling, and every action works by keyboard and touch.
+
 ## Engineering/operations
 
 - Simple, secure, maintainable, inexpensive. Supabase and static Cloudflare hosting; no separate server without demonstrated need.

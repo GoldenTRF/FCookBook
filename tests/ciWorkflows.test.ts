@@ -182,7 +182,9 @@ describe('database verification', () => {
     });
 
     it.each([
-        { failure: 'none', status: 0, events: ['create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'stop'] },
+        { failure: 'none', status: 0, events: [
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'stop'
+        ] },
         { failure: 'create', status: 21, events: ['create'] },
         { failure: 'readiness', status: 1, events: ['create', 'ready', 'stop'] },
         { failure: 'baseline', status: 22, events: ['create', 'ready', 'ready', 'baseline', 'stop'] },
@@ -191,6 +193,9 @@ describe('database verification', () => {
         { failure: 'images', status: 25, events: ['create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'stop'] },
         { failure: 'publication', status: 26, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'stop'
+        ] },
+        { failure: 'group-management', status: 27, events: [
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'stop'
         ] }
     ])('runs isolated suites and cleans up after $failure', ({ failure, status, events }) => {
         const run = steps('verify', 'database').find(step => step.id === 'verify-database')?.run;
@@ -263,6 +268,10 @@ case "$*" in
     'tests/recipes-db/run-publication.mjs --container ${container}')
         echo publication >> trace
         if [[ "$FAILURE" == publication ]]; then exit 26; fi
+        ;;
+    'tests/recipes-db/run-group-management.mjs --container ${container}')
+        echo group-management >> trace
+        if [[ "$FAILURE" == group-management ]]; then exit 27; fi
         ;;
     *) exit 99 ;;
 esac

@@ -7,6 +7,7 @@ import { recipeService } from '@/services/recipes';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { RecipeEditor } from '@/components/recipes/RecipeEditor';
+import { RecipeGroupsDialog } from '@/components/recipes/RecipeGroupsDialog';
 import { recipeScopes } from '@/components/recipes/recipe-scope';
 import type { RecipeScope } from '@/components/recipes/recipe-scope';
 import { Button } from '@/components/ui/button';
@@ -101,8 +102,14 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 <div className="w-full sm:w-1/4">
                     <CategoryFilterSelect categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />
                 </div>
-                {scope === 'mine' && <div className="w-full sm:w-1/4">
-                    <GroupSelect groups={groupFilter.options} selected={groupFilter.selected} onToggle={groupFilter.toggle} />
+                {/* GM-01: the icon-only «Настроить группы» sits 4px after «Группы» (owner change 2026-12-10). From sm the group
+                    is a quarter of the list block plus the gap and the 44px button, so the field stays as wide as «Категории».
+                    GM-09: after a change the page re-reads only its group list; the filter drops deleted groups. */}
+                {scope === 'mine' && <div className="flex w-full items-center gap-1 sm:w-[calc(25%+3rem)]">
+                    <div className="min-w-0 flex-1">
+                        <GroupSelect groups={groupFilter.options} selected={groupFilter.selected} onToggle={groupFilter.toggle} emptyText="Групп пока нет" />
+                    </div>
+                    <RecipeGroupsDialog onChanged={groupFilter.options.retry} />
                 </div>}
             </div>}
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : recipes.length === 0 ? <div className="space-y-4">
