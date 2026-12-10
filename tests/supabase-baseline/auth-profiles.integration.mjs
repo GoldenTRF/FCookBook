@@ -11,6 +11,7 @@ const scopedIngredients = new URL('../../supabase/migrations/20261208100000_scop
 const catalogCleanup = new URL('../../supabase/migrations/20261208110000_remove_ingredient_catalog.sql', import.meta.url);
 const characterLimits = new URL('../../supabase/migrations/20261209100000_count_text_limits_in_characters.sql', import.meta.url);
 const recipeGroups = new URL('../../supabase/migrations/20261209140000_recipe_groups.sql', import.meta.url);
+const defaultGroupsChange = new URL('../../supabase/migrations/20261210090000_change_default_recipe_groups.sql', import.meta.url);
 const readSql = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 function assertRecipeServiceRoleGrants() {
@@ -421,11 +422,12 @@ test('text limits count characters and keep existing over-limit rows unchanged',
     }
 });
 
-test('signup through Auth still succeeds and seeds the four default recipe groups (ADR 0014)', () => {
-    const defaults = "ARRAY['На неделю@0','Любимые@1','Для гостей@2','Попробовать@3']";
+test('signup through Auth still succeeds and seeds the two default recipe groups (ADR 0014, issue #79)', () => {
+    const defaults = "ARRAY['Любимые@0','Попробую@1']";
     const groupsOf = id => `(SELECT array_agg(name || '@' || position ORDER BY position)
         FROM public.recipe_groups WHERE owner_id = '${uid(id)}')`;
     if (existsSync(recipeGroups)) sql(container, readFileSync(recipeGroups, 'utf8'));
+    if (existsSync(defaultGroupsChange)) sql(container, readFileSync(defaultGroupsChange, 'utf8'));
     sql(container, `
         BEGIN;
         ${helpers}
@@ -436,7 +438,7 @@ test('signup through Auth still succeeds and seeds the four default recipe group
         SELECT pg_temp.assert_true((SELECT username = 'groups_member' AND role = 'member' AND status = 'pending'
             FROM public.profiles WHERE id = '${uid(15)}'), 'signup still creates a pending member profile');
         SELECT pg_temp.assert_true(${groupsOf(15)} = ${defaults},
-            'a new Auth user gets exactly the four default groups at positions 0..3');
+            'a new Auth user gets exactly the two default groups at positions 0..1');
         SELECT pg_temp.expect_state(${literal(signup(16, 'invalid@example.test'))}, 'P0001');
         SELECT pg_temp.assert_true(NOT EXISTS (SELECT FROM public.recipe_groups WHERE owner_id = '${uid(16)}'),
             'a rejected signup leaves no groups');
