@@ -74,10 +74,10 @@ describe('complete application route structure', () => {
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
-    // create-dish-v2 UI-003 and recipe-page UI-001, UI-004, UI-009: create is a dialog over the list, the recipe is a
-    // page that replaces the list, and edit is a dialog over the recipe page.
+    // recipe-page UI-001, UI-004, UI-009: the recipe is a page that replaces the list, and edit is a dialog over the
+    // recipe page. The create dialog has no route of its own (owner decisions 2026-12-10), see below.
     it.each([
-        ['/recipes', 'heading', 'Все рецепты', 'list'], ['/recipes/new', 'dialog', 'Создать блюдо', 'list'],
+        ['/recipes', 'heading', 'Все рецепты', 'list'],
         ['/recipes/pie', 'article', 'Пирог', 'page'], ['/recipes/pie/edit', 'dialog', 'Редактировать блюдо', 'page']
     ])('renders the approved recipe route %s', async (path, role, name, behind) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
@@ -96,7 +96,7 @@ describe('complete application route structure', () => {
     // Issue #48 AC-3: My Recipes has its own routes in the approved application shell.
     // recipe-page UI-001, UI-004, UI-009: the recipe and its edit dialog replace the My Recipes list with the recipe page.
     it.each([
-        ['/my-recipes', 'heading', 'Мои рецепты', 'list'], ['/my-recipes/new', 'dialog', 'Создать блюдо', 'list'],
+        ['/my-recipes', 'heading', 'Мои рецепты', 'list'],
         ['/my-recipes/pie', 'article', 'Пирог', 'page'], ['/my-recipes/pie/edit', 'dialog', 'Редактировать блюдо', 'page']
     ])('renders the approved My Recipes route %s in the My Recipes scope', async (path, role, name, behind) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
@@ -111,6 +111,14 @@ describe('complete application route structure', () => {
         expect(screen.queryByText('Страница не найдена')).toBeNull();
         expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
         expect(screen.getByTestId('location').textContent).toBe(path);
+    });
+    // Owner decisions 2026-12-10 AC-4: the old create URLs open the create dialog over My Recipes at /my-recipes.
+    it.each(['/recipes/new', '/my-recipes/new'])('redirects the old create URL %s to the create dialog over My Recipes', async path => {
+        renderWithAuth(<AppRoutes />, memberAuth(), path);
+        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/my-recipes'));
+        expect(screen.getByText('Мои рецепты', { selector: 'h1' })).toBeTruthy();
+        expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
     });
     it.each([['/admin', 'Администрирование'], ['/admin/users', 'Пользователи']])('renders admin page %s in one shell', async (path, title) => {
         renderWithAuth(<AppRoutes />, memberAuth({ isAdmin: true, profile: makeProfile({ role: 'admin' }) }), path);

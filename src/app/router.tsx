@@ -11,6 +11,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { UsersPage } from '@/pages/admin/UsersPage';
 import { RecipesPage } from '@/pages/recipes/RecipesPage';
+import { createRecipeRequest } from '@/components/recipes/create-recipe-navigation';
 import { NewsPage } from '@/pages/news/NewsPage';
 import { newsReleases } from '@/content/news';
 
@@ -20,6 +21,10 @@ const memberPages = [
 const adminPages = [
     { path: '/admin', title: 'Администрирование', description: 'Настройки и управление семейной книгой рецептов.' }
 ];
+
+function CreateRecipeRedirect() {
+    return <Navigate to="/my-recipes" replace state={createRecipeRequest} />;
+}
 
 export function AppRoutes() {
     return <Routes>
@@ -35,11 +40,12 @@ export function AppRoutes() {
                     <Route path="/news" element={<NewsPage releases={newsReleases} />} />
                     {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/recipes" element={<RecipesPage />} />
-                    <Route path="/recipes/new" element={<RecipesPage editor />} />
+                    {/* The old create URLs open the shell's create dialog over My Recipes (owner decisions 2026-12-10). */}
+                    <Route path="/recipes/new" element={<CreateRecipeRedirect />} />
                     <Route path="/recipes/:id" element={<RecipesPage />} />
                     <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
                     <Route path="/my-recipes" element={<RecipesPage scope="mine" />} />
-                    <Route path="/my-recipes/new" element={<RecipesPage scope="mine" editor />} />
+                    <Route path="/my-recipes/new" element={<CreateRecipeRedirect />} />
                     <Route path="/my-recipes/:id" element={<RecipesPage scope="mine" />} />
                     <Route path="/my-recipes/:id/edit" element={<RecipesPage scope="mine" editor />} />
                 </Route>

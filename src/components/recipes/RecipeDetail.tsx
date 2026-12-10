@@ -88,7 +88,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onP
             : <Body><p>Рецепт не найден</p></Body>}
     </article>
     {/* Loading, error and not-found stay on the page without a dialog. */}
-    {editing && recipe && <RecipeEditor recipe={recipe} scope={scope} returnFocus={actionsTrigger} fallbackFocus={heading}
+    {editing && recipe && <RecipeEditor recipe={recipe} onClose={() => navigate(`${listPath}/${id}`)} returnFocus={actionsTrigger} fallbackFocus={heading}
         onPersisted={persisted} onSaved={(_id, notice) => onSaved(notice)} />}</>;
 }
 type PublicationFailure = 'publish' | 'withdraw';

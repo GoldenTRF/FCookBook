@@ -19,7 +19,7 @@ Status: **Core flows accepted by the owner on 2026-12-03.** The owner chose manu
 | A3 | Submit one incorrect password for a known username | Safe understandable error; entered username retained; retry possible | Owner reports requested wrong-password flow works; individual visual details not separately enumerated |
 | A4 | Sign in with valid credentials | Approved user enters the application; pending/rejected/blocked user sees the corresponding account status | Owner reports successful login works; full role/status matrix not individually reported |
 | A5 | Reload after successful login | Session restored and access consistent with profile; no indefinite spinner | Passed, owner-reported F5 restoration |
-| A6 | Open `/recipes/new` while signed out, then sign in as an existing approved user | Return to `/recipes/new`; creation placeholder is expected at this stage | Pending |
+| A6 | Open `/recipes/new` while signed out, then sign in as an existing approved user | Return to `/recipes/new`, which redirects to `/my-recipes` with the create dialog open (2026-12-10) | Pending |
 | A7 | Sign out | Login shown; protected URL requires login again | Passed, owner-reported requested logout flow |
 | A8 | Manually register one new account | New pending account/status page under the established no-confirmation configuration; no recipe access | Passed, owner-reported requested registration → pending flow |
 | A9 | If checking registration without a returned session | UI returns to login with a creation notice; no false approved access. Record this difference for Auth-settings review | Pending |

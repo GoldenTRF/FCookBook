@@ -106,22 +106,23 @@ describe('My Recipes list (issue #48)', () => {
         await act(async () => old.resolve([mine]));
         expect(screen.queryByRole('link', { name: /Пирог/ })).toBeNull();
     });
-    it('AC-4 offers members an add link to /my-recipes/new in the empty state', async () => {
+    // Owner decisions 2026-12-10 AC-4: the empty state opens the shell's shared create dialog instead of linking to /new.
+    it('AC-4 offers members an add button for the create dialog in the empty state', async () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         open();
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
-        expect(main().getByRole('link', { name: 'Добавить рецепт' }).getAttribute('href')).toBe('/my-recipes/new');
+        expect(main().getByRole('button', { name: 'Добавить рецепт' }).getAttribute('aria-haspopup')).toBe('dialog');
         expect(screen.queryByText('Пока нет рецептов')).toBeNull();
     });
-    it('AC-4 offers approved admins an add link to /my-recipes/new in the empty state', async () => {
+    it('AC-4 offers approved admins an add button that opens the create dialog over the empty state', async () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         open('/my-recipes', creatorAuth(true)); const user = userEvent.setup();
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
-        const add = main().getByRole('link', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('href')).toBe('/my-recipes/new');
+        const add = main().getByRole('button', { name: 'Добавить рецепт' });
+        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
         add.focus(); await user.keyboard('{Enter}');
         expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
-        expect(location()).toBe('/my-recipes/new');
+        expect(location()).toBe('/my-recipes');
     });
 });
 
@@ -351,8 +352,8 @@ describe('My Recipes groups filter (issue #91)', () => {
         open(); const user = userEvent.setup();
         await toggle(user, 'Любимые');
         expect(main().getByText('У вас пока нет рецептов')).toBeTruthy();
-        const add = main().getByRole('link', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('href')).toBe('/my-recipes/new');
+        const add = main().getByRole('button', { name: 'Добавить рецепт' });
+        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
         expect(precedes(trigger(), add)).toBe(true);
         await user.click(await option('Любимые'));
         expect(titles()).toEqual(['Гамма']);
@@ -362,7 +363,7 @@ describe('My Recipes groups filter (issue #91)', () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         open();
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
-        expect(precedes(trigger(), main().getByRole('link', { name: 'Добавить рецепт' }))).toBe(true);
+        expect(precedes(trigger(), main().getByRole('button', { name: 'Добавить рецепт' }))).toBe(true);
     });
     it('UI-012 renders no dropdown while the list loads and shows loading until the groups read settles too', async () => {
         const recipes = deferred<ReturnType<typeof makeMyRecipe>[]>();
@@ -618,7 +619,7 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         await toggle(user, 'Категории', 'Десерт');
         const empty = main().getByText('Пока нет рецептов');
         expect(precedes(trigger(), empty)).toBe(true);
-        expect(main().queryByRole('link', { name: 'Добавить рецепт' })).toBeNull();
+        expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
         await user.click(await option('Десерт'));
         expect(titles()).toEqual(['Каша', 'Борщ', 'Омлет']);
     });
@@ -732,7 +733,7 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         await toggle(user, 'Категории', 'Обед');
         expect(titles()).toEqual([]);
         expect(main().getByText('У вас пока нет рецептов')).toBeTruthy();
-        expect(main().getByRole('link', { name: 'Добавить рецепт' })).toBeTruthy();
+        expect(main().getByRole('button', { name: 'Добавить рецепт' })).toBeTruthy();
         expect(stored('my-recipes-categories')).toEqual([lunch.id]);
         expect(stored('my-recipes-groups')).toEqual([favourite.id]);
         expect(stored('all-recipes-categories')).toBeNull();

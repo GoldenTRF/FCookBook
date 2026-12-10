@@ -83,6 +83,16 @@ Issue #93 adds a «Категории» multiselect filter to **Мои реце�
 
 Issue #75 lets authors publish recipes or keep them private ([ADR 0016](decisions/0016-published-and-private-recipes.md); frozen UI specs [recipe-context-menu-v2](ui-specs/recipe-context-menu-v2.md), [create-dish-v2-v4](ui-specs/create-dish-v2-v4.md), [create-dish-v2-v5](ui-specs/create-dish-v2-v5.md)). **Все рецепты** lists only published recipes, and the filters apply on top of that list. **Мои рецепты** is unchanged. A recipe that is not published is readable only by its creator and approved administrators, as enforced by RLS, `get_recipe` and the storage policy. The creator or an administrator switches the status with «Опубликовать» / «Отозвать» in the recipe page menu. The create dialog has «Создать» (not published), an icon button «Создать и опубликовать» and, in place of «Отмена», a red trash button. Existing recipes stay published.
 
+## Create a recipe from any page
+
+Owner decisions of 2026-12-10. No Figma design. They supersede the create-route parts of the frozen specs: create-dish-v2 UI-003 and UI-026, recipe-page UI-011, my-recipes-groups-filter UI-011, create-dish-v2-v5 UI-071, the scope lines of create-dish-v2-v4 and create-dish-v2-v5, and the issue #47 and #48 statements above that create opens at `/recipes/new` or `/my-recipes/new` and returns to the list it opened over.
+
+- «Добавить рецепт» in the sidebar and the mobile menu opens the create dialog over the current page, on any page of the app shell. The URL does not change, and browser Back leaves the page as usual, closing the dialog with it. The item is a button with `aria-haspopup="dialog"` and is never marked as the current page.
+- Cancel or Esc closes the dialog and keeps the page as it was. Focus returns to «Добавить рецепт», or on mobile to the menu button.
+- After a successful create the app opens the **Мои рецепты** list with «Успешно создано» (or the photo-not-saved notice) shown once; the new recipe is listed after exactly one list read. Reload, Back and Forward do not show the notice again.
+- `/recipes/new` and `/my-recipes/new` redirect to `/my-recipes` with the create dialog open. The request is used once: Back, Forward or reload never reopen the dialog. Cancel focuses the «Мои рецепты» heading. The empty-state «Добавить рецепт» on Мои рецепты opens the same dialog.
+- The edit dialog is unchanged.
+
 ## Recipe group management
 
 Owner decisions of 2026-12-10, recorded in the [ADR 0014 amendment for group management](decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-group-management). No Figma design; the UI reuses existing components, Warm/Cozy tokens and the modal pattern of the recipe editor.

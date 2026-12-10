@@ -6,6 +6,11 @@ export function canModifyRecipe(profile: UserProfile | null, creator: string | n
     return profile?.status === 'approved' && (profile.role === 'admin' || (creator !== null && profile.id === creator));
 }
 
+/** Identity of the signed-in account and its access state; recipe views keyed by it never keep another account's state. */
+export function recipeAccessKey(userId: string | undefined, profile: UserProfile | null) {
+    return `${userId ?? ''}:${profile?.id ?? ''}:${profile?.status ?? ''}:${profile?.role ?? ''}`;
+}
+
 export interface RecipeRead<T> {
     loading: boolean; error: boolean; value?: T; retry: () => void;
     /** A response for the current request key has arrived, possibly for an earlier attempt (pending retry). */

@@ -9,6 +9,10 @@ import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
+// The create dialog opened from the navigation reads categories and groups.
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
+vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []) } }));
+
 beforeEach(() => localStorage.clear());
 
 function Shell({ admin = false }: { admin?: boolean }) {
@@ -66,7 +70,7 @@ describe('application navigation', () => {
         await user.tab();
         expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Мои рецепты' }));
         await user.tab();
-        expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Добавить рецепт' }));
+        expect(document.activeElement).toBe(nav.getByRole('button', { name: 'Добавить рецепт' }));
         await user.tab();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
     });
@@ -156,11 +160,12 @@ describe('application navigation', () => {
         const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
         expect(navigation.getByRole('link', { name: 'Мои рецепты' }).hasAttribute('aria-current')).toBe(false);
     });
-    it('marks only Добавить рецепт current on /recipes/new for members', () => {
-        renderWithAuth(<Shell />, memberAuth(), '/recipes/new');
-        expect(screen.getByRole('heading', { name: 'Новый рецепт' })).toBeTruthy();
+    // Owner decisions 2026-12-10 AC-1: «Добавить рецепт» opens a dialog over the page, so it is never the current page.
+    it.each(['/news', '/recipes', '/my-recipes'])('never marks Добавить рецепт current on %s', path => {
+        renderWithAuth(<Shell />, memberAuth(), path);
         const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
-        expect(navigation.getAllByRole('link', { current: 'page' }).map(link => link.textContent)).toEqual(['Добавить рецепт']);
+        expect(navigation.getByRole('button', { name: 'Добавить рецепт' }).hasAttribute('aria-current')).toBe(false);
+        expect(navigation.getAllByRole('link', { current: 'page' })).toHaveLength(1);
     });
     it.each([
         ['desktop', 'Основная навигация'],
@@ -173,18 +178,19 @@ describe('application navigation', () => {
         }
 
         const nav = within(screen.getByRole('navigation', { name }));
-        const createRecipe = nav.getByRole('link', { name: 'Добавить рецепт' });
-        expect(createRecipe.getAttribute('href')).toBe('/recipes/new');
+        const createRecipe = nav.getByRole('button', { name: 'Добавить рецепт' });
+        expect(createRecipe.getAttribute('aria-haspopup')).toBe('dialog');
         expect(createRecipe.getAttribute('aria-disabled')).toBeNull();
         nav.getByRole('link', { name: 'Мои рецепты' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(createRecipe);
         await user.keyboard('{Enter}');
 
-        expect(screen.getByRole('heading', { name: 'Новый рецепт' })).toBeTruthy();
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
-        expect(screen.queryByRole('dialog', { name: 'Навигация' })).toBeNull();
-        expect(screen.getByRole('link', { name: 'Добавить рецепт', current: 'page' })).toBeTruthy();
+        // Owner decisions 2026-12-10 AC-1: the create dialog opens over the current page; the URL stays.
+        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Каталог', hidden: true })).toBeTruthy();
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Навигация' })).toBeNull());
     });
     it('keeps the catalog active on recipe detail routes', () => {
         renderWithAuth(<Shell />, memberAuth(), '/recipes/pie');
@@ -236,7 +242,7 @@ describe('application navigation', () => {
         expect(logout.classList.contains('w-full')).toBe(true);
         expect(drawer.getByText('member_1')).toBeTruthy();
 
-        drawer.getByRole('link', { name: 'Добавить рецепт' }).focus();
+        drawer.getByRole('button', { name: 'Добавить рецепт' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(theme);
         await user.keyboard('{Enter}');

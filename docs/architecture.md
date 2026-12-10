@@ -60,8 +60,9 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | Approved | `/news`, `/random` | News and the Random Recipe placeholder |
 | Approved | `/` | Redirects to `/recipes`, the home page since issue #19 |
 | Approved | `/recipes`, `/recipes/:id` | Shared list; `/recipes/:id` is the recipe page, shown instead of the list (issue #70, `docs/ui-specs/recipe-page.md`) |
-| Approved | `/recipes/new`, `/recipes/:id/edit` | Creation for all approved users; editing also requires the creator or an approved admin. Create opens over the list, edit over the recipe page |
-| Approved | `/my-recipes`, `/my-recipes/new`, `/my-recipes/:id`, `/my-recipes/:id/edit` | The current user's own recipes (issue #48), with the same recipe page and editor dialogs; back navigation stays in this scope |
+| Approved | `/recipes/:id/edit` | Editing requires the creator or an approved admin; the edit dialog opens over the recipe page. Creation has no route of its own: the create dialog opens over the current page (see **Добавить рецепт** below) |
+| Approved | `/recipes/new`, `/my-recipes/new` | Legacy create URLs: redirect (replace) to `/my-recipes` with the create dialog open |
+| Approved | `/my-recipes`, `/my-recipes/:id`, `/my-recipes/:id/edit` | The current user's own recipes (issue #48), with the same recipe page and editor dialogs; back navigation stays in this scope |
 | Approved admin | `/admin` | Overview placeholder |
 | Approved admin | `/admin/users` | User administration |
 | Any | `*` | Not found |
@@ -82,7 +83,7 @@ The member navigation appears in the desktop sidebar and in the mobile drawer (a
 - **Новости** (`/news`): active. A red dot marks it, and the mobile menu button, while the account has not seen News for the current version (issue #19).
 - **Все рецепты** (`/recipes`): active. It is the home page: `/` and the default destination after login redirect here.
 - **Мои рецепты** (`/my-recipes`): active. It is current on every `/my-recipes` path.
-- **Добавить рецепт** (`/recipes/new`): active for every approved user.
+- **Добавить рецепт**: a button (not a link, never the current page) for every approved user. It opens the create dialog over the current page without changing the URL; `CreateRecipeProvider` in the app shell owns the single dialog (`useCreateRecipe`). Cancel leaves the user where they were; a successful create goes to `/my-recipes` with the success notice, carried once in location state and then cleared.
 - **Случайный рецепт** (`/random`): disabled.
 - **Администрирование**: shown to approved administrators.
 

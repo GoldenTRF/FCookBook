@@ -2,14 +2,11 @@ import { canModifyRecipe } from './recipe-state';
 import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Dialog } from 'radix-ui';
-import { useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import type { Recipe } from '@/types/recipes';
 import { RecipeForm } from './RecipeForm';
 import { CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
 import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
-import { recipeScopes } from './recipe-scope';
-import type { RecipeScope } from './recipe-scope';
 
 interface RecipeEditorProps {
     /** The recipe to edit, already loaded by the recipe page; without it the form creates a recipe. */
@@ -21,7 +18,8 @@ interface RecipeEditorProps {
     onPersisted: (saved?: Recipe) => void;
     /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
     onSaved: (recipeId: string, notice?: string) => void;
-    scope?: RecipeScope;
+    /** Cancel, Escape or the no-permission close: the owner decides where the user stays (the dialog does not navigate). */
+    onClose: () => void;
     /** Preferred focus target on close when it is rendered; otherwise focus returns to the opener. */
     returnFocus?: RefObject<HTMLElement | null>;
     /** Last focus target on close when neither `returnFocus` nor the opener is still rendered. */
@@ -29,18 +27,15 @@ interface RecipeEditorProps {
 }
 
 /**
- * Create form over the recipe list or edit form over the recipe page (docs/ui-specs/create-dish-v2.md,
+ * Create form over the current page (opened from the app shell) or edit form over the recipe page (docs/ui-specs/create-dish-v2.md,
  * recipe-page UI-009): a centred dialog from `sm`, a full page below. Cancel and Escape close without saving; the
  * scrim does not close it. The edit form does not read the recipe; the page opens it only once the recipe is loaded.
  */
-export function RecipeEditor({ recipe, onPersisted, onSaved, scope = 'all', returnFocus, fallbackFocus }: RecipeEditorProps) {
-    const navigate = useNavigate();
+export function RecipeEditor({ recipe, onPersisted, onSaved, onClose: close, returnFocus, fallbackFocus }: RecipeEditorProps) {
     const { profile } = useAuth();
     const [saving, setSaving] = useState(false);
-    // Radix returns focus to a Dialog.Trigger; this dialog is opened by navigation, so remember the opener instead.
+    // Radix returns focus to a Dialog.Trigger; this dialog has none, so remember the opener instead.
     const opener = useRef<HTMLElement | null>(null);
-    const list = recipeScopes[scope];
-    const close = () => navigate(recipe ? `${list.path}/${recipe.id}` : list.path);
     const callbacks = { onPersisted, onSaved, onCancel: close, onSavingChange: setSaving };
     return <Dialog.Root open onOpenChange={open => { if (!open && !saving) close(); }}>
         <Dialog.Overlay className={recipeDialogOverlayClass} />
