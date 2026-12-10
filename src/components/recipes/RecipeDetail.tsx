@@ -2,7 +2,7 @@ import { useRecipeRead, canModifyRecipe } from './recipe-state';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { AlertDialog } from 'radix-ui';
-import { ChevronLeft, Pencil, Trash2 } from 'lucide-react';
+import { ChevronLeft, Globe, GlobeOff, Pencil, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,8 @@ interface RecipeDetailProps {
     onPersisted: () => void;
     /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
     onSaved: (notice?: string) => void;
+    /** A publication change succeeded while the page was shown; `published` is the stored status (recipe-context-menu-v2 UI-024). */
+    onPublished: (published: boolean) => void;
     scope?: RecipeScope;
 }
 
@@ -42,12 +44,15 @@ interface RecipeDetailProps {
  * Recipe page at /recipes/:id or /my-recipes/:id (docs/ui-specs/recipe-page.md; card content per dish-detail-v2).
  * The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save returned.
  */
-export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, scope = 'all' }: RecipeDetailProps) {
+export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onPublished, scope = 'all' }: RecipeDetailProps) {
     const navigate = useNavigate();
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
     // The recipe returned by the last save replaces the read one (owner, 2026-12-10: no re-read after saving).
     const [saved, setSaved] = useState<Recipe | null>(null);
-    const recipe = saved ?? data.value;
+    const publication = useRecipePublication(id, onPersisted, onPublished);
+    const held = saved ?? data.value;
+    // The status a publication request stored replaces the held one, again without a re-read (ADR 0016 "Client").
+    const recipe = held && publication.stored !== null ? { ...held, is_published: publication.stored } : held;
     const heading = useRef<HTMLHeadingElement>(null);
     // Edit and delete live in the header menu (recipe-context-menu); its trigger gets focus back after their dialogs (UI-014).
     const actionsTrigger = useRef<HTMLButtonElement>(null);
@@ -61,6 +66,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
     // page never keeps showing the recipe from before that save (UI-009).
     function persisted(stored?: Recipe) {
         setSaved(stored ?? null);
+        // A publication result is kept over the save's status: the save cannot change it, and its read may predate the result.
         // Stored, but the service could not read it back: read it once more to show the current data.
         if (!stored) data.retry();
         onPersisted();
@@ -69,8 +75,10 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
         <div className={`${sidePadding} py-4`}>
             <div className="flex items-center justify-between gap-3">
                 <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
-                {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger} />}
+                {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger}
+                    publishing={publication.pending} onPublish={publication.setPublished} />}
             </div>
+            {publication.failure && <p role="alert" className="mt-2 text-sm text-destructive">{publicationFailureText[publication.failure]}</p>}
             {photo && <RecipePhoto photo={photo} />}
             <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words text-center font-serif text-[28px]/9 font-bold">{title}</h1>
         </div>
@@ -82,6 +90,35 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
     {/* Loading, error and not-found stay on the page without a dialog. */}
     {editing && recipe && <RecipeEditor recipe={recipe} scope={scope} returnFocus={actionsTrigger} fallbackFocus={heading}
         onPersisted={persisted} onSaved={(_id, notice) => onSaved(notice)} />}</>;
+}
+type PublicationFailure = 'publish' | 'withdraw';
+const publicationFailureText: Record<PublicationFailure, string> = {
+    publish: 'Не удалось опубликовать рецепт. Попробуйте ещё раз.',
+    withdraw: 'Не удалось отозвать рецепт. Попробуйте ещё раз.'
+};
+/**
+ * Publish or withdraw from the recipe page (recipe-context-menu-v2 UI-022..UI-026, ADR 0016 "Client"). One request at a
+ * time; `stored` is the status the last successful request returned. A stored change always reports `onPersisted` (the
+ * list revision); a result after the page is gone changes nothing else. A failure lasts until the next attempt starts.
+ */
+function useRecipePublication(recipeId: string, onPersisted: () => void, onPublished: (published: boolean) => void) {
+    const [stored, setStored] = useState<boolean | null>(null);
+    const [pending, setPending] = useState(false);
+    const [failure, setFailure] = useState<PublicationFailure | null>(null);
+    const running = useRef(false);
+    const active = useRef(true);
+    useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+    async function setPublished(published: boolean) {
+        if (running.current) return;
+        running.current = true; setPending(true); setFailure(null);
+        try {
+            const value = await recipeService.setRecipePublished(recipeId, published);
+            onPersisted();
+            if (active.current) { setStored(value); onPublished(value); }
+        } catch { if (active.current) setFailure(published ? 'publish' : 'withdraw'); }
+        finally { running.current = false; if (active.current) setPending(false); }
+    }
+    return { stored, pending, failure, setPublished: (published: boolean) => void setPublished(published) };
 }
 interface Photo {
     url: string;
@@ -160,12 +197,16 @@ interface RecipeActionsProps {
     listPath: string;
     onDeleted: () => void;
     triggerRef: RefObject<HTMLButtonElement | null>;
+    /** A publication request runs: its item stays visible but disabled (recipe-context-menu-v2 UI-023). */
+    publishing: boolean;
+    onPublish: (published: boolean) => void;
 }
 /**
- * The header "⋯" menu (recipe-context-menu UI-004, UI-008, UI-011, UI-012). Each item has its own right; without any
- * item there is no trigger. The delete confirmation lives outside the menu content, which unmounts when the menu closes.
+ * The header "⋯" menu (recipe-context-menu UI-004, UI-008, UI-011, UI-012; v2 UI-019..UI-022). Each item has its own
+ * right; without any item there is no trigger. The delete confirmation lives outside the menu content, which unmounts
+ * when the menu closes.
  */
-function RecipeActions({ recipe, listPath, onDeleted, triggerRef }: RecipeActionsProps) {
+function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish }: RecipeActionsProps) {
     const { profile } = useAuth();
     const navigate = useNavigate();
     const [deleting, setDeleting] = useState(false);
@@ -175,6 +216,9 @@ function RecipeActions({ recipe, listPath, onDeleted, triggerRef }: RecipeAction
     return <>
         <ActionMenu label="Действия с рецептом" triggerRef={triggerRef}>
             {canEdit && <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`)}>Изменить</ActionMenuItem>}
+            {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
+            {canEdit && <ActionMenuItem icon={recipe.is_published ? GlobeOff : Globe} disabled={publishing}
+                onSelect={() => onPublish(!recipe.is_published)}>{recipe.is_published ? 'Отозвать' : 'Опубликовать'}</ActionMenuItem>}
             {canDelete && <ActionMenuItem type="destructive" icon={Trash2} onSelect={() => setDeleting(true)}>Удалить</ActionMenuItem>}
         </ActionMenu>
         {canDelete && <DeleteRecipe recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}

@@ -3,6 +3,10 @@ export interface RecipeImagePaths { image_thumb_path: string | null; image_full_
 export interface RecipeSummary extends RecipeImagePaths {
     id: string; title: string; description: string; created_by: string | null;
     created_at: string; updated_at: string;
+    /**
+     * Shown in "Все рецепты" (ADR 0016). A hidden recipe is readable only by its creator and approved administrators.
+     */
+    is_published: boolean;
 }
 export interface Category { id: string; name: string }
 export interface RecipeListItem extends RecipeSummary {
@@ -37,3 +41,5 @@ export interface RecipeDraft {
 }
 /** The photo part of a create or update: keep the current photo, replace it with a chosen file, or remove it. */
 export type RecipePhotoChange = { kind: 'keep' } | { kind: 'replace'; file: File } | { kind: 'remove' };
+/** Options of a new recipe: publish makes it visible in "Все рецепты" in the same save (ADR 0016). */
+export interface RecipeCreateOptions { publish?: boolean }

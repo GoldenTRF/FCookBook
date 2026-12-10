@@ -91,6 +91,7 @@ jobs:
               node tests/recipes-db/run.mjs --container "$container"
               node tests/recipes-db/run-groups.mjs --container "$container"
               node tests/recipes-db/run-images.mjs --container "$container"
+              node tests/recipes-db/run-publication.mjs --container "$container"
               exit 0
             fi
             sleep 1

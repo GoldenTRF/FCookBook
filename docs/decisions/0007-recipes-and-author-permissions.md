@@ -6,7 +6,7 @@ The immediate ingredient persistence decision is superseded by [ADR 0008](0008-i
 
 ## Decision
 
-Issue #11 supersedes ADR 0003's shared edit/delete policy. Current approved members may read all recipes and create recipes. Only the creator or a current approved administrator may edit/delete a recipe. PostgreSQL authorization is authoritative; UI controls reflect these permissions.
+Issue #11 supersedes ADR 0003's shared edit/delete policy. Current approved members may read all recipes and create recipes. Amended by [ADR 0016](0016-published-and-private-recipes.md) (issue #75): a recipe that is not published is readable only by its creator and approved administrators. Only the creator or a current approved administrator may edit/delete a recipe. PostgreSQL authorization is authoritative; UI controls reflect these permissions.
 
 Use versioned PostgreSQL migrations, shared ingredient/category dictionaries and authorized RPC for atomic recipe/relationship writes. Derive authorship from the authenticated identity. Keep recipes when an account is deleted, null their creator reference and retain administrator management. New ingredients persist immediately when selected, independently of saving/cancelling the recipe.
 

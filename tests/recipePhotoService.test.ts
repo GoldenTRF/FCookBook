@@ -73,7 +73,7 @@ function queryRows(rows: unknown[]) {
     return query;
 }
 const row = (id: string, thumb: string | null, full: string | null = thumb && `${thumb}-full`) => ({
-    id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '',
+    id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true,
     image_thumb_path: thumb, image_full_path: full, recipe_category_memberships: [], recipe_group_memberships: []
 });
 /** Storage call order across the bucket, for flow assertions. */

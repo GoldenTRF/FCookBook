@@ -11,7 +11,7 @@ import { recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/ser
 import type { Category, Recipe, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
-import { actionButtonClass, CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
+import { actionButtonClass, CancelButton, DiscardButton, EditorActions, EditorBody, PublishButton } from './recipe-editor-layout';
 import { CharacterCounter, FieldError, FieldHeading, FieldLabel, textFieldClass } from './recipe-field';
 import { MarkdownField } from './MarkdownField';
 import type { MarkdownFieldTab } from './MarkdownField';
@@ -55,8 +55,12 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     function setPending(value: boolean) {
         savingRef.current = value; setSaving(value); onSavingChange(value);
     }
-    async function submit(event: FormEvent) {
+    // Implicit submission (Enter) and «Создать» save unpublished; only the globe publishes (create-dish-v2-v4 UI-058, UI-059).
+    function submit(event: FormEvent) {
         event.preventDefault();
+        void save(false);
+    }
+    async function save(publish: boolean) {
         if (savingRef.current || !allowed) return;
         setSaveError(''); setPhotoError('');
         const result = validateRecipeForm({ title, description, categories, ingredients, links, groups: showGroups ? groups : null });
@@ -70,7 +74,9 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         try {
             // Keeping the photo omits the change, as before photos existed.
             const photoArgs = photo.kind === 'keep' ? [] as const : [photo] as const;
-            const saved = recipe ? await recipeService.updateRecipe(recipe.id, result.draft, ...photoArgs) : await recipeService.createRecipe(result.draft, ...photoArgs);
+            const saved = recipe ? await recipeService.updateRecipe(recipe.id, result.draft, ...photoArgs)
+                : publish ? await recipeService.createRecipe(result.draft, photoArgs[0], { publish: true })
+                : await recipeService.createRecipe(result.draft, ...photoArgs);
             // The recipe is stored even if the form was closed meanwhile: report it (with the stored recipe, so the owner
             // can show it), but navigate only while open.
             onPersisted(saved);
@@ -95,7 +101,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         setCategories(current => toggleById(current, category));
         setErrors(current => ({ ...current, categories: undefined }));
     }
-    return <form ref={formRef} onSubmit={event => void submit(event)} noValidate className="flex min-h-0 flex-1 flex-col">
+    return <form ref={formRef} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
         <EditorBody><fieldset disabled={saving || !allowed} className="flex min-w-0 flex-col gap-4">
             <RecipePhotoField stored={Boolean(recipe?.image_thumb_path)} storedUrl={recipe?.thumb_url ?? null} change={photo} error={photoError}
                 onChange={change => { setPhoto(change); setPhotoError(''); }} />
@@ -135,10 +141,13 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 onLinkError={(key, patch) => setErrors(current => ({ ...current, links: { ...current.links, [key]: { ...current.links[key], ...patch } } }))} />
         </fieldset></EditorBody>
         <EditorActions error={saveError}>
-            <CancelButton onClick={onCancel} disabled={saving} />
-            <Button type="submit" disabled={!allowed} aria-disabled={saving || undefined} className={actionButtonClass}>
-                {saving ? 'Сохранение…' : recipe ? 'Сохранить' : 'Создать'}
-            </Button>
+            {recipe ? <CancelButton onClick={onCancel} disabled={saving} /> : <DiscardButton onClick={onCancel} disabled={saving} />}
+            <div className="flex items-center gap-3">
+                {!recipe && <PublishButton onClick={() => void save(true)} disabled={!allowed} busy={saving} />}
+                <Button type="submit" disabled={!allowed} aria-disabled={saving || undefined} className={actionButtonClass}>
+                    {saving ? 'Сохранение…' : recipe ? 'Сохранить' : 'Создать'}
+                </Button>
+            </div>
             {saving && <p role="status" className="sr-only">Сохранение…</p>}
         </EditorActions>
     </form>;

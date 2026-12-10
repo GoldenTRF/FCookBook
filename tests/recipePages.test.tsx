@@ -128,11 +128,12 @@ describe('recipe list and detail', () => {
         open(`/recipes/${recipeId}`, memberAuth({ profile: makeProfile({ id, role, status }), isAdmin: role === 'admin', isApproved: status === 'approved' }));
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
         // recipe-context-menu UI-004: the actions live in the header menu; without any permitted item there is no trigger.
+        // recipe-context-menu-v2 UI-019: the publication item (published fixture: «Отозвать») sits between them.
         expect(Boolean(within(dialog).queryByRole('button', { name: recipeActionsLabel }))).toBe(allowed);
         expect(within(dialog).queryByRole('button', { name: /^(Удалить|Редактировать|Изменить)$/ })).toBeNull();
         if (!allowed) return;
         await userEvent.setup().click(recipeActionsTrigger(dialog));
-        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Изменить', 'Удалить']);
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Изменить', 'Отозвать', 'Удалить']);
     });
     it('rechecks visible controls when profile approval is revoked', async () => {
         const { rerenderAuth } = open(`/recipes/${recipeId}`);

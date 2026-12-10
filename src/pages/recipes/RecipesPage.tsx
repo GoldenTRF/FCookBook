@@ -51,8 +51,9 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     const [notice, setNotice] = useState<SuccessNotice | null>(null);
     // React Router navigates in a transition; the notice joins it so its text reaches the live region in the same
     // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
+    const notify = (message: string) => setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
     const succeed = (message: string, path: string = list.path) => startTransition(() => {
-        setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
+        notify(message);
         navigate(path);
     });
     const container = useRef<HTMLDivElement | null>(null);
@@ -85,6 +86,8 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     return <><div ref={container}>
         {id ? <RecipeDetail key={id} id={id} editing={editor} scope={scope}
             onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', `${list.path}/${id}`)}
+            // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
+            onPublished={published => notify(published ? 'Рецепт опубликован' : 'Рецепт отозван')}
             onDeleted={() => startTransition(() => {
                 // One transition with the navigation: the page unmounts without re-reading the deleted recipe.
                 setRevision(value => value + 1);
