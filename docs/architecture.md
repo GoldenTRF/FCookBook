@@ -32,7 +32,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | `src/components/ui` | Local shadcn components built on Radix; classes are merged with the `cn` package |
 | `src/pages/auth` | Login, registration, account status and profile recovery |
 | `src/pages/admin/UsersPage.tsx`, `src/components/admin` | User administration and confirmed account deletion |
-| `src/pages/recipes`, `src/components/recipes` | Recipe list with cards; a dialog for recipe detail and deletion; the editor with category and ingredient pickers |
+| `src/pages/recipes`, `src/components/recipes` | Recipe list with cards; the recipe page (detail block, issue #70) with a delete confirmation dialog; the editor dialog with category and ingredient pickers |
 | `src/pages/news`, `src/components/news`, `src/content/news.ts` | The News page built from bundled release notes ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) |
 | `src/layouts/UpdateNotifierLayout.tsx`, `NewsIndicatorProvider`, `useNewerDeployment`, `UpdatePrompt` | Unread-News dot and the blocking new-version prompt for approved users ([ADR 0009](decisions/0009-update-notifier.md)) |
 | `PlaceholderPage` | Placeholder pages for Random Recipe and the administration overview |
@@ -59,9 +59,9 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | Authenticated | `/account/status` | Pending, rejected or blocked state; profile recovery; refresh and logout |
 | Approved | `/news`, `/random` | News and the Random Recipe placeholder |
 | Approved | `/` | Redirects to `/recipes`, the home page since issue #19 |
-| Approved | `/recipes`, `/recipes/:id` | Shared list, with recipe detail in a blocking dialog |
-| Approved | `/recipes/new`, `/recipes/:id/edit` | Creation for all approved users; editing also requires the creator or an approved admin |
-| Approved | `/my-recipes`, `/my-recipes/new`, `/my-recipes/:id`, `/my-recipes/:id/edit` | The current user's own recipes, with the same detail and editor dialogs over this list (issue #48) |
+| Approved | `/recipes`, `/recipes/:id` | Shared list; `/recipes/:id` is the recipe page, shown instead of the list (issue #70, `docs/ui-specs/recipe-page.md`) |
+| Approved | `/recipes/new`, `/recipes/:id/edit` | Creation for all approved users; editing also requires the creator or an approved admin. Create opens over the list, edit over the recipe page |
+| Approved | `/my-recipes`, `/my-recipes/new`, `/my-recipes/:id`, `/my-recipes/:id/edit` | The current user's own recipes (issue #48), with the same recipe page and editor dialogs; back navigation stays in this scope |
 | Approved admin | `/admin` | Overview placeholder |
 | Approved admin | `/admin/users` | User administration |
 | Any | `*` | Not found |

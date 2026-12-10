@@ -20,7 +20,7 @@ import { RecipeLinkFields } from './RecipeLinkFields';
 
 /** Create Dish V2 form body and action bar (docs/ui-specs/create-dish-v2.md); rendered inside RecipeEditor. */
 export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingChange }: {
-    recipe?: Recipe; onPersisted: () => void; onSaved: (recipeId: string) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
+    recipe?: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
 }) {
     const { profile } = useAuth();
     const [initial] = useState(() => initialRecipeFormValues(recipe));
@@ -62,8 +62,9 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         setErrors(noErrors); setPending(true);
         try {
             const saved = recipe ? await recipeService.updateRecipe(recipe.id, result.draft) : await recipeService.createRecipe(result.draft);
-            // The recipe is stored even if the form was closed meanwhile: refresh the list, but navigate only while open.
-            onPersisted();
+            // The recipe is stored even if the form was closed meanwhile: report it (with the stored recipe, so the owner
+            // can show it), but navigate only while open.
+            onPersisted(saved);
             if (active.current) onSaved(saved.id);
         } catch (error) {
             if (error instanceof RecipeSavedReadError) onPersisted();

@@ -13,7 +13,8 @@ import { ReadError } from '@/components/recipes/recipe-ui';
 import { SuccessToast } from '@/components/recipes/SuccessToast';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 
-// `editor` opens the create (<path>/new) or edit (<path>/:id/edit) form over the list. `scope` selects All Recipes
+// `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the create
+// form (<path>/new) over the list or the edit form (<path>/:id/edit) over the recipe page. `scope` selects All Recipes
 // (/recipes) or My Recipes (/my-recipes, only the current profile's recipes; issue #48).
 export function RecipesPage({ editor = false, scope = 'all' }: { editor?: boolean; scope?: RecipeScope }) {
     const { profile, session } = useAuth();
@@ -30,16 +31,29 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // The key above remounts the list on an account change, so the creator id is fixed for this instance.
     const creatorId = profile?.id ?? '';
     const data = useRecipeRead(scope === 'mine' ? () => recipeService.listRecipesByCreator(creatorId) : recipeService.listRecipes, revision);
-    // Lives here because all recipe routes render this list, so it survives the return to the list path (issue #53 T-12).
+    // Lives here because all recipe routes render this component, so it survives the navigation that follows a success
+    // (issue #53 T-12): to the list after create and delete, to the recipe page after an edit (recipe-page UI-008..UI-011).
     const [notice, setNotice] = useState<SuccessNotice | null>(null);
     // React Router navigates in a transition; the notice joins it so its text reaches the live region in the same
     // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
-    const succeed = (message: string) => startTransition(() => {
+    const succeed = (message: string, path: string = list.path) => startTransition(() => {
         setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
-        navigate(list.path);
+        navigate(path);
     });
-    const returnFocus = useRef<HTMLElement | null>(null);
-    const container = useRef<HTMLElement | null>(null);
+    const container = useRef<HTMLDivElement | null>(null);
+    const heading = useRef<HTMLHeadingElement | null>(null);
+    // Recipe id of the card that opened the recipe page, and whether that page was shown (recipe-page UI-012).
+    const openedFrom = useRef<string | null>(null);
+    const pageShown = useRef(false);
+    useEffect(() => {
+        if (id || editor) { pageShown.current = Boolean(id); return; }
+        if (!pageShown.current) return;
+        pageShown.current = false;
+        // Back on the list: focus the originating card, or the list h1 when that card is not rendered.
+        const card = openedFrom.current ? container.current?.querySelector<HTMLElement>(`a[href="${list.path}/${openedFrom.current}"]`) : null;
+        openedFrom.current = null;
+        (card ?? heading.current)?.focus();
+    }, [id, editor, list.path]);
     useEffect(() => {
         const element = container.current;
         if (!element) return;
@@ -53,19 +67,27 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
         window.addEventListener('resize', measure);
         return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
     }, []);
-    return <><section ref={container} className="space-y-6">
-        <h1 className="font-serif text-3xl font-semibold">{list.title}</h1>
-        {data.loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : data.value?.length === 0 ? <div className="space-y-4">
-            <p className="text-muted-foreground">{list.empty}</p>
-            {scope === 'mine' && <Button asChild><Link to={`${list.path}/new`}>Добавить рецепт</Link></Button>}
-        </div> : <div className="@container">
-            <div className="grid gap-4 @min-[42rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[64rem]:gap-6">
-                {data.value?.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope}
-                    onClick={event => { returnFocus.current = event.currentTarget; }} />)}
-            </div>
-        </div>}
-        {editor ? <RecipeEditor key={id ?? 'new'} id={id} scope={scope} onPersisted={() => setRevision(value => value + 1)} onSaved={() => succeed(id ? 'Успешно сохранено' : 'Успешно создано')} />
-            : id && <RecipeDetail key={id} id={id} scope={scope} returnFocus={returnFocus} onDeleted={() => { setRevision(value => value + 1); succeed('Успешно удалено'); }} />}
-    </section>
+    return <><div ref={container}>
+        {id ? <RecipeDetail key={id} id={id} editing={editor} scope={scope}
+            onPersisted={() => setRevision(value => value + 1)} onSaved={() => succeed('Успешно сохранено', `${list.path}/${id}`)}
+            onDeleted={() => startTransition(() => {
+                // One transition with the navigation: the page unmounts without re-reading the deleted recipe.
+                setRevision(value => value + 1);
+                succeed('Успешно удалено');
+            })} />
+        : <section className="space-y-6">
+            <h1 ref={heading} tabIndex={-1} className="font-serif text-3xl font-semibold">{list.title}</h1>
+            {data.loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : data.value?.length === 0 ? <div className="space-y-4">
+                <p className="text-muted-foreground">{list.empty}</p>
+                {scope === 'mine' && <Button asChild><Link to={`${list.path}/new`}>Добавить рецепт</Link></Button>}
+            </div> : <div className="@container">
+                <div className="grid gap-4 @min-[42rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[64rem]:gap-6">
+                    {data.value?.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope}
+                        onClick={() => { openedFrom.current = recipe.id; }} />)}
+                </div>
+            </div>}
+        </section>}
+        {editor && !id && <RecipeEditor scope={scope} onPersisted={() => setRevision(value => value + 1)} onSaved={() => succeed('Успешно создано')} />}
+    </div>
     <SuccessToast notice={notice} onDismiss={dismissed => setNotice(current => current?.id === dismissed ? null : current)} /></>;
 }

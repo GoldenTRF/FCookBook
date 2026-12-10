@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link, Route, Routes } from 'react-router';
+import { Link, Route, Routes, useLocation } from 'react-router';
+import { useRef } from 'react';
+import { RecipeEditor } from '../src/components/recipes/RecipeEditor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
@@ -52,9 +54,10 @@ const urlMessage = 'Введите ссылку, начинающуюся с htt
 const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent);
 // Focus must stay visible through the global :focus-visible outline (index.css); `outline-none` would remove it.
 const removesFocusOutline = (element: Element) => /(^|\s)outline-none(\s|$)/.test(element.className);
-// Issue #53: a successful save returns to the list (no dialog) and shows the success toast.
-async function expectListWithToast(message: string) {
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
+// Issue #53: a successful create returns to the list, an edit to the recipe page (recipe-page UI-009, UI-010); no
+// dialog stays open and the success toast is shown.
+async function expectListWithToast(message: string, path = '/recipes') {
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(path));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getAllByRole('status').some(element => element.textContent === message)).toBe(true);
 }
@@ -113,12 +116,13 @@ describe('create dish V2 container', () => {
         for (const name of ['inset-0', 'sm:max-w-[720px]', 'sm:w-[min(720px,calc(var(--recipe-content-width,100vw)-2rem))]',
             'sm:max-h-[calc(100svh-2rem)]', 'sm:rounded-3xl', 'sm:border', 'lg:left-[calc(50%+8.5rem)]', 'bg-card']) expect(classes).toContain(name);
     });
-    it('UI-003 renders /recipes/:id/edit as the edit dialog over the recipe list', async () => {
+    // recipe-page UI-009 supersedes the list behind the edit dialog: the recipe page is rendered behind it.
+    it('UI-003 recipe-page UI-009 renders /recipes/:id/edit as the edit dialog over the recipe page', async () => {
         open(editPath);
         const dialog = await editDialog();
-        expect(listHeading()).toBeTruthy();
+        expect(await screen.findByText('Пирог', { selector: 'article h1' })).toBeTruthy();
+        expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
         expect(await within(dialog).findByRole('button', { name: 'Сохранить' })).toBeTruthy();
-        expect(screen.queryByRole('dialog', { name: 'Пирог' })).toBeNull();
     });
     it('UI-004 describes the create dialog with the wide and compact subtitles and has no close button', async () => {
         open();
@@ -178,7 +182,7 @@ describe('create dish V2 container', () => {
         await editDialog();
         await user.clear(await screen.findByRole('textbox', { name: 'Название блюда' }));
         await user.click(screen.getByRole('button', { name: 'Отмена' }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
@@ -200,6 +204,25 @@ describe('create dish V2 container', () => {
         await createDialog();
         await user.keyboard('{Escape}');
         await waitFor(() => expect(document.activeElement).toBe(opener));
+    });    // recipe-page UI-009, UI-012 (review): when neither the preferred target nor the opener is still rendered on close,
+    // focus goes to the fallback (the recipe page h1) instead of the body.
+    it('recipe-page UI-009 focuses the fallback when the return target and the opener are gone', async () => {
+        // One route keeps the fallback h1 mounted across the navigation, as RecipesPage does.
+        function Harness() {
+            const editing = useLocation().pathname.endsWith('/edit');
+            const fallback = useRef<HTMLHeadingElement | null>(null);
+            const gone = useRef<HTMLElement | null>(null);
+            return <><h1 ref={fallback} tabIndex={-1}>Страница рецепта</h1>
+                {!editing && <Link to={`/recipes/${recipeId}/edit`}>Открыть редактор</Link>}
+                {editing && <RecipeEditor recipe={makeRecipe()} returnFocus={gone} fallbackFocus={fallback} onPersisted={() => undefined} onSaved={() => undefined} />}</>;
+        }
+        const user = userEvent.setup();
+        renderWithAuth(<Routes><Route path="*" element={<Harness />} /></Routes>, memberAuth(), '/recipes');
+        await user.click(screen.getByRole('link', { name: 'Открыть редактор' }));
+        await screen.findByRole('textbox', { name: 'Название блюда' });
+        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByText('Страница рецепта', { selector: 'h1' })));
     });
 });
 
@@ -757,7 +780,7 @@ describe('create dish V2 validation and saving', () => {
         await user.click(screen.getByRole('button', { name: 'Удалить ингредиент «Мука»' }));
         await fillRow(user, 1, 'Корица', '1');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await expectListWithToast('Успешно сохранено');
+        await expectListWithToast('Успешно сохранено', `/recipes/${recipeId}`);
         expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, {
             title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
             ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }],
@@ -865,7 +888,6 @@ describe('create dish V2 validation and saving', () => {
 
 describe('create dish V2 edit mode', () => {
     it('UI-027 prefills every stored field with one trailing empty row and saves by id', async () => {
-        service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
         service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
         open(editPath); const user = userEvent.setup();
         const dialog = await editDialog();
@@ -887,7 +909,10 @@ describe('create dish V2 edit mode', () => {
             ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }],
             group_ids: []
         }));
-        await expectListWithToast('Успешно сохранено');
+        await expectListWithToast('Успешно сохранено', `/recipes/${recipeId}`);
+        // Prefilled from the recipe page's read; the page shows the recipe the save returned (owner, 2026-12-10).
+        expect(service.getRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
+        expect(await screen.findByRole('article', { name: 'Новый пирог' })).toBeTruthy();
     });
     it('UI-016 UI-027 shows a stored fraction in Russian format and saves a renamed row by name', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1.5, unit: 'кг' }] }));
@@ -900,29 +925,8 @@ describe('create dish V2 edit mode', () => {
             ingredients: [{ name: 'Мука ржаная', quantity: 1.5, unit: 'кг' }]
         })));
     });
-    it('UI-027 shows loading and retry inside the edit container with only Отмена', async () => {
-        const pending = deferred<ReturnType<typeof makeRecipe> | null>();
-        service.getRecipe.mockReturnValueOnce(pending.promise).mockResolvedValue(makeRecipe());
-        open(editPath); const user = userEvent.setup();
-        const dialog = await editDialog();
-        expect(within(dialog).getByRole('status').textContent).toBe('Загрузка рецепта…');
-        expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy();
-        expect(within(dialog).queryByRole('button', { name: 'Сохранить' })).toBeNull();
-        await act(async () => pending.reject(new Error('private load')));
-        expect((await within(dialog).findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
-        expect(document.body.textContent).not.toContain('private load');
-        await user.click(within(dialog).getByRole('button', { name: 'Повторить' }));
-        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
-    });
-    it('UI-027 shows a missing recipe with a link back to the list', async () => {
-        service.getRecipe.mockResolvedValue(null);
-        open(editPath); const user = userEvent.setup();
-        const dialog = await editDialog();
-        expect(await within(dialog).findByText('Рецепт не найден')).toBeTruthy();
-        expect(within(dialog).queryByRole('button', { name: 'Сохранить' })).toBeNull();
-        await user.click(within(dialog).getByRole('link', { name: 'Все рецепты' }));
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
-    });
+    // UI-027 loading, load error and not-found inside the edit dialog are superseded (owner, 2026-12-10): the dialog
+    // opens only once the recipe page has the recipe; those states are the page's (recipePage.test.tsx).
     it('UI-027 denies another member editing even when the edit URL is entered directly', async () => {
         open(editPath, memberAuth({ profile: makeProfile({ id: 'other' }) }));
         const dialog = await editDialog();

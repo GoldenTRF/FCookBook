@@ -58,10 +58,10 @@ describe('complete application route structure', () => {
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), '/');
         await user.click(await screen.findByRole('link', { name: /Пирог/ }));
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
         await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();
     });
@@ -74,31 +74,39 @@ describe('complete application route structure', () => {
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
+    // create-dish-v2 UI-003 and recipe-page UI-001, UI-004, UI-009: create is a dialog over the list, the recipe is a
+    // page that replaces the list, and edit is a dialog over the recipe page.
     it.each([
-        ['/recipes', 'heading', 'Все рецепты'], ['/recipes/new', 'dialog', 'Создать блюдо'],
-        ['/recipes/pie', 'dialog', 'Пирог'], ['/recipes/pie/edit', 'dialog', 'Редактировать блюдо']
-    ])('renders the approved recipe route %s', async (path, role, name) => {
+        ['/recipes', 'heading', 'Все рецепты', 'list'], ['/recipes/new', 'dialog', 'Создать блюдо', 'list'],
+        ['/recipes/pie', 'article', 'Пирог', 'page'], ['/recipes/pie/edit', 'dialog', 'Редактировать блюдо', 'page']
+    ])('renders the approved recipe route %s', async (path, role, name, behind) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(await screen.findByRole(role, { name })).toBeTruthy();
         expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
         expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
-        if (role === 'dialog') {
-            // UI-003 (create-dish-v2): detail, create and edit are modal dialogs over the list.
+        expect(screen.queryAllByRole('navigation')).toHaveLength(role === 'dialog' ? 0 : 1);
+        if (behind === 'list') {
             expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();
-            expect(screen.queryByRole('navigation')).toBeNull();
         } else {
-            expect(screen.getAllByRole('navigation')).toHaveLength(1);
+            expect(await screen.findByText('Пирог', { selector: 'article h1' })).toBeTruthy();
+            expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
         }
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     // Issue #48 AC-3: My Recipes has its own routes in the approved application shell.
+    // recipe-page UI-001, UI-004, UI-009: the recipe and its edit dialog replace the My Recipes list with the recipe page.
     it.each([
-        ['/my-recipes', 'heading', 'Мои рецепты'], ['/my-recipes/new', 'dialog', 'Создать блюдо'],
-        ['/my-recipes/pie', 'dialog', 'Пирог'], ['/my-recipes/pie/edit', 'dialog', 'Редактировать блюдо']
-    ])('renders the approved My Recipes route %s over the My Recipes list', async (path, role, name) => {
+        ['/my-recipes', 'heading', 'Мои рецепты', 'list'], ['/my-recipes/new', 'dialog', 'Создать блюдо', 'list'],
+        ['/my-recipes/pie', 'article', 'Пирог', 'page'], ['/my-recipes/pie/edit', 'dialog', 'Редактировать блюдо', 'page']
+    ])('renders the approved My Recipes route %s in the My Recipes scope', async (path, role, name, behind) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(await screen.findByRole(role, { name, level: role === 'heading' ? 1 : undefined })).toBeTruthy();
-        expect(screen.getByText('Мои рецепты', { selector: 'h1' })).toBeTruthy();
+        if (behind === 'list') {
+            expect(screen.getByText('Мои рецепты', { selector: 'h1' })).toBeTruthy();
+        } else {
+            expect(await screen.findByText('Пирог', { selector: 'article h1' })).toBeTruthy();
+            expect(screen.queryByText('Мои рецепты', { selector: 'h1' })).toBeNull();
+        }
         expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
         expect(screen.queryByText('Страница не найдена')).toBeNull();
         expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);

@@ -56,13 +56,14 @@ describe('recipe list and detail', () => {
         expect(content.queryByText('Мука')).toBeNull();
         expect(screen.getByRole('link', { name: 'Пирог' })).toBe(card);
         card.focus(); await user.keyboard('{Enter}');
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
     });
-    it('loads a direct detail URL as a blocking modal over the list', async () => {
+    // recipe-page UI-001 supersedes the modal of dish-detail-v2 UI-017: a direct URL opens the recipe page.
+    it('loads a direct detail URL as the recipe page and still loads the list for the return', async () => {
         open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
-        expect(dialog.getAttribute('aria-modal')).toBe('true');
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(within(dialog).getByText('Семейный рецепт')).toBeTruthy();
         expect(within(dialog).getByText('Десерт')).toBeTruthy();
         expect(within(dialog).getByText('Мука')).toBeTruthy();
@@ -72,7 +73,7 @@ describe('recipe list and detail', () => {
     it('still renders recipe detail when the last ingredient has been removed', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [] }));
         open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(within(dialog).getByText('Семейный рецепт')).toBeTruthy();
         expect(within(dialog).queryByText('Мука')).toBeNull();
         expect(within(dialog).getByRole('link', { name: 'Рецепт бабушки' })).toBeTruthy();
@@ -83,7 +84,7 @@ describe('recipe list and detail', () => {
             { url: 'https://example.test/1', label: '<img src=x onerror=alert(1)>' },
             { url: 'http://example.test/2', label: '' }
         ] })); open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(within(dialog).getByRole('link', { name: '<img src=x onerror=alert(1)>' })).toBeTruthy();
         expect(within(dialog).getByRole('link', { name: 'http://example.test/2' })).toBeTruthy();
         expect(dialog.querySelector('img')).toBeNull();
@@ -94,25 +95,18 @@ describe('recipe list and detail', () => {
     it('never exposes script or data protocol links from stale backend data', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ links: [{ url: 'javascript:alert(1)', label: 'Bad' }, { url: 'data:text/html,hi', label: 'Data' }] }));
         open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(within(dialog).queryByRole('link', { name: 'Bad' })).toBeNull();
         expect(within(dialog).queryByRole('link', { name: 'Data' })).toBeNull();
     });
-    it.each(['back', 'escape'])('closes detail via %s to the list', async method => {
+    // recipe-page UI-006 and UI-012: Escape no longer closes (no dialog); focus return is covered in recipePage.test.tsx.
+    it('returns from the recipe page via Назад to the list', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
-        if (method === 'back') await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
-        else await user.keyboard('{Escape}');
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
+        await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
         await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
-        expect(screen.queryByRole('dialog')).toBeNull();
-    });
-    it('traps focus in detail and restores card focus on closing', async () => {
-        open(); const user = userEvent.setup();
-        const card = await screen.findByRole('link', { name: /Пирог/ });
-        await user.click(card); const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
-        for (let i = 0; i < 8; i++) { await user.tab(); expect(dialog.contains(document.activeElement)).toBe(true); }
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: /Пирог/ })));
+        expect(screen.queryByRole('article')).toBeNull();
+        expect(screen.getByRole('heading', { level: 1, name: 'Все рецепты' })).toBeTruthy();
     });
     it.each([
         ['creator', 'member-1', 'member', 'approved', 'member-1', true],
@@ -124,7 +118,7 @@ describe('recipe list and detail', () => {
     ] as const)('shows mutation controls only for an authorized %s', async (_label, id, role, status, creator, allowed) => {
         service.getRecipe.mockResolvedValue(makeRecipe({ created_by: creator }));
         open(`/recipes/${recipeId}`, memberAuth({ profile: makeProfile({ id, role, status }), isAdmin: role === 'admin', isApproved: status === 'approved' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(Boolean(within(dialog).queryByRole('button', { name: 'Удалить' }))).toBe(allowed);
         expect(Boolean(within(dialog).queryByRole('button', { name: 'Редактировать' }) ?? within(dialog).queryByRole('link', { name: 'Редактировать' }))).toBe(allowed);
     });
@@ -136,14 +130,14 @@ describe('recipe list and detail', () => {
     });
     it('opens a prefilled editor from the detail action', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         await user.click(within(dialog).queryByRole('button', { name: 'Редактировать' }) ?? within(dialog).getByRole('link', { name: 'Редактировать' }));
         expect(await screen.findByRole('textbox', { name: 'Название блюда' })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}/edit`);
     });
     it('names deletion confirmation and cancelling preserves the dish', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const detail = await screen.findByRole('dialog', { name: 'Пирог' });
+        const detail = await screen.findByRole('article', { name: 'Пирог' });
         await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
         const confirmation = await screen.findByRole('alertdialog');
         expect(confirmation.textContent).toContain('Пирог');
@@ -154,7 +148,7 @@ describe('recipe list and detail', () => {
     it('waits for confirmed deletion, blocks duplicates and refreshes the list', async () => {
         const pending = deferred<void>(); service.deleteRecipe.mockReturnValue(pending.promise);
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const detail = await screen.findByRole('dialog', { name: 'Пирог' });
+        const detail = await screen.findByRole('article', { name: 'Пирог' });
         await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
         const confirmation = await screen.findByRole('alertdialog');
         await user.dblClick(within(confirmation).getByRole('button', { name: /Удалить/ }));
@@ -168,7 +162,7 @@ describe('recipe list and detail', () => {
     it('keeps the dish and allows retry after backend deletion denial', async () => {
         service.deleteRecipe.mockRejectedValueOnce(new Error('private database denial'));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const detail = await screen.findByRole('dialog', { name: 'Пирог' });
+        const detail = await screen.findByRole('article', { name: 'Пирог' });
         await user.click(within(detail).getByRole('button', { name: 'Удалить' }));
         const confirmation = await screen.findByRole('alertdialog');
         await user.click(within(confirmation).getByRole('button', { name: /Удалить/ }));
@@ -203,7 +197,7 @@ describe('recipe list and detail', () => {
         expect(await screen.findByRole('alert')).toBeTruthy();
         expect(document.body.textContent).not.toContain('private SQL');
         await user.click(screen.getByRole('button', { name: /Повторить/ }));
-        expect(await screen.findByRole('dialog', { name: 'Пирог' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
     });
     it('ignores an obsolete detail response after navigation to another recipe', async () => {
         const old = deferred<ReturnType<typeof makeRecipe> | null>();
@@ -211,9 +205,9 @@ describe('recipe list and detail', () => {
         const { navigate } = open(`/recipes/${recipeId}`);
         await waitFor(() => expect(service.getRecipe).toHaveBeenCalledWith(recipeId));
         await act(async () => { await navigate('/recipes/other'); });
-        expect(await screen.findByRole('dialog', { name: 'Суп' })).toBeTruthy();
+        expect(await screen.findByRole('article', { name: 'Суп' })).toBeTruthy();
         await act(async () => old.resolve(makeRecipe()));
-        expect(screen.queryByRole('dialog', { name: 'Пирог' })).toBeNull();
+        expect(screen.queryByRole('article', { name: 'Пирог' })).toBeNull();
     });
     it('ignores an obsolete list response after account changes', async () => {
         const old = deferred<ReturnType<typeof makeRecipe>[]>();
@@ -227,16 +221,15 @@ describe('recipe list and detail', () => {
     });
 });
 
-// Spec: docs/ui-specs/dish-detail-v2.md (frozen). jsdom has no layout, so the few
-// layout checks below assert the structural contract (what scrolls, DOM order) and the
-// documented size/variant hooks, not pixels.
+// Spec: docs/ui-specs/dish-detail-v2.md (frozen) for the card content; docs/ui-specs/recipe-page.md supersedes its
+// container (UI-001, UI-002, UI-005, UI-017). jsdom has no layout, so the checks below assert DOM order and the
+// documented variant hooks, not pixels.
 describe('recipe detail V2', () => {
     async function openDetail(recipe = makeRecipe(), auth = memberAuth()) {
         service.getRecipe.mockResolvedValue(recipe);
         open(`/recipes/${recipeId}`, auth);
-        return screen.findByRole('dialog', { name: recipe.title });
+        return screen.findByRole('article', { name: recipe.title });
     }
-    const scrollArea = (dialog: HTMLElement) => dialog.querySelector('[data-slot="recipe-detail-body"]');
 
     it('UI-007 labels the description section "Описание" and drops the old label', async () => {
         const dialog = await openDetail();
@@ -249,11 +242,12 @@ describe('recipe detail V2', () => {
         expect(within(dialog).getByText('Описание не добавлено')).toBeTruthy();
     });
     // recipe-groups UI-061 supersedes the UI-006 order for the viewer's own recipe: "Группы" follows "Описание".
-    it('UI-006 and UI-017 stack sections in order with headings below the dialog title', async () => {
+    // recipe-page UI-012 supersedes the heading levels: the title is the page h1, the sections are h2.
+    it('UI-006 recipe-page UI-012 stack sections in order with h2 headings below the h1 title', async () => {
         const dialog = await openDetail();
         const headings = within(dialog).getAllByRole('heading');
         expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
-        expect(headings.slice(1).every(heading => heading.tagName === 'H3')).toBe(true);
+        expect(headings.map(heading => heading.tagName)).toEqual(['H1', 'H2', 'H2', 'H2', 'H2', 'H2']);
     });
     it('UI-008 shows categories as a list of pills, not removable chips', async () => {
         const dialog = await openDetail(makeRecipe({ categories: [categories[0], categories[7]] }));
@@ -309,17 +303,7 @@ describe('recipe detail V2', () => {
         const dialog = await openDetail(makeRecipe({ links: [] }));
         expect(within(dialog).getByText('Ссылки не добавлены')).toBeTruthy();
     });
-    it('UI-005 keeps header and actions outside the scrolling content', async () => {
-        const dialog = await openDetail();
-        const body = scrollArea(dialog);
-        expect(body).not.toBeNull();
-        expect(body?.contains(within(dialog).getByRole('region', { name: 'Описание' }))).toBe(true);
-        expect(body?.contains(within(dialog).getByRole('link', { name: 'Рецепт бабушки' }))).toBe(true);
-        for (const outside of [within(dialog).getByRole('button', { name: 'Назад' }), within(dialog).getByRole('heading', { name: 'Пирог' }),
-            within(dialog).getByRole('button', { name: 'Удалить' }), within(dialog).getByRole('button', { name: 'Редактировать' })]) {
-            expect(body?.contains(outside)).toBe(false);
-        }
-    });
+    // dish-detail-v2 UI-005 (inner scroll) is superseded by recipe-page UI-007, tested in recipePage.test.tsx.
     it('UI-011 places Удалить before Редактировать in one action bar', async () => {
         const dialog = await openDetail();
         const remove = within(dialog).getByRole('button', { name: 'Удалить' });
@@ -338,31 +322,22 @@ describe('recipe detail V2', () => {
         const dialog = await openDetail();
         expect(within(dialog).getByRole('button', { name: 'Редактировать' }).getAttribute('data-variant')).toBe('outline');
     });
-    it('UI-001 and UI-002 are a full-page view below sm and a bordered 720px dialog from sm', async () => {
-        const dialog = await openDetail();
-        const classes = dialog.className.split(/\s+/);
-        expect(classes).toContain('inset-0');
-        expect(classes).toContain('sm:max-w-[720px]');
-        expect(classes).toContain('sm:rounded-3xl');
-        expect(classes).toContain('sm:border');
-        expect(classes).not.toContain('rounded-2xl');
-    });
-    it('UI-015 keeps loading, error and not-found states inside the V2 container with Назад and no actions', async () => {
+    // dish-detail-v2 UI-001/UI-002 (dialog container) are superseded by recipe-page UI-002/UI-003, tested in recipePage.test.tsx.
+    it('UI-015 recipe-page UI-014 keeps loading and not-found states inside the page block with Назад and no actions', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe> | null>(); service.getRecipe.mockReturnValue(pending.promise);
         open(`/recipes/${recipeId}`);
-        const loading = await screen.findByRole('dialog', { name: 'Загрузка рецепта' });
+        const loading = await screen.findByRole('article', { name: 'Загрузка рецепта' });
         expect(within(loading).getByRole('status').textContent).toBe('Загрузка рецепта…');
         expect(within(loading).getByRole('button', { name: 'Назад' })).toBeTruthy();
-        expect(scrollArea(loading)?.contains(within(loading).getByRole('status'))).toBe(true);
         await act(async () => pending.resolve(null));
-        const missing = await screen.findByRole('dialog', { name: 'Просмотр рецепта' });
+        const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
         expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
         expect(within(missing).getByRole('button', { name: 'Назад' })).toBeTruthy();
         expect(within(missing).queryByRole('button', { name: 'Удалить' })).toBeNull();
     });
     it('UI-015 shows the load error title and message with retry and no actions', async () => {
         service.getRecipe.mockRejectedValue(new Error('x')); open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Ошибка загрузки рецепта' });
+        const dialog = await screen.findByRole('article', { name: 'Ошибка загрузки рецепта' });
         expect(within(dialog).getByRole('alert').textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
         expect(within(dialog).getByRole('button', { name: 'Повторить' })).toBeTruthy();
         expect(within(dialog).queryByRole('button', { name: 'Редактировать' })).toBeNull();
@@ -388,7 +363,7 @@ describe('recipe detail Markdown description', () => {
     async function openDescription(description: string) {
         service.getRecipe.mockResolvedValue(makeRecipe({ description }));
         open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         return within(dialog).getByRole('region', { name: 'Описание' });
     }
     const body = (section: HTMLElement) => section.querySelector<HTMLElement>('[data-slot="recipe-markdown"]');
@@ -404,9 +379,11 @@ describe('recipe detail Markdown description', () => {
         service.listRecipes.mockResolvedValue([makeRecipe({ title })]);
         service.getRecipe.mockResolvedValue(makeRecipe({ title }));
         open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: title });
-        expect(within(dialog).getByRole('heading', { name: title, level: 2 }).textContent).toBe(title);
-        expect(dialog.querySelector('h2 strong, h2 b')).toBeNull();
+        const dialog = await screen.findByRole('article', { name: title });
+        expect(within(dialog).getByRole('heading', { name: title, level: 1 }).textContent).toBe(title);
+        expect(dialog.querySelector('h1 strong, h1 b')).toBeNull();
+        // recipe-page UI-004: the list is not rendered on the recipe page, so check the card after returning.
+        await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Назад' }));
         const card = await screen.findByText(title, { selector: 'a h2' });
         expect(card.querySelector('strong, b')).toBeNull();
     });
@@ -510,7 +487,7 @@ describe('recipe detail M-15 checkable task list', () => {
     async function openTasks(description: string) {
         service.getRecipe.mockResolvedValue(makeRecipe({ description }));
         const rendered = open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('dialog', { name: 'Пирог' });
+        const dialog = await screen.findByRole('article', { name: 'Пирог' });
         return { ...rendered, section: within(within(dialog).getByRole('region', { name: 'Описание' })) };
     }
     const box = (section: BoundFunctions<typeof queries>, name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
