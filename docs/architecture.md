@@ -135,7 +135,7 @@ All tables have RLS enabled. Direct reads follow these rules:
 - Recipe, category, category-membership and link tables: SELECT only for approved users, through `is_approved()`.
 - `profiles`: a user can read their own row, which lets pending users see their status; approved administrators can read all rows.
 - `recipe_ingredients`: no direct grants. It is read only through `get_recipe`, which checks approval itself.
-- `recipe_groups`, `recipe_group_memberships`: SELECT only for approved owners (memberships through `can_edit_recipe_group`). No direct writes; memberships change only through `save_recipe`.
+- `recipe_groups`, `recipe_group_memberships`: SELECT only for approved owners (memberships through `can_edit_recipe_group`). No direct writes; memberships change only through `save_recipe`. The "My recipes" listing (`listRecipesByCreator`) embeds `recipe_group_memberships(group_id)` in its paginated `recipes` read, so each item carries only the caller's `group_ids`; the group filter then runs in the browser (issue #91).
 - `update_acknowledgements`: no direct grants. It is read and written only through its own-account RPCs, which check approval.
 
 Writes go through SECURITY DEFINER RPCs with an empty `search_path`. These RPCs check creator or approved-admin rights and lock the target recipe. There are no generated database types.

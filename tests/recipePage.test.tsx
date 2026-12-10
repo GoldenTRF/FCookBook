@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
-import { categories, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
+import { categories, makeMyRecipe, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
@@ -55,7 +55,7 @@ async function openFromCard(user: User, list: string) {
 beforeEach(() => {
     vi.resetAllMocks();
     service.listRecipes.mockResolvedValue([makeRecipe()]);
-    service.listRecipesByCreator.mockResolvedValue([makeRecipe()]);
+    service.listRecipesByCreator.mockResolvedValue([makeMyRecipe()]);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);

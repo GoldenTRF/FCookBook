@@ -42,3 +42,12 @@ Presentation: the "Группы" block in the form and in the recipe detail is s
 ## Amendment 2026-12-10 (issue #79)
 
 Owner decision: the default groups become "Любимые" and "Попробую". A new migration redefines `create_default_recipe_groups`, removes every group membership, deletes the groups "На неделю", "Для гостей" and "Попробовать", keeps each existing "Любимые" row at position 0 and adds "Попробую" at position 1. Emptying all groups is acceptable because groups were never released: only the local test database holds memberships, and users cannot create their own groups.
+
+## Amendment 2026-12-10 (issue #91)
+
+Owner decisions: "Мои рецепты" gets a "Группы" multiselect filter (spec `docs/ui-specs/my-recipes-groups-filter.md`).
+
+- No group selected shows all of the user's recipes. Several selected groups show each recipe that is in at least one of them, once (OR).
+- An empty result shows the page's usual empty block ("У вас пока нет рецептов" with "Добавить рецепт"); the filter stays visible.
+- The selection is stored in the browser (`localStorage`) per user; IDs of groups that no longer exist are dropped.
+- Data: the creator listing embeds `recipe_group_memberships(group_id)` in its single paginated read (RLS returns only the caller's memberships), and the page reads the caller's groups once; filtering runs in the browser with no request per toggle. No schema or authorization change.

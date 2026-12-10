@@ -124,6 +124,20 @@ describe('recipe groups in the form', () => {
         expect(describedText(trigger)).toEqual([]);
         expect(trigger.className).toBe(categoryTrigger().className);
     });
+    // my-recipes-groups-filter UI-005 UI-006 UI-007: folder icon on the groups trigger only; category markup unchanged.
+    it('UI-005 UI-006 UI-007 shows the decorative folder icon before "Группы" and none on the category trigger', async () => {
+        open('/recipes/new');
+        await createDialog();
+        const icon = groupsTrigger().querySelector('svg');
+        expect(icon?.getAttribute('aria-hidden')).toBe('true');
+        expect(icon?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['lucide-folder', 'size-3.5', 'shrink-0']));
+        const label = within(groupsTrigger()).getByText('Группы');
+        expect(precedes(icon as Element, label)).toBe(true);
+        expect(label.parentElement?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1']));
+        expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 0');
+        expect(categoryTrigger().querySelector('svg')).toBeNull();
+        expect(categoryTrigger().innerHTML).toBe('<span>Категория</span><span>0</span>');
+    });
     it('UI-056 lists the groups in order and toggles them while the menu stays open; Escape returns to the trigger', async () => {
         open('/recipes/new'); const user = userEvent.setup();
         await createDialog();

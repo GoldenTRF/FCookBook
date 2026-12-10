@@ -1,7 +1,9 @@
 import { useRecipeRead, navigateRecipeOptions } from './recipe-state';
+import type { RecipeRead } from './recipe-state';
 import { useId } from 'react';
 import { DropdownMenu as DropdownMenuPrimitive, Popover } from 'radix-ui';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Folder } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { RECIPE_UNITS } from '@/lib/recipe-rules';
@@ -19,8 +21,13 @@ interface NamedOption { id: string; name: string }
 interface MultiSelectProps<T extends NamedOption> {
     /** Visible trigger text; the accessible name is "<label>, выбрано: N". */
     label: string; listLabel: string; selected: T[]; onToggle: (value: T) => void;
-    read: () => Promise<T[]>; loadingText: string; emptyText?: string; invalid?: boolean; describedBy?: string;
+    /** A read run each time the menu opens, or a read the caller already holds (my-recipes-groups-filter UI-008). */
+    source: (() => Promise<T[]>) | RecipeRead<T[]>;
+    loadingText: string; emptyText?: string; invalid?: boolean; describedBy?: string;
+    /** Decorative icon before the label (my-recipes-groups-filter UI-006). */
+    icon?: LucideIcon;
 }
+type MultiSelectOptionsProps<T extends NamedOption> = Omit<MultiSelectProps<T>, 'label' | 'invalid' | 'describedBy' | 'icon' | 'source'>;
 
 /** Category multiselect (UI-011, UI-012): a full-width trigger with the selected count and a menu that stays open while toggling. */
 export function CategorySelect({ selected, onToggle, error, errorId }: {
@@ -29,29 +36,40 @@ export function CategorySelect({ selected, onToggle, error, errorId }: {
     return <>
         {/* aria-required is not allowed on a button (ARIA 1.2), so the required state is part of the description. */}
         <span id="recipe-categories-required" className="sr-only">Обязательное поле</span>
-        <MultiSelect label="Категория" listLabel="Категории" selected={selected} onToggle={onToggle} read={recipeService.listCategories}
+        <MultiSelect label="Категория" listLabel="Категории" selected={selected} onToggle={onToggle} source={recipeService.listCategories}
             loadingText="Загрузка категорий…" invalid={Boolean(error)}
             describedBy={error ? `recipe-categories-required ${errorId}` : 'recipe-categories-required'} />
     </>;
 }
-/** Optional group multiselect (recipe-groups UI-055 to UI-057): the category trigger and menu without required or error state. */
-export function GroupSelect({ selected, onToggle }: { selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void }) {
-    return <MultiSelect label="Группы" listLabel="Группы" selected={selected} onToggle={onToggle} read={recipeService.listGroups}
+/**
+ * Optional group multiselect (recipe-groups UI-055 to UI-057, my-recipes-groups-filter UI-007): the category trigger and
+ * menu with the folder icon, without required or error state. The form reads the groups when the menu opens; the My Recipes
+ * filter passes the group read it already holds (my-recipes-groups-filter UI-008, UI-009).
+ */
+export function GroupSelect({ selected, onToggle, groups = recipeService.listGroups }: {
+    selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void; groups?: RecipeRead<RecipeGroup[]> | (() => Promise<RecipeGroup[]>);
+}) {
+    return <MultiSelect label="Группы" listLabel="Группы" icon={Folder} selected={selected} onToggle={onToggle} source={groups}
         loadingText="Загрузка групп…" emptyText="Групп пока нет" />;
 }
-function MultiSelect<T extends NamedOption>({ label, selected, invalid, describedBy, ...options }: MultiSelectProps<T>) {
+function MultiSelect<T extends NamedOption>({ label, selected, invalid, describedBy, icon: Icon, source, ...options }: MultiSelectProps<T>) {
     return <Popover.Root>
         <Popover.Trigger aria-label={`${label}, выбрано: ${selected.length}`} aria-invalid={invalid} aria-describedby={describedBy}
             className={cn(triggerClass, 'w-full justify-between gap-3 hover:bg-background')}>
-            <span>{label}</span><span>{selected.length}</span>
+            {Icon ? <span className="flex items-center gap-1"><Icon aria-hidden="true" className="size-3.5 shrink-0" /><span>{label}</span></span>
+                : <span>{label}</span>}
+            <span>{selected.length}</span>
         </Popover.Trigger>
         <Popover.Portal><Popover.Content align="start" sideOffset={4} className={cn(menuClass, 'z-50 w-(--radix-popover-trigger-width)')}>
-            <MultiSelectOptions selected={selected} {...options} />
+            {typeof source === 'function' ? <ReadOptions read={source} selected={selected} {...options} />
+                : <MultiSelectOptions data={source} selected={selected} {...options} />}
         </Popover.Content></Popover.Portal>
     </Popover.Root>;
 }
-function MultiSelectOptions<T extends NamedOption>({ listLabel, selected, onToggle, read, loadingText, emptyText }: Omit<MultiSelectProps<T>, 'label' | 'invalid' | 'describedBy'>) {
-    const data = useRecipeRead(read);
+function ReadOptions<T extends NamedOption>({ read, ...options }: MultiSelectOptionsProps<T> & { read: () => Promise<T[]> }) {
+    return <MultiSelectOptions data={useRecipeRead(read)} {...options} />;
+}
+function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, onToggle, loadingText, emptyText }: MultiSelectOptionsProps<T> & { data: RecipeRead<T[]> }) {
     if (data.loading) return <p role="status" className="px-3 py-2 text-sm">{loadingText}</p>;
     if (data.error) return <div className="p-3"><ReadError retry={data.retry} /></div>;
     if (emptyText && data.value?.length === 0) return <p className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</p>;

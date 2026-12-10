@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
-import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipeListItem, RecipeSummary } from '../types/recipes';
+import type {
+    Category, MyRecipeListItem, Recipe, RecipeDraft, RecipeGroup, RecipeListItem, RecipeSummary
+} from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
     readonly recipeId: string;
@@ -35,37 +37,62 @@ interface RecipeListRow extends RecipeSummary {
     recipe_category_memberships: { category: Category | null }[];
 }
 
+interface MyRecipeListRow extends RecipeListRow {
+    recipe_group_memberships: unknown;
+}
+
+const RECIPE_LIST_COLUMNS =
+    'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))';
+// A to-many embed is aggregated per recipe, so it neither repeats recipe rows nor changes the exact count. Row-level
+// security returns only memberships of the caller's own groups (ADR 0014).
+const MY_RECIPE_LIST_COLUMNS = `${RECIPE_LIST_COLUMNS},recipe_group_memberships(group_id)`;
+
 function compareCategories(a: Category, b: Category) {
     return RECIPE_CATEGORY_IDS.findIndex(id => id === a.id) - RECIPE_CATEGORY_IDS.findIndex(id => id === b.id);
 }
 
-async function readRecipeList(creatorId?: string): Promise<RecipeListItem[]> {
-    const rows = await collectPages<RecipeListRow>((from, to) => {
-        const query = supabase
-            .from('recipes')
-            .select(
-                'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
-                { count: 'exact' }
-            );
+function readRecipeRows<T extends RecipeListRow>(columns: string, creatorId?: string): Promise<T[]> {
+    return collectPages<T>((from, to) => {
+        const query = supabase.from('recipes').select(columns, { count: 'exact' });
         return (creatorId === undefined ? query : query.eq('created_by', creatorId))
             .order('created_at', { ascending: false })
             .order('id', { ascending: true })
             .range(from, to)
-            .overrideTypes<RecipeListRow[], { merge: false }>();
+            .overrideTypes<T[], { merge: false }>();
     });
-    return rows.map(({ recipe_category_memberships, ...recipe }) => ({
+}
+
+function toListItem({ recipe_category_memberships, ...recipe }: RecipeListRow): RecipeListItem {
+    return {
         ...recipe,
         categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
-    }));
+    };
 }
 
-function listRecipes(): Promise<RecipeListItem[]> {
-    return readRecipeList();
+function groupIdsOf(memberships: unknown): string[] {
+    if (!Array.isArray(memberships)) throw new Error('Recipe group memberships are malformed');
+    const ids = memberships.map((membership: unknown) => {
+        if (typeof membership !== 'object' || membership === null || !('group_id' in membership) ||
+            typeof membership.group_id !== 'string') {
+            throw new Error('Recipe group memberships are malformed');
+        }
+        return membership.group_id;
+    });
+    return [...new Set(ids)];
 }
 
-async function listRecipesByCreator(creatorId: string): Promise<RecipeListItem[]> {
+async function listRecipes(): Promise<RecipeListItem[]> {
+    return (await readRecipeRows<RecipeListRow>(RECIPE_LIST_COLUMNS)).map(toListItem);
+}
+
+/** The creator's recipes with the IDs of the caller's groups that contain each one, in one paginated read. */
+async function listRecipesByCreator(creatorId: string): Promise<MyRecipeListItem[]> {
     if (!creatorId) throw new Error('Recipe creator is required');
-    return readRecipeList(creatorId);
+    const rows = await readRecipeRows<MyRecipeListRow>(MY_RECIPE_LIST_COLUMNS, creatorId);
+    return rows.map(({ recipe_group_memberships, ...row }) => ({
+        ...toListItem(row),
+        group_ids: groupIdsOf(recipe_group_memberships)
+    }));
 }
 
 function hasValidIngredientAmounts(recipe: Recipe): boolean {

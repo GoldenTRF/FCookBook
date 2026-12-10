@@ -6,9 +6,15 @@ export function canModifyRecipe(profile: UserProfile | null, creator: string | n
     return profile?.status === 'approved' && (profile.role === 'admin' || (creator !== null && profile.id === creator));
 }
 
+export interface RecipeRead<T> {
+    loading: boolean; error: boolean; value?: T; retry: () => void;
+    /** A response for the current request key has arrived, possibly for an earlier attempt (pending retry). */
+    settled: boolean;
+}
+
 // Each response belongs to a request identity and retry attempt. Old responses
 // cannot replace a newer request, including during the loading transition.
-export function useRecipeRead<T>(read: () => Promise<T>, requestKey: string | number = '') {
+export function useRecipeRead<T>(read: () => Promise<T>, requestKey: string | number = ''): RecipeRead<T> {
     const readRef = useRef(read);
     const [attempt, setAttempt] = useState(0);
     const [state, setState] = useState<{ key: string | number; attempt: number; error: boolean; value?: T }>();
@@ -23,7 +29,8 @@ export function useRecipeRead<T>(read: () => Promise<T>, requestKey: string | nu
         return () => { active = false; };
     }, [requestKey, attempt]);
     const current = state?.key === requestKey && state.attempt === attempt ? state : undefined;
-    return { loading: !current, error: current?.error ?? false, value: current?.value, retry: () => setAttempt(value => value + 1) };
+    return { loading: !current, error: current?.error ?? false, value: current?.value, retry: () => setAttempt(value => value + 1),
+        settled: state?.key === requestKey };
 }
 
 export function isSafeRecipeUrl(value: string) {
