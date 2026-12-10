@@ -1,5 +1,5 @@
 import { useRecipeRead } from '@/components/recipes/recipe-state';
-import { GroupSelect } from '@/components/recipes/RecipePickers';
+import { CategoryFilterSelect, GroupSelect } from '@/components/recipes/RecipePickers';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,9 +13,9 @@ import { Button } from '@/components/ui/button';
 import { ReadError } from '@/components/recipes/recipe-ui';
 import { SuccessToast } from '@/components/recipes/SuccessToast';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
-import { filterRecipesByGroups, keepKnownGroupIds } from '@/lib/recipe-group-filter-rules';
-import { readSelectedGroupIds, writeSelectedGroupIds } from '@/lib/recipe-group-filter-storage';
-import type { MyRecipeListItem, RecipeGroup, RecipeListItem } from '@/types/recipes';
+import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
+import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
+import { useListFilter } from './useListFilter';
 
 // `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the create
 // form (<path>/new) over the list or the edit form (<path>/:id/edit) over the recipe page. `scope` selects All Recipes
@@ -35,13 +35,17 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // The key above remounts the list on an account change, so the creator id is fixed for this instance.
     const creatorId = profile?.id ?? '';
     const data = useRecipeRead<MyRecipeListItem[] | RecipeListItem[]>(scope === 'mine' ? () => recipeService.listRecipesByCreator(creatorId) : recipeService.listRecipes, revision);
-    const filter = useGroupFilter(creatorId, scope === 'mine');
-    // The list waits for the first group read too, so a stored filter never flashes unfiltered results; a group retry
-    // keeps the list as it is (my-recipes-groups-filter UI-009, UI-012).
-    const loading = data.loading || (scope === 'mine' && !filter.groups.settled);
-    const showFilter = scope === 'mine' && !loading && !data.error;
+    // Categories filter both scopes, each page with its own stored selection; groups filter My Recipes only (issue #93).
+    const categoryFilter = useListFilter(recipeService.listCategories, scope === 'mine' ? 'my-recipes-categories' : 'all-recipes-categories', creatorId);
+    const groupFilter = useListFilter(recipeService.listGroups, 'my-recipes-groups', creatorId, scope === 'mine');
+    // The list waits for the first category and group reads too, so a stored filter never flashes unfiltered results; a
+    // retry of either keeps the list as it is (my-recipes-groups-filter UI-009, UI-012; issue #93 AC-4).
+    const loading = data.loading || !categoryFilter.options.settled || (scope === 'mine' && !groupFilter.options.settled);
+    const showFilter = !loading && !data.error;
     const listed = data.value ?? [];
-    const recipes = isMyRecipeList(listed) ? filterRecipesByGroups(listed, filter.selectedIds) : listed;
+    // Within one filter OR, between the filters AND (issue #93 AC-2).
+    const byCategory = filterBySelectedIds<RecipeListItem>(listed, categoryFilter.selectedIds, recipe => recipe.categories.map(({ id }) => id));
+    const recipes = isMyRecipeList(byCategory) ? filterBySelectedIds(byCategory, groupFilter.selectedIds, recipe => recipe.group_ids) : byCategory;
     // Lives here because all recipe routes render this component, so it survives the navigation that follows a success
     // (issue #53 T-12): to the list after create and delete, to the recipe page after an edit (recipe-page UI-008..UI-011).
     const [notice, setNotice] = useState<SuccessNotice | null>(null);
@@ -88,9 +92,15 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
             })} />
         : <section className={showFilter ? 'space-y-8' : 'space-y-6'}>
             <h1 ref={heading} tabIndex={-1} className="font-serif text-3xl font-semibold">{list.title}</h1>
-            {/* my-recipes-groups-filter UI-001, UI-002: full width below sm, a quarter of the list block from sm. */}
-            {showFilter && <div className="w-full sm:w-1/4">
-                <GroupSelect groups={filter.groups} selected={filter.selected} onToggle={filter.toggle} />
+            {/* my-recipes-groups-filter UI-001, UI-002, issue #93 AC-3: each field full width and stacked below sm, a quarter
+                of the list block in one row from sm; Категории first. */}
+            {showFilter && <div className="flex flex-col gap-4 sm:flex-row">
+                <div className="w-full sm:w-1/4">
+                    <CategoryFilterSelect categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />
+                </div>
+                {scope === 'mine' && <div className="w-full sm:w-1/4">
+                    <GroupSelect groups={groupFilter.options} selected={groupFilter.selected} onToggle={groupFilter.toggle} />
+                </div>}
             </div>}
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : recipes.length === 0 ? <div className="space-y-4">
                 <p className="text-muted-foreground">{list.empty}</p>
@@ -107,29 +117,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     <SuccessToast notice={notice} onDismiss={dismissed => setNotice(current => current?.id === dismissed ? null : current)} /></>;
 }
 
-const noGroups = () => Promise.resolve<RecipeGroup[]>([]);
 // Only the My Recipes listing carries group membership; All Recipes items are never filtered.
 function isMyRecipeList(items: readonly RecipeListItem[]): items is MyRecipeListItem[] {
     return items.every(item => 'group_ids' in item);
-}
-// Group filter of My Recipes (my-recipes-groups-filter UI-010, UI-013): the groups are read once with the list, the
-// selection is stored per profile and limited to existing groups. A failed group read leaves the stored selection as is.
-function useGroupFilter(profileId: string, enabled: boolean) {
-    const groups = useRecipeRead(enabled ? () => readGroupsKeepingKnownSelection(profileId) : noGroups);
-    const [chosenIds, setChosenIds] = useState(() => enabled ? readSelectedGroupIds(profileId) : []);
-    const selectedIds = groups.value ? keepKnownGroupIds(chosenIds, groups.value) : [];
-    const selected = groups.value?.filter(group => selectedIds.includes(group.id)) ?? [];
-    const toggle = (group: RecipeGroup) => {
-        const next = selectedIds.includes(group.id) ? selectedIds.filter(id => id !== group.id) : [...selectedIds, group.id];
-        setChosenIds(next);
-        writeSelectedGroupIds(profileId, next);
-    };
-    return { groups, selectedIds, selected, toggle };
-}
-async function readGroupsKeepingKnownSelection(profileId: string) {
-    const groups = await recipeService.listGroups();
-    const stored = readSelectedGroupIds(profileId);
-    const known = keepKnownGroupIds(stored, groups);
-    if (known.length !== stored.length) writeSelectedGroupIds(profileId, known);
-    return groups;
 }

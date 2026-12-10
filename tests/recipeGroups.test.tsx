@@ -124,8 +124,8 @@ describe('recipe groups in the form', () => {
         expect(describedText(trigger)).toEqual([]);
         expect(trigger.className).toBe(categoryTrigger().className);
     });
-    // my-recipes-groups-filter UI-005 UI-006 UI-007: folder icon on the groups trigger only; category markup unchanged.
-    it('UI-005 UI-006 UI-007 shows the decorative folder icon before "Группы" and none on the category trigger', async () => {
+    // my-recipes-groups-filter UI-005 UI-006 UI-007: folder icon on the groups trigger.
+    it('UI-005 UI-006 UI-007 shows the decorative folder icon before "Группы"', async () => {
         open('/recipes/new');
         await createDialog();
         const icon = groupsTrigger().querySelector('svg');
@@ -135,8 +135,23 @@ describe('recipe groups in the form', () => {
         expect(precedes(icon as Element, label)).toBe(true);
         expect(label.parentElement?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1']));
         expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 0');
-        expect(categoryTrigger().querySelector('svg')).toBeNull();
-        expect(categoryTrigger().innerHTML).toBe('<span>Категория</span><span>0</span>');
+    });
+    // Issue #93 AC-7 (owner decision 2026-12-10, supersedes only "category has no icon" of my-recipes-groups-filter
+    // UI-006/UI-007): the category trigger shows the decorative tag icon; name, required and error state unchanged.
+    it('AC-7 shows the decorative tag icon before "Категория" with the groups icon layout', async () => {
+        open('/recipes/new');
+        await createDialog();
+        const trigger = categoryTrigger();
+        const icon = trigger.querySelector('svg');
+        expect(icon?.getAttribute('aria-hidden')).toBe('true');
+        expect(icon?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['lucide-tag', 'size-3.5', 'shrink-0']));
+        const label = within(trigger).getByText('Категория');
+        expect(precedes(icon as Element, label)).toBe(true);
+        expect(label.parentElement?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1']));
+        expect(trigger.textContent).toBe('Категория0');
+        expect(trigger.getAttribute('aria-label')).toBe('Категория, выбрано: 0');
+        expect(trigger.className).toBe(groupsTrigger().className);
+        expect(groupsTrigger().querySelector('svg')?.getAttribute('class')).toContain('lucide-folder');
     });
     it('UI-056 lists the groups in order and toggles them while the menu stays open; Escape returns to the trigger', async () => {
         open('/recipes/new'); const user = userEvent.setup();

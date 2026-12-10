@@ -404,9 +404,12 @@ describe('create dish V2 categories', () => {
     });
     it('UI-012 keeps loading and retry inside the menu', async () => {
         const pending = deferred<typeof categories>();
-        service.listCategories.mockReturnValueOnce(pending.promise).mockResolvedValue(categories);
+        service.listCategories.mockResolvedValue(categories);
         open(); const user = userEvent.setup();
         await createDialog();
+        // The list behind the form reads the categories for its filter on mount (issue #93); the menu's own read is next.
+        await waitFor(() => expect(service.listCategories).toHaveBeenCalledTimes(1));
+        service.listCategories.mockReturnValueOnce(pending.promise);
         await user.click(categoryTrigger());
         // The page also keeps an empty success-toast status region (issue #53), so select the loading status by its text.
         expect(await screen.findByText('Загрузка категорий…', { selector: '[role="status"]' })).toBeTruthy();

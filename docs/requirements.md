@@ -72,6 +72,14 @@ Issue #48 enables **Мои рецепты** at `/my-recipes`. It lists the recip
 
 Issue #91 adds a «Группы» multiselect filter to **Мои рецепты**. The frozen [UI specification](ui-specs/my-recipes-groups-filter.md) defines it, and the owner decisions are recorded in the [ADR 0014 amendment for issue #91](decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-issue-91). With no group selected, all of the user's recipes are shown. With groups selected, each recipe in at least one of them is shown once (OR). An empty result shows the usual empty state with «Добавить рецепт», and the filter stays visible. The selection is stored per user in `localStorage`, and IDs of deleted groups are dropped. The listing reads each recipe's group IDs in its single paginated request, and the page reads the user's groups once; filtering runs in the browser. The shared multiselect gains an optional icon: a folder icon on the filter and on the form's «Группы» selector. The filter narrows the display only. No schema or authorization change. All Recipes is unchanged.
 
+Issue #93 adds a «Категории» multiselect filter to **Мои рецепты** and **Все рецепты**. There is no Figma design: it reuses the component, states, styles, visibility rules and accessibility of the issue #91 groups filter. Owner decisions (2026-12-10):
+
+- Within one filter a recipe matches when it has at least one selected value (OR). On Мои рецепты the category and group filters combine with AND. An empty selection does not restrict.
+- On Мои рецепты the two fields stand in one row, «Категории» first, then «Группы», each a quarter of the list width from 640px and full width, stacked, below. Все рецепты shows only «Категории», in the same place and width; it gets no groups filter. The fields are 16px apart. This layout supersedes the single-field parts of UI-002, UI-014 (tab order h1 → «Категории» → «Группы» → cards) and UI-016 (All Recipes now shows the categories filter) of the frozen groups filter spec.
+- The trigger reads «Категории» with a `Tag` icon. The recipe form's «Категория» selector shows the same icon; this supersedes only the "category has no icon" part of UI-006 and UI-007 in the frozen [groups filter spec](ui-specs/my-recipes-groups-filter.md).
+- The category selection is stored in `localStorage` per user and per page (Мои рецепты and Все рецепты are independent); IDs of unknown categories are dropped. An empty result shows the page's usual empty state under the visible filters.
+- List items already carry their categories, and the page reads the category list once; filtering runs in the browser. No service, schema or authorization change.
+
 ## Engineering/operations
 
 - Simple, secure, maintainable, inexpensive. Supabase and static Cloudflare hosting; no separate server without demonstrated need.
