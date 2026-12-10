@@ -97,8 +97,7 @@ These live in the service layer.
 
 - The photo field is first in the form, before the title, and centered. This deliberately departs from the tab order in frozen UI-029 (`docs/ui-specs/create-dish-v2.md`): keyboard order now begins with the photo button, then the title. Initial focus when the form opens stays on the title, as UI-029 requires.
 - The recipe page shows the full image, signed with the same cache and re-signed once on a load error.
-  - **Desktop:** above the page block, with the same width and rounding as the block and a 16 px gap; aspect ratio 16:9.
-  - **Mobile:** inside the full-bleed block as a card with 5 px rounding and the standard padding, after the top row and before the title; aspect ratio 4:3.
+  - **Placement (second owner review, same day; replaces separate desktop and mobile placements):** one image for every width, inside the page block as a card with 5 px rounding and the block's standard padding, after the "Назад"/menu row and before the title, with a 26 px gap above the title; the recipe title is centred. The whole image is shown, never cropped, at its own proportions within limits: the frame's aspect ratio is clamped to 3:4 (tall) .. 2:1 (wide), and beyond those limits the image is letterboxed on the muted background. Maximum frame height is `min(60svh, 480px)` on phones and `min(70svh, 560px)` from `sm`; a frame that would be taller narrows and stays centred. Before the image loads the frame is 4:3. Card thumbnails are unchanged.
   - **No photo, or a failed load:** no image block on the page.
 
 ## Out of scope now

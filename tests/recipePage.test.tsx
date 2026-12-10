@@ -380,9 +380,8 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
     });
 });
 
-// Owner, 2026-12-10 (ADR 0015, no UI specification): the page shows the recipe's full photo. Below `sm` it is a card
-// inside the page block; from `sm` it sits above the block. The two placements are toggled by CSS (display: none),
-// which jsdom does not apply, so both copies are in the DOM here; pixels and breakpoints need a browser check.
+// Owner, 2026-12-10 (ADR 0015, no UI specification): the page shows the recipe's full photo inside the page block,
+// the same on every width; pixels need a browser check.
 describe('recipe page photo', () => {
     const paths = { image_thumb_path: `${recipeId}/u/thumb.webp`, image_full_path: `${recipeId}/u/full.webp` };
     const signed = 'https://storage.test/signed/full.webp?token=1';
@@ -404,23 +403,52 @@ describe('recipe page photo', () => {
         expect(signUrl).toHaveBeenCalledTimes(1);
         expect(signUrl).toHaveBeenCalledWith(paths.image_full_path);
     });
-    // jsdom has no layout, so the two breakpoint placements are asserted as a DOM-order and class contract.
-    it('places one desktop copy above the page block and one mobile copy inside it before the title', async () => {
+    // Owner, 2026-12-10 (review): one placement for every width, inside the page block between the top row and the
+    // title, with standard spacing. The whole image is shown (no crop) at its own proportions, framed within 3:4..2:1
+    // and a height limit for phone and desktop. jsdom has no layout: the frame is asserted as a class and style contract.
+    const frameOf = (photo: Element) => photo.parentElement as HTMLElement;
+    const ratioOf = (photo: Element) => frameOf(photo).style.getPropertyValue('--recipe-photo-ratio');
+    const load = (photo: Element, width: number, height: number) => {
+        Object.defineProperty(photo, 'naturalWidth', { configurable: true, value: width });
+        Object.defineProperty(photo, 'naturalHeight', { configurable: true, value: height });
+        fireEvent.load(photo);
+    };
+    async function shownPhoto() {
         service.getRecipe.mockResolvedValue(makeRecipe(paths));
         signUrl.mockResolvedValue(signed);
         open(`/recipes/${recipeId}`);
         const article = await page('Пирог');
-        await waitFor(() => expect(photos()).toHaveLength(2));
-        const classes = (element: Element) => element.className.split(/\s+/);
+        await waitFor(() => expect(photos()).toHaveLength(1));
+        return { article, photo: photos()[0] };
+    }
+    it('places one uncropped photo in a frame inside the page block after the top row and before the title', async () => {
+        const { article, photo } = await shownPhoto();
         const follows = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-        const desktop = photos().filter(photo => !article.contains(photo));
-        const mobile = photos().filter(photo => article.contains(photo));
-        expect(desktop).toHaveLength(1);
-        expect(mobile).toHaveLength(1);
-        expect(follows(desktop[0], article)).toBe(true);
-        expect(classes(desktop[0])).toEqual(expect.arrayContaining(['hidden', 'sm:block', 'aspect-video', 'sm:rounded-3xl', 'mb-4']));
-        expect(follows(mobile[0], within(article).getByRole('heading', { level: 1, name: 'Пирог' }))).toBe(true);
-        expect(classes(mobile[0])).toEqual(expect.arrayContaining(['sm:hidden', 'aspect-4/3', 'rounded-[5px]']));
+        expect(article.contains(photo)).toBe(true);
+        expect(follows(within(article).getByRole('button', { name: 'Назад' }), photo)).toBe(true);
+        expect(follows(photo, within(article).getByRole('heading', { level: 1, name: 'Пирог' }))).toBe(true);
+        expect(photo.className.split(/\s+/)).toEqual(expect.arrayContaining(['object-contain', 'size-full']));
+        expect(photo.className).not.toMatch(/object-cover/);
+        // 18 px under the frame plus the title's 8 px top margin: a 26 px gap (owner, 2026-12-10); the title is centred.
+        const title = within(article).getByRole('heading', { level: 1, name: 'Пирог' });
+        expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['mt-2', 'text-center']));
+        expect(frameOf(photo).className.split(/\s+/)).toEqual(expect.arrayContaining(['mb-[18px]', 'rounded-[5px]', 'overflow-hidden', 'mx-auto',
+            '[--recipe-photo-max-h:min(60svh,480px)]', 'sm:[--recipe-photo-max-h:min(70svh,560px)]']));
+    });
+    it('frames the photo at its own proportions once loaded', async () => {
+        const { photo } = await shownPhoto();
+        load(photo, 1200, 800);
+        expect(Number(ratioOf(photo))).toBeCloseTo(1.5);
+        load(photo, 900, 1200);
+        expect(Number(ratioOf(photo))).toBeCloseTo(0.75);
+    });
+    it('limits the frame to 3:4 for very tall photos and 2:1 for very wide ones without cropping', async () => {
+        const { photo } = await shownPhoto();
+        load(photo, 600, 1800);
+        expect(Number(ratioOf(photo))).toBeCloseTo(0.75);
+        load(photo, 4000, 1000);
+        expect(Number(ratioOf(photo))).toBeCloseTo(2);
+        expect(photo.className).toMatch(/object-contain/);
     });
     it('shows no photo without a stored photo and does not sign', async () => {
         open(`/recipes/${recipeId}`);

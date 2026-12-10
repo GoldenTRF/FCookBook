@@ -1,6 +1,6 @@
 import { useRecipeRead, canModifyRecipe } from './recipe-state';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { AlertDialog } from 'radix-ui';
 import { ChevronLeft, Pencil, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -65,15 +65,14 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, sco
         if (!stored) data.retry();
         onPersisted();
     }
-    return <>{photo && <RecipePhoto photo={photo} className="mb-4 hidden aspect-video sm:block sm:rounded-3xl" />}
-    <article aria-labelledby={titleId} className={pageBlockClass}>
+    return <><article aria-labelledby={titleId} className={pageBlockClass}>
         <div className={`${sidePadding} py-4`}>
             <div className="flex items-center justify-between gap-3">
                 <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
                 {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger} />}
             </div>
-            {photo && <RecipePhoto photo={photo} className="mt-2 block aspect-4/3 rounded-[5px] sm:hidden" />}
-            <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words font-serif text-[28px]/9 font-bold">{title}</h1>
+            {photo && <RecipePhoto photo={photo} />}
+            <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words text-center font-serif text-[28px]/9 font-bold">{title}</h1>
         </div>
         {recipe ? <RecipeContent recipe={recipe} />
             : data.loading ? <Body><p role="status">Загрузка рецепта…</p></Body>
@@ -96,7 +95,7 @@ interface Photo {
  */
 function useRecipePhoto(path: string | null, title: string): Photo | null {
     const [signed, setSigned] = useState<{ path: string; url: string | null; retried: boolean } | null>(null);
-    // Both placements show the same URL and fail together; one failure of a URL starts at most one attempt.
+    // One failure of a URL starts at most one attempt.
     const failedUrl = useRef<string | null>(null);
     useEffect(() => {
         if (!path) return;
@@ -119,11 +118,26 @@ function useRecipePhoto(path: string | null, title: string): Photo | null {
     }
     return { url, alt: `Фото: ${title}`, onError };
 }
-// Below `sm` the photo is a card inside the page block; from `sm` it sits above the block. Only one placement is
-// displayed; the other has `display: none`, which also removes it from the accessibility tree. Not lazy: above the fold.
-function RecipePhoto({ photo, className }: { photo: Photo; className: string }) {
-    return <img src={photo.url} alt={photo.alt} decoding="async" className={`w-full object-cover ${className}`}
-        onError={() => photo.onError(photo.url)} />;
+// The photo's frame: the image's own proportions, limited to 3:4 (tall) .. 2:1 (wide); 4:3 until the image is loaded.
+const photoRatio = { min: 3 / 4, max: 2, initial: 4 / 3 };
+const photoFrameClass = 'mx-auto mt-2 mb-[18px] aspect-(--recipe-photo-ratio) overflow-hidden rounded-[5px] bg-muted '
+    // Height limit per breakpoint; a frame that would be taller narrows instead and stays centred.
+    + '[--recipe-photo-max-h:min(60svh,480px)] sm:[--recipe-photo-max-h:min(70svh,560px)] '
+    + 'w-[min(100%,calc(var(--recipe-photo-max-h)*var(--recipe-photo-ratio)))]';
+// A card inside the page block on every width, between the top row and the title; mb-[18px] plus the title's mt-2
+// make a 26 px gap before the centred title (owner, 2026-12-10). The whole image
+// is shown, never cropped: inside the ratio limits it fills the frame exactly, beyond them it is letterboxed on the
+// muted background. Not lazy: above the fold.
+function RecipePhoto({ photo }: { photo: Photo }) {
+    const [ratio, setRatio] = useState(photoRatio.initial);
+    function loaded(image: HTMLImageElement) {
+        if (image.naturalWidth > 0 && image.naturalHeight > 0)
+            setRatio(Math.min(photoRatio.max, Math.max(photoRatio.min, image.naturalWidth / image.naturalHeight)));
+    }
+    return <div className={photoFrameClass} style={{ '--recipe-photo-ratio': ratio } as CSSProperties}>
+        <img src={photo.url} alt={photo.alt} decoding="async" className="block size-full object-contain"
+            onLoad={event => loaded(event.currentTarget)} onError={() => photo.onError(photo.url)} />
+    </div>;
 }
 function Body({ children }: { children: ReactNode }) {
     return <div className={`flex-1 ${sidePadding} pb-6`}>{children}</div>;
