@@ -1,10 +1,11 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
+import { getThumbUrl } from '../src/services/recipe-images';
 import { categories, makeMyRecipe, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
@@ -16,11 +17,14 @@ import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
+vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
 const service = vi.mocked(recipeService);
+const signUrl = vi.mocked(getThumbUrl);
 type User = ReturnType<typeof userEvent.setup>;
 
 const scopes = [['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои рецепты']] as const;
@@ -61,6 +65,7 @@ beforeEach(() => {
     service.listGroups.mockResolvedValue([]);
     service.updateRecipe.mockResolvedValue(makeRecipe());
     service.deleteRecipe.mockResolvedValue(undefined);
+    signUrl.mockResolvedValue(null);
 });
 
 describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
@@ -372,5 +377,106 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
             expect(classes(element)).not.toContain('sticky');
         }
         expect(block.lastElementChild?.contains(within(block).getByRole('region', { name: 'Ссылки' }))).toBe(true);
+    });
+});
+
+// Owner, 2026-12-10 (ADR 0015, no UI specification): the page shows the recipe's full photo inside the page block,
+// the same on every width; pixels need a browser check.
+describe('recipe page photo', () => {
+    const paths = { image_thumb_path: `${recipeId}/u/thumb.webp`, image_full_path: `${recipeId}/u/full.webp` };
+    const signed = 'https://storage.test/signed/full.webp?token=1';
+    const fresh = 'https://storage.test/signed/full.webp?token=2';
+    const photos = () => screen.queryAllByRole('img', { name: 'Фото: Пирог' });
+    const fail = (url: string) => { for (const photo of photos().filter(image => image.getAttribute('src') === url)) fireEvent.error(photo); };
+
+    it('shows the signed full photo with the recipe title as its text alternative', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        signUrl.mockResolvedValue(signed);
+        open(`/recipes/${recipeId}`);
+        await page('Пирог');
+        await waitFor(() => expect(photos().length).toBeGreaterThan(0));
+        for (const photo of photos()) {
+            expect(photo.getAttribute('src')).toBe(signed);
+            expect(photo.getAttribute('decoding')).toBe('async');
+            expect(photo.getAttribute('loading')).toBeNull();
+        }
+        expect(signUrl).toHaveBeenCalledTimes(1);
+        expect(signUrl).toHaveBeenCalledWith(paths.image_full_path);
+    });
+    // Owner, 2026-12-10 (review): one placement for every width, inside the page block between the top row and the
+    // title, with standard spacing. The whole image is shown (no crop) at its own proportions, framed within 3:4..2:1
+    // and a height limit for phone and desktop. jsdom has no layout: the frame is asserted as a class and style contract.
+    const frameOf = (photo: Element) => photo.parentElement as HTMLElement;
+    const ratioOf = (photo: Element) => frameOf(photo).style.getPropertyValue('--recipe-photo-ratio');
+    const load = (photo: Element, width: number, height: number) => {
+        Object.defineProperty(photo, 'naturalWidth', { configurable: true, value: width });
+        Object.defineProperty(photo, 'naturalHeight', { configurable: true, value: height });
+        fireEvent.load(photo);
+    };
+    async function shownPhoto() {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        signUrl.mockResolvedValue(signed);
+        open(`/recipes/${recipeId}`);
+        const article = await page('Пирог');
+        await waitFor(() => expect(photos()).toHaveLength(1));
+        return { article, photo: photos()[0] };
+    }
+    it('places one uncropped photo in a frame inside the page block after the top row and before the title', async () => {
+        const { article, photo } = await shownPhoto();
+        const follows = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(article.contains(photo)).toBe(true);
+        expect(follows(within(article).getByRole('button', { name: 'Назад' }), photo)).toBe(true);
+        expect(follows(photo, within(article).getByRole('heading', { level: 1, name: 'Пирог' }))).toBe(true);
+        expect(photo.className.split(/\s+/)).toEqual(expect.arrayContaining(['object-contain', 'size-full']));
+        expect(photo.className).not.toMatch(/object-cover/);
+        // 18 px under the frame plus the title's 8 px top margin: a 26 px gap (owner, 2026-12-10); the title is centred.
+        const title = within(article).getByRole('heading', { level: 1, name: 'Пирог' });
+        expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['mt-2', 'text-center']));
+        expect(frameOf(photo).className.split(/\s+/)).toEqual(expect.arrayContaining(['mb-[18px]', 'rounded-[5px]', 'overflow-hidden', 'mx-auto',
+            '[--recipe-photo-max-h:min(60svh,480px)]', 'sm:[--recipe-photo-max-h:min(70svh,560px)]']));
+    });
+    it('frames the photo at its own proportions once loaded', async () => {
+        const { photo } = await shownPhoto();
+        load(photo, 1200, 800);
+        expect(Number(ratioOf(photo))).toBeCloseTo(1.5);
+        load(photo, 900, 1200);
+        expect(Number(ratioOf(photo))).toBeCloseTo(0.75);
+    });
+    it('limits the frame to 3:4 for very tall photos and 2:1 for very wide ones without cropping', async () => {
+        const { photo } = await shownPhoto();
+        load(photo, 600, 1800);
+        expect(Number(ratioOf(photo))).toBeCloseTo(0.75);
+        load(photo, 4000, 1000);
+        expect(Number(ratioOf(photo))).toBeCloseTo(2);
+        expect(photo.className).toMatch(/object-contain/);
+    });
+    it('shows no photo without a stored photo and does not sign', async () => {
+        open(`/recipes/${recipeId}`);
+        expect(within(await page('Пирог')).getByText('Мука')).toBeTruthy();
+        expect(screen.queryAllByRole('img')).toHaveLength(0);
+        expect(signUrl).not.toHaveBeenCalled();
+    });
+    it('shows no photo when the stored photo cannot be signed', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        open(`/recipes/${recipeId}`);
+        await page('Пирог');
+        await waitFor(() => expect(signUrl).toHaveBeenCalledTimes(1));
+        await act(async () => { await Promise.resolve(); });
+        expect(photos()).toHaveLength(0);
+    });
+    it('re-signs the full path once on a load error and removes the photo when the fresh URL fails too', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe(paths));
+        signUrl.mockResolvedValueOnce(signed).mockResolvedValueOnce(fresh);
+        open(`/recipes/${recipeId}`);
+        await page('Пирог');
+        await waitFor(() => expect(photos().length).toBeGreaterThan(0));
+        fail(signed);
+        await waitFor(() => expect(photos().every(photo => photo.getAttribute('src') === fresh)).toBe(true));
+        expect(photos().length).toBeGreaterThan(0);
+        expect(signUrl).toHaveBeenCalledTimes(2);
+        expect(signUrl).toHaveBeenLastCalledWith(paths.image_full_path, { refresh: true });
+        fail(fresh);
+        await waitFor(() => expect(photos()).toHaveLength(0));
+        expect(signUrl).toHaveBeenCalledTimes(2);
     });
 });

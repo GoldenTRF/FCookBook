@@ -6,8 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { RECIPE_DESCRIPTION_MAX_LENGTH, RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
-import { recipeService, RecipeSavedReadError } from '@/services/recipes';
-import type { Category, Recipe, RecipeGroup } from '@/types/recipes';
+import { RecipeImageValidationError } from '@/lib/recipe-image-processing';
+import { recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
+import type { Category, Recipe, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
 import { actionButtonClass, CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
@@ -17,10 +18,14 @@ import type { MarkdownFieldTab } from './MarkdownField';
 import { CategorySelect, GroupSelect } from './RecipePickers';
 import { RecipeIngredientFields } from './RecipeIngredientFields';
 import { RecipeLinkFields } from './RecipeLinkFields';
+import { RecipePhotoField } from './RecipePhotoField';
+
+/** Success notice when the recipe was saved but its photo change was not (ADR 0015 "Flows"). */
+const photoNotSavedNotice = 'Рецепт сохранён, но фото не загружено';
 
 /** Create Dish V2 form body and action bar (docs/ui-specs/create-dish-v2.md); rendered inside RecipeEditor. */
 export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingChange }: {
-    recipe?: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
+    recipe?: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string, notice?: string) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
 }) {
     const { profile } = useAuth();
     const [initial] = useState(() => initialRecipeFormValues(recipe));
@@ -31,6 +36,8 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     const [ingredients, setIngredients] = useState(initial.ingredients);
     const [links, setLinks] = useState(initial.links);
     const [errors, setErrors] = useState<RecipeFormErrors>(noErrors);
+    const [photo, setPhoto] = useState<RecipePhotoChange>({ kind: 'keep' });
+    const [photoError, setPhotoError] = useState('');
     const [saveError, setSaveError] = useState('');
     const [saving, setSaving] = useState(false);
     // The field whose counter is shown (create-dish-v2-v3 UI-040).
@@ -51,7 +58,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     async function submit(event: FormEvent) {
         event.preventDefault();
         if (savingRef.current || !allowed) return;
-        setSaveError('');
+        setSaveError(''); setPhotoError('');
         const result = validateRecipeForm({ title, description, categories, ingredients, links, groups: showGroups ? groups : null });
         if ('errors' in result) {
             // A description error shows the textarea again so that it can take focus (issue #55, M-07).
@@ -61,15 +68,21 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         }
         setErrors(noErrors); setPending(true);
         try {
-            const saved = recipe ? await recipeService.updateRecipe(recipe.id, result.draft) : await recipeService.createRecipe(result.draft);
+            // Keeping the photo omits the change, as before photos existed.
+            const photoArgs = photo.kind === 'keep' ? [] as const : [photo] as const;
+            const saved = recipe ? await recipeService.updateRecipe(recipe.id, result.draft, ...photoArgs) : await recipeService.createRecipe(result.draft, ...photoArgs);
             // The recipe is stored even if the form was closed meanwhile: report it (with the stored recipe, so the owner
             // can show it), but navigate only while open.
             onPersisted(saved);
             if (active.current) onSaved(saved.id);
         } catch (error) {
-            if (error instanceof RecipeSavedReadError) onPersisted();
+            // Both mean the recipe is stored: never keep the form open, a re-submit would save it again (a duplicate on create).
+            if (error instanceof RecipeSavedReadError || error instanceof RecipePhotoSaveError) onPersisted();
             if (!active.current) return;
             if (error instanceof RecipeSavedReadError) onSaved(error.recipeId);
+            else if (error instanceof RecipePhotoSaveError) onSaved(error.recipeId, photoNotSavedNotice);
+            // The photo was rejected before anything was saved.
+            else if (error instanceof RecipeImageValidationError) setPhotoError(error.message);
             else setSaveError(typeof error === 'object' && error !== null && 'code' in error && error.code === '23503'
                 ? 'Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.'
                 : 'Не удалось сохранить рецепт. Попробуйте ещё раз.');
@@ -84,6 +97,8 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     }
     return <form ref={formRef} onSubmit={event => void submit(event)} noValidate className="flex min-h-0 flex-1 flex-col">
         <EditorBody><fieldset disabled={saving || !allowed} className="flex min-w-0 flex-col gap-4">
+            <RecipePhotoField stored={Boolean(recipe?.image_thumb_path)} storedUrl={recipe?.thumb_url ?? null} change={photo} error={photoError}
+                onChange={change => { setPhoto(change); setPhotoError(''); }} />
             <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="recipe-title" required
                     aside={focused === 'title' && <CharacterCounter id="recipe-title-counter" value={title} limit={RECIPE_TITLE_MAX_LENGTH} />}>Название блюда</FieldLabel>

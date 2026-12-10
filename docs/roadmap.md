@@ -24,14 +24,15 @@ Each row uses one of these status labels:
 | User administration (issue #10) | Released | The owner reported deploying `admin-delete-user` and that deletion works in the application. Outstanding: isolated authorization, cascade and re-registration checks with disposable accounts ([record](verification/admin-users-preparation-2026-12-04.md)). |
 | Recipes: list, create, edit, delete, categories, links (issue #11) | Released | Visual and live acceptance ([requirements](recipe-feature-requirements.md), [tests](verification/recipes-tests-2026-12-04.md)) |
 | Recipe-owned ingredients (issue #41, [ADR 0011](decisions/0011-recipe-owned-ingredients.md)) | On master; replaces the issue #21 shared catalog | Local browser acceptance ([runbook](operations/supabase-local-replay.md#recipe-owned-ingredients)). A rollout decision for browsers still running the old build while the cleanup migration ships. Separate amount and unit controls in the editor are future UI work. |
-| Compact recipe cards (issue #43) | On master | Visual acceptance. The English "Placeholder" overlay is kept until photos are supported, by owner decision. |
+| Compact recipe cards (issue #43) | On master | Visual acceptance. The English "Placeholder" overlay stays as the fallback for recipes without a photo (ADR 0015), by owner decision. |
 | My Recipes (issue #48) | In progress on `feat/48-my-recipes-page` | Owner test, lint and build runs; independent review; visual acceptance |
 | My Recipes groups filter (issue #91) | On master; test, lint and build pass; independent review accepted | Browser and visual acceptance; live local-stack check of the membership embed |
 | Category filter on My Recipes and All Recipes (issue #93) | In progress on `feat/93-category-filter` | Tests, lint and build; independent review; browser and visual acceptance |
 | News page and release gate (issue #61, [ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) | In progress on `feat/news-page-changelog` | Independent review; visual acceptance; first gated release 0.4.0 needs its News PR |
 | Random Recipe | Navigation item present and disabled, with a placeholder route. | Feature scope not yet approved |
 | Update Notifier (issue #19, [ADR 0009](decisions/0009-update-notifier.md)) | Implemented on `feat/update-notifier`; independent review applied; owner saw the dot and the update prompt in a local browser (2026-12-09) | Full visual acceptance (themes, mobile, keyboard); production migration with the release |
-| Photos and discovery: Storage, search, tags, filters, sorting | Later minor releases | — |
+| Recipe photos ([ADR 0015](decisions/0015-recipe-photos-storage.md)) | Implemented on `feat/recipe-photos`: storage, RLS and RPC, minimal upload UI, thumbnails on cards | Independent review; browser acceptance with real uploads and deletion on the local stack. A designed photo UI comes later |
+| Discovery: search, tags, sorting | Later minor releases | — |
 | Hardening: security, dependencies, performance, accessibility, monitoring, backups | Assessed throughout the project | See [technical debt](technical-debt.md). Real blockers move earlier. |
 | Stable v1.0.0 | Not started | Acceptance in a real environment, security checks and operational release checks |
 

@@ -6,14 +6,18 @@ import { RecipeEditor } from '../src/components/recipes/RecipeEditor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
-import { categories, ingredientId, makeRecipe, recipeId } from './recipeFixtures';
+import { RecipeImageValidationError } from '../src/lib/recipe-image-processing';
+import { categories, ingredientId, makeRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 // Spec: docs/ui-specs/create-dish-v2.md (frozen). jsdom has no layout engine, so layout
 // requirements are asserted through structure (what scrolls, DOM order) and the documented
 // breakpoint classes, not pixels.
-vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+// The pages render RecipeCard, whose image service would create the real Supabase client (absent in CI).
+vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn(async () => null) }));
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
@@ -167,6 +171,15 @@ describe('create dish V2 container', () => {
         await editDialog();
         await waitFor(() => expect(titleInput().value).toBe('Пирог'));
         await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+    });
+    it('UI-029 traps focus inside the dialog when the title is disabled for a non-approved profile', async () => {
+        const user = userEvent.setup();
+        const auth = memberAuth({ profile: makeProfile({ status: 'pending' }) });
+        renderWithAuth(<><Link to="/recipes/new">Добавить рецепт</Link>{routes()}</>, auth, '/recipes');
+        await user.click(screen.getByRole('link', { name: 'Добавить рецепт' }));
+        const dialog = await createDialog();
+        expect(titleInput().matches(':disabled')).toBe(true);
+        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     });
     it('UI-026 closes the create form with Escape back to the list without saving', async () => {
         open(); const user = userEvent.setup();
@@ -1660,5 +1673,150 @@ describe('issue #55 M-14 Enter continues lists', () => {
             { command: 'delete', value: '', range: [11, 17] }
         ]);
         expect(screen.getByText('11 / 1000 символов')).toBeTruthy();
+    });
+});
+
+// ADR 0015 owner decision 5 and "Flows": a minimal photo field (choose, replace, remove) without a UI specification.
+describe('recipe photo field', () => {
+    const storedPaths = { image_thumb_path: `${recipeId}/u/thumb.webp`, image_full_path: `${recipeId}/u/full.webp` };
+    const storedUrl = 'https://storage.test/signed/thumb.webp?token=1';
+    const photoInput = () => document.querySelector<HTMLInputElement>('input[type="file"]');
+    const preview = () => screen.queryByRole('img', { name: 'Фото блюда' });
+    const photoFile = (name = 'pie.jpg') => new File(['jpeg'], name, { type: 'image/jpeg' });
+    const createUrl = vi.fn<(file: Blob) => string>();
+    const revokeUrl = vi.fn<(url: string) => void>();
+    async function choosePhoto(user: User, file: File) {
+        const input = photoInput();
+        if (!input) throw new Error('No photo input');
+        await user.upload(input, file);
+    }
+    beforeEach(() => {
+        let count = 0;
+        createUrl.mockReset().mockImplementation(() => `blob:preview-${++count}`);
+        revokeUrl.mockReset();
+        Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+    });
+    afterEach(() => { Reflect.deleteProperty(URL, 'createObjectURL'); Reflect.deleteProperty(URL, 'revokeObjectURL'); });
+
+    it('offers to choose a photo with the accepted image types and no preview on create', async () => {
+        open();
+        const dialog = await createDialog();
+        expect(within(dialog).getByText('Фото')).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Выбрать фото' })).toBeTruthy();
+        expect(within(dialog).queryByRole('button', { name: 'Удалить фото' })).toBeNull();
+        expect(photoInput()?.accept).toBe('image/jpeg,image/png,image/webp');
+        expect(preview()).toBeNull();
+    });
+    // Owner, 2026-12-10: the photo field opens the form, before the title, and its content is centered.
+    it('places the centered photo field first, before the title, keeping the initial focus on the title', async () => {
+        open();
+        const dialog = await createDialog();
+        const field = within(dialog).getByRole('group', { name: 'Фото' });
+        expect(precedes(field, titleInput())).toBe(true);
+        // The preview, the buttons and the error share one centered column; the "Фото" heading stays aligned with the other labels.
+        const column = within(field).getByRole('button', { name: 'Выбрать фото' }).closest('.items-center');
+        expect(column && field.contains(column)).toBe(true);
+        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+    });
+    it('previews a chosen file and creates the recipe with a replace change', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        const file = photoFile();
+        await choosePhoto(user, file);
+        expect(preview()?.getAttribute('src')).toBe('blob:preview-1');
+        expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Удалить фото' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Паста с томатами' }), { kind: 'replace', file }));
+    });
+    it('revokes the previous preview when another file is chosen and on close', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await choosePhoto(user, photoFile('first.jpg'));
+        await choosePhoto(user, photoFile('second.jpg'));
+        expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:preview-1');
+        expect(preview()?.getAttribute('src')).toBe('blob:preview-2');
+        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(revokeUrl).toHaveBeenLastCalledWith('blob:preview-2');
+    });
+    it('clears a chosen file with "Удалить фото" and creates without a photo change', async () => {
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await choosePhoto(user, photoFile());
+        await user.click(screen.getByRole('button', { name: 'Удалить фото' }));
+        expect(preview()).toBeNull();
+        expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:preview-1');
+        expect(screen.getByRole('button', { name: 'Выбрать фото' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
+        expect(service.createRecipe.mock.calls[0]).toHaveLength(1);
+    });
+    it('shows the stored thumbnail on edit and keeps it by default', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ...storedPaths, thumb_url: storedUrl }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        expect(within(dialog).getByRole('img', { name: 'Фото блюда' }).getAttribute('src')).toBe(storedUrl);
+        expect(within(dialog).getByRole('button', { name: 'Заменить фото' })).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
+        expect(service.updateRecipe.mock.calls[0]).toHaveLength(2);
+    });
+    it('hides a stored thumbnail that fails to load and keeps the photo actions', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ...storedPaths, thumb_url: storedUrl }));
+        open(editPath);
+        const dialog = await editDialog();
+        fireEvent.error(within(dialog).getByRole('img', { name: 'Фото блюда' }));
+        expect(within(dialog).queryByRole('img', { name: 'Фото блюда' })).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Заменить фото' })).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Удалить фото' })).toBeTruthy();
+    });
+    it('marks a stored photo for removal and saves a remove change', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ ...storedPaths, thumb_url: storedUrl }));
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
+        await user.click(within(dialog).getByRole('button', { name: 'Удалить фото' }));
+        expect(within(dialog).queryByRole('img', { name: 'Фото блюда' })).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Выбрать фото' })).toBeTruthy();
+        expect(within(dialog).queryByRole('button', { name: 'Удалить фото' })).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({ title: 'Пирог' }), { kind: 'remove' }));
+    });
+    it('shows a rejected photo next to the field and keeps the form open with its input', async () => {
+        service.createRecipe.mockRejectedValue(new RecipeImageValidationError('type'));
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await choosePhoto(user, photoFile());
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const message = await screen.findByText('Выберите фото в формате JPEG, PNG или WebP.');
+        const chooser = screen.getByRole('button', { name: 'Заменить фото' });
+        expect(chooser.getAttribute('aria-describedby')).toBe(message.id);
+        expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(titleInput().value).toBe('Паста с томатами');
+        expect(titleInput().disabled).toBe(false);
+        expect(screen.getByRole('button', { name: 'Создать' }).getAttribute('aria-disabled')).toBeNull();
+        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.queryByRole('alert')?.textContent ?? '').not.toContain('Не удалось сохранить рецепт');
+    });
+    it('closes a created recipe whose photo failed and tells that the photo was not saved', async () => {
+        service.createRecipe.mockRejectedValue(new MockRecipePhotoSaveError(recipeId, new Error('private storage')));
+        open(); const user = userEvent.setup();
+        await fillRequired(user);
+        await choosePhoto(user, photoFile());
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await expectListWithToast('Рецепт сохранён, но фото не загружено');
+        expect(document.body.textContent).not.toContain('Успешно создано');
+        expect(document.body.textContent).not.toContain('private storage');
+        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
+        expect(service.createRecipe).toHaveBeenCalledTimes(1);
+    });
+    it('returns an edited recipe whose photo failed to its page with the photo notice', async () => {
+        service.updateRecipe.mockRejectedValue(new MockRecipePhotoSaveError(recipeId, new Error('private storage')));
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await choosePhoto(user, photoFile());
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await expectListWithToast('Рецепт сохранён, но фото не загружено', `/recipes/${recipeId}`);
+        await waitFor(() => expect(service.getRecipe).toHaveBeenCalledTimes(2));
     });
 });

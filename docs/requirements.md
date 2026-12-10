@@ -22,6 +22,7 @@ Release readiness still includes appropriate authorization, migrations, validati
 - Issue #11 supersedes shared edit/delete permissions: all approved users read/create recipes; only the creator or an approved administrator may edit/delete. No artificial application user limit; service quotas apply.
 - Plan user pagination/search/filter/review; recipe CRUD/images/categories/metadata; search/filter/sort/discovery/random selection.
 - Recipe fields, units, normalization, relationships, indexes, image lifecycle and RLS need design approval. Suggested fields are not an approved schema.
+- Recipe photos: the owner chose a private Supabase Storage bucket and one photo per recipe (2026-12-10). The image lifecycle, storage RLS and the narrowed first scope (minimal upload UI, thumbnails on cards only) are accepted in [ADR 0015](decisions/0015-recipe-photos-storage.md).
 - Storage and justified Realtime are planned. TanStack Query may be evaluated for concrete caching/invalidation needs; immediate installation is not approved.
 - Email recovery is unavailable; administrator-assisted reset is future separate design.
 

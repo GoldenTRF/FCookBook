@@ -15,7 +15,8 @@ export function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
     return { id: recipeId, title: 'Пирог', description: 'Семейный рецепт', created_by: 'member-1',
         created_at: '2026-12-04T12:00:00Z', updated_at: '2026-12-04T12:00:00Z',
         categories: [categories[7]], ingredients: [{ id: ingredientId, name: 'Мука', quantity: 250, unit: 'гр' }],
-        links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [], ...overrides };
+        links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [],
+        image_thumb_path: null, image_full_path: null, thumb_url: null, ...overrides };
 }
 
 /** A recipe usable both as a "My recipes" listing item and as its detail. */
@@ -28,6 +29,13 @@ export class MockRecipeSavedReadError extends Error {
     readonly recipeId: string;
     constructor(recipeId: string, cause: unknown) {
         super('Saved recipe could not be loaded', { cause });
+        this.recipeId = recipeId;
+    }
+}
+export class MockRecipePhotoSaveError extends Error {
+    readonly recipeId: string;
+    constructor(recipeId: string, cause: unknown) {
+        super('Recipe was saved but its photo was not', { cause });
         this.recipeId = recipeId;
     }
 }

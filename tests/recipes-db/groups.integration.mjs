@@ -18,10 +18,11 @@ const oldDefaults = ['На неделю', 'Любимые', 'Для гостей
 const lateAccounts = [[9, 'member', 'approved'], [10, 'member', 'pending']];
 const preMigrationTitle = 'Рецепт до групп';
 // Captured before the defaults change: "owner=id" of every "Любимые" group, and a digest of all recipe data.
+// Recipe rows are digested by their pre-#79 columns, because later migrations (ADR 0015) add columns to recipes.
 const favouritesOf = owners => `SELECT string_agg(owner_id || '=' || id, ',' ORDER BY owner_id) FROM public.recipe_groups
     WHERE name = 'Любимые'${owners ? ` AND position = 0 AND owner_id = ANY(ARRAY[${owners.map(literal).join(',')}]::uuid[])` : ''};`;
 const recipeDigest = `SELECT md5(string_agg(row, ';' ORDER BY row)) FROM (
-    SELECT r::text FROM public.recipes r UNION ALL SELECT i::text FROM public.recipe_ingredients i
+    SELECT (r.id, r.title, r.description, r.created_by, r.created_at, r.updated_at)::text FROM public.recipes r UNION ALL SELECT i::text FROM public.recipe_ingredients i
     UNION ALL SELECT m::text FROM public.recipe_category_memberships m UNION ALL SELECT l::text FROM public.recipe_links l) AS data(row);`;
 const beforeChange = {};
 

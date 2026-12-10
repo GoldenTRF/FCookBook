@@ -16,7 +16,8 @@ import { chooseRecipeAction } from './recipeActions';
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError, recipeService: {
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
@@ -152,7 +153,7 @@ describe('My Recipes detail (issue #48)', () => {
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
         await toast('Успешно удалено');
         expect(location()).toBe('/my-recipes');
-        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
+        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({ id: recipeId }));
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
         expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2);
         expect(service.listRecipes).not.toHaveBeenCalled();

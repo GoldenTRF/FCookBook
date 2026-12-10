@@ -1,9 +1,15 @@
-export interface RecipeSummary {
+/** Object names of the recipe photo in the private bucket (ADR 0015): both null (no photo) or both set. */
+export interface RecipeImagePaths { image_thumb_path: string | null; image_full_path: string | null }
+export interface RecipeSummary extends RecipeImagePaths {
     id: string; title: string; description: string; created_by: string | null;
     created_at: string; updated_at: string;
 }
 export interface Category { id: string; name: string }
-export interface RecipeListItem extends RecipeSummary { categories: Category[] }
+export interface RecipeListItem extends RecipeSummary {
+    categories: Category[];
+    /** A signed URL of the thumbnail, valid for about an hour; null without a photo or when signing failed. */
+    thumb_url: string | null;
+}
 /** A recipe of the "My recipes" listing with the IDs of the caller's groups that contain it (unique, unordered). */
 export interface MyRecipeListItem extends RecipeListItem { group_ids: string[] }
 export interface Ingredient { id: string; name: string }
@@ -29,3 +35,5 @@ export interface RecipeDraft {
      */
     group_ids?: string[] | null;
 }
+/** The photo part of a create or update: keep the current photo, replace it with a chosen file, or remove it. */
+export type RecipePhotoChange = { kind: 'keep' } | { kind: 'replace'; file: File } | { kind: 'remove' };

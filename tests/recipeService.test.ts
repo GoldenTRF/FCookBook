@@ -28,6 +28,8 @@ function queryPages(pages: { data: unknown; count?: number | null; error: unknow
     return query;
 }
 const page = (data: unknown[], count: number | null = data.length) => ({ data, count, error: null });
+// Listing rows without photo columns read as recipes without a photo (ADR 0015).
+const noPhoto = { image_thumb_path: null, image_full_path: null, thumb_url: null };
 beforeEach(() => vi.resetAllMocks());
 
 describe('recipe browser service', () => {
@@ -45,13 +47,13 @@ describe('recipe browser service', () => {
         ]);
 
         expect(await recipeService.listRecipes()).toEqual([
-            { ...a, categories: [categories[0], categories[7]] },
-            { ...b, categories: [] },
-            { ...c, categories: [categories[3]] }
+            { ...a, ...noPhoto, categories: [categories[0], categories[7]] },
+            { ...b, ...noPhoto, categories: [] },
+            { ...c, ...noPhoto, categories: [categories[3]] }
         ]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name))',
+            'id,title,description,created_by,created_at,updated_at,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name))',
             { count: 'exact' }
         );
         expect(query.order.mock.calls).toContainEqual(['created_at', { ascending: false }]);
@@ -255,10 +257,10 @@ describe('recipes by creator', () => {
             page([{ ...a, ...noGroups, recipe_category_memberships: [{ category: categories[5] }, { category: null }, { category: categories[1] }] }])
         ]);
 
-        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, categories: [categories[1], categories[5]], group_ids: [] }]);
+        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, categories: [categories[1], categories[5]], group_ids: [] }]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,recipe_category_memberships(category:recipe_categories(id,name)),recipe_group_memberships(group_id)',
+            'id,title,description,created_by,created_at,updated_at,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name)),recipe_group_memberships(group_id)',
             { count: 'exact' }
         );
         expect(query.eq.mock.calls).toEqual([['created_by', creatorId]]);

@@ -40,3 +40,26 @@ SELECT id, 'test_' || right(id::text,1),
     CASE right(id::text,1) WHEN '4' THEN 'pending'::public.user_status WHEN '5' THEN 'rejected'::public.user_status
         WHEN '6' THEN 'blocked'::public.user_status WHEN '7' THEN 'blocked'::public.user_status ELSE 'approved'::public.user_status END
 FROM auth.users;
+-- Minimal stand-in for the Supabase Storage schema (ADR 0015): only the objects the recipe-photo migration and its
+-- policies use. As in Supabase, anon and authenticated hold table grants and RLS decides; foldername is a copy.
+DROP SCHEMA IF EXISTS storage CASCADE;
+CREATE SCHEMA storage;
+GRANT USAGE ON SCHEMA storage TO authenticated, anon;
+CREATE TABLE storage.buckets (
+    id text PRIMARY KEY, name text NOT NULL, public boolean DEFAULT false,
+    file_size_limit bigint, allowed_mime_types text[], owner_id text
+);
+CREATE TABLE storage.objects (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text REFERENCES storage.buckets(id), name text,
+    owner_id text, created_at timestamptz DEFAULT now(), CONSTRAINT bucketid_objname UNIQUE (bucket_id, name)
+);
+ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON storage.buckets, storage.objects TO authenticated, anon;
+CREATE FUNCTION storage.foldername(name text) RETURNS text[] LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE _parts text[];
+BEGIN
+    SELECT string_to_array(name, '/') INTO _parts;
+    RETURN _parts[1 : array_length(_parts,1) - 1];
+END
+$$;

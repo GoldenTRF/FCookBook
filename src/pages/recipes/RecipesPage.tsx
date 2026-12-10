@@ -84,7 +84,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     }, []);
     return <><div ref={container}>
         {id ? <RecipeDetail key={id} id={id} editing={editor} scope={scope}
-            onPersisted={() => setRevision(value => value + 1)} onSaved={() => succeed('Успешно сохранено', `${list.path}/${id}`)}
+            onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', `${list.path}/${id}`)}
             onDeleted={() => startTransition(() => {
                 // One transition with the navigation: the page unmounts without re-reading the deleted recipe.
                 setRevision(value => value + 1);
@@ -112,7 +112,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 </div>
             </div>}
         </section>}
-        {editor && !id && <RecipeEditor scope={scope} onPersisted={() => setRevision(value => value + 1)} onSaved={() => succeed('Успешно создано')} />}
+        {editor && !id && <RecipeEditor scope={scope} onPersisted={() => setRevision(value => value + 1)} onSaved={(_id, notice) => succeed(notice ?? 'Успешно создано')} />}
     </div>
     <SuccessToast notice={notice} onDismiss={dismissed => setNotice(current => current?.id === dismissed ? null : current)} /></>;
 }
