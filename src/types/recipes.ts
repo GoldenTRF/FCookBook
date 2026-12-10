@@ -24,6 +24,8 @@ export interface RecipeIngredientAmount { quantity: number; unit: string }
 export type RecipeIngredientSelection = ({ id: string } | { name: string }) & RecipeIngredientAmount;
 /** A personal recipe group of the current user (ADR 0014). */
 export interface RecipeGroup { id: string; name: string }
+/** A group of the current user with the number of its recipes the user can read (group management dialog). */
+export type RecipeGroupSummary = RecipeGroup & { recipe_count: number };
 export interface Recipe extends RecipeListItem {
     ingredients: RecipeIngredient[]; links: RecipeLink[];
     /** The current user's groups that contain the recipe, by group position; empty for everyone else. */

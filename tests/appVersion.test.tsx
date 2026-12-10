@@ -9,6 +9,8 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 // A different build version catches hardcoded UI values without fetching server metadata.
 vi.mock('../package.json', () => ({ version: '7.8.9' }));
+// AppShell hosts the create-recipe dialog, whose form imports the data layer; CI has no Supabase env.
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 
 function expectVersionBelow(button: HTMLElement) {
     const version = within(button.parentElement!).getByText('v7.8.9');

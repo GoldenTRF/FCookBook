@@ -157,3 +157,16 @@ docker stop fcookbook-recipes-test-publication
 ```
 
 Expect 7 passing checks; in the same container the baseline (7), recipes (38), groups (9) and images (6) suites still pass. CI runs it after the images suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261210150000` in both columns, then run `NOTIFY pgrst, 'reload schema';`. After that `SELECT count(*) FROM public.recipes WHERE NOT is_published;` returns 0 until someone creates a hidden recipe.
+
+## Recipe group management
+
+Migration `20261210180000_recipe_group_management` ([ADR 0014, amendment "group management"](../decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-group-management)) adds the RPCs `create_recipe_group(text)`, `rename_recipe_group(uuid, text)` and `delete_recipe_group(uuid)`: `SECURITY DEFINER`, executable only by `authenticated`, for approved callers who own the group (administrators get no extra rights). A name is trimmed with `recipe_trim`, 1-30 characters (`22023 Invalid group name`) and unique per owner ignoring case (`23505`); the 21st group fails with `54000 Recipe group limit reached`; an unknown or foreign group fails with `P0002 Recipe group not found`. Creates of one owner serialize on the owner's `profiles` row (`FOR NO KEY UPDATE`). No table, policy or existing row changes, so the previous frontend keeps working.
+
+```zsh
+docker run --detach --rm --name fcookbook-recipes-test-group-management --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-group-management pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-group-management.mjs --container fcookbook-recipes-test-group-management
+docker stop fcookbook-recipes-test-group-management
+```
+
+Expect 9 passing checks; in the same container the groups (9) and publication (7) suites still pass. CI runs it after the publication suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261210180000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.

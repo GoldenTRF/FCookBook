@@ -6,7 +6,7 @@ import { AppRoutes } from '@/app/router';
 import { SuccessToast } from '@/components/recipes/SuccessToast';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import { recipeService } from '../src/services/recipes';
-import { categories, makeRecipe, recipeId } from './recipeFixtures';
+import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction } from './recipeActions';
 
@@ -17,7 +17,8 @@ vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockRe
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
-    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
@@ -88,6 +89,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     service.listCategories.mockResolvedValue(categories);
     service.listRecipes.mockResolvedValue([makeRecipe()]);
+    service.listRecipesByCreator.mockResolvedValue([makeMyRecipe()]);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.createRecipe.mockResolvedValue(makeRecipe());
     service.updateRecipe.mockResolvedValue(makeRecipe());
@@ -96,16 +98,18 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('recipe success toast flows (issue #53)', () => {
+    // Owner decisions 2026-12-10 AC-3, AC-4: the old create URL opens the dialog over My Recipes; a create stays there.
     it('T-01 T-12 returns to the list after creating and shows "Успешно создано" without a dialog', async () => {
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes/new');
         await fillRequired(user);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         const toast = await findToast('Успешно создано');
-        expect(location()).toBe('/recipes');
+        expect(location()).toBe('/my-recipes');
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(toast.contains(document.activeElement)).toBe(false);
-        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
+        expect(service.listRecipes).not.toHaveBeenCalled();
     });
     // recipe-page UI-009, UI-010: an edit returns to the recipe page and the notice shows over it.
     it('T-01 T-12 returns to the recipe page after editing and shows "Успешно сохранено"', async () => {
@@ -167,6 +171,22 @@ describe('recipe success toast flows (issue #53)', () => {
             await user.click(screen.getByRole('button', { name: 'Создать' }));
             await findToast('Успешно создано');
         } finally { probe.stop(); }
+        expect(probe.records.length).toBeGreaterThan(0);
+        expect(probe.records.filter(record => record.obscured)).toEqual([]);
+    });
+    // Owner decisions 2026-12-10 AC-3: started from the sidebar on another page, the create lands on a newly mounted My
+    // Recipes list; its notice must still arrive only after the dialog is gone.
+    it('R1 T-11 announces "Успешно создано" after a create from another page only once the editor no longer obscures the region', async () => {
+        const user = userEvent.setup();
+        renderWithAuth(<AppRoutes />, memberAuth(), '/news');
+        await user.click(within(screen.getByRole('navigation', { name: 'Основная навигация' })).getByRole('button', { name: 'Добавить рецепт' }));
+        await fillRequired(user);
+        const probe = recordAnnouncements();
+        try {
+            await user.click(screen.getByRole('button', { name: 'Создать' }));
+            await findToast('Успешно создано');
+        } finally { probe.stop(); }
+        expect(location()).toBe('/my-recipes');
         expect(probe.records.length).toBeGreaterThan(0);
         expect(probe.records.filter(record => record.obscured)).toEqual([]);
     });

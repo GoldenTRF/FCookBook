@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipeCard } from '../src/components/recipes/RecipeCard';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
+import { CreateRecipeProvider } from '../src/components/recipes/CreateRecipeProvider';
 import { recipeService } from '../src/services/recipes';
 import { getThumbUrl } from '../src/services/recipe-images';
 import { categories, makeRecipe, recipeId } from './recipeFixtures';
@@ -14,7 +15,8 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
 
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
-    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
@@ -28,11 +30,12 @@ function NavigationProbe({ onReady }: { onReady: (navigate: ReturnType<typeof us
 }
 function open(path = '/recipes', auth = memberAuth()) {
     let navigate: ReturnType<typeof useNavigate> | undefined;
-    const rendered = renderWithAuth(<><Routes>
+    // The recipe pages live in the app shell, which provides the shared create dialog.
+    const rendered = renderWithAuth(<><CreateRecipeProvider><Routes>
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/recipes/:id" element={<RecipesPage />} />
         <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
-    </Routes><NavigationProbe onReady={value => { navigate = value; }} /></>, auth, path);
+    </Routes></CreateRecipeProvider><NavigationProbe onReady={value => { navigate = value; }} /></>, auth, path);
     return { ...rendered, navigate: (destination: string) => {
         if (!navigate) throw new Error('Router navigation is not ready');
         return navigate(destination);

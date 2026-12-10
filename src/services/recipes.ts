@@ -3,7 +3,7 @@ import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
 import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
 import type {
-    Category, MyRecipeListItem, Recipe, RecipeCreateOptions, RecipeDraft, RecipeGroup, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    Category, MyRecipeListItem, Recipe, RecipeCreateOptions, RecipeDraft, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
     RecipeSummary
 } from '../types/recipes';
 
@@ -22,6 +22,27 @@ export class RecipePhotoSaveError extends Error {
         super('Recipe was saved but its photo was not', { cause });
         this.recipeId = recipeId;
     }
+}
+
+/** Group create or rename: another group of the user has this name ignoring case (database 23505). */
+export class RecipeGroupNameTakenError extends Error {
+    constructor(cause: unknown) { super('Recipe group name already exists', { cause }); }
+}
+/** Group create: the user already has the maximum number of groups (database 54000). */
+export class RecipeGroupLimitError extends Error {
+    constructor(cause: unknown) { super('Recipe group limit reached', { cause }); }
+}
+/** Group rename or delete: the group does not exist or is not the caller's, e.g. deleted elsewhere (database P0002). */
+export class RecipeGroupNotFoundError extends Error {
+    constructor(cause: unknown) { super('Recipe group not found', { cause }); }
+}
+/** Group create or rename: the trimmed name is empty or longer than 30 characters (database 22023). */
+export class RecipeGroupNameInvalidError extends Error {
+    constructor(cause: unknown) { super('Invalid group name', { cause }); }
+}
+/** Recipe save: a selected group no longer exists or is not the caller's, e.g. deleted in another tab (GM-11). */
+export class RecipeGroupUnavailableError extends Error {
+    constructor(cause: unknown) { super('A selected recipe group is unavailable', { cause }); }
 }
 
 interface CountedPage<T> {
@@ -163,6 +184,72 @@ function listGroups(): Promise<RecipeGroup[]> {
         .overrideTypes<RecipeGroup[], { merge: false }>());
 }
 
+function errorCodeOf(error: unknown): unknown {
+    return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+}
+
+const groupErrors: Record<string, new (cause: unknown) => Error> = {
+    '23505': RecipeGroupNameTakenError, '54000': RecipeGroupLimitError,
+    'P0002': RecipeGroupNotFoundError, '22023': RecipeGroupNameInvalidError
+};
+
+/** Calls a group management RPC; known rejections become typed errors, anything else is rethrown unchanged. */
+async function callGroupRpc(name: string, args: Record<string, string>): Promise<unknown> {
+    const { data, error } = await supabase.rpc(name, args);
+    if (error) {
+        const code = errorCodeOf(error);
+        const TypedError = typeof code === 'string' && Object.hasOwn(groupErrors, code) ? groupErrors[code] : undefined;
+        throw TypedError ? new TypedError(error) : error;
+    }
+    return data;
+}
+
+function toGroupSummary(value: unknown): RecipeGroupSummary {
+    if (typeof value === 'object' && value !== null && 'id' in value && 'name' in value && 'recipe_group_memberships' in value) {
+        const { id, name, recipe_group_memberships: embed } = value;
+        const aggregate: unknown = Array.isArray(embed) && embed.length === 1 ? embed[0] : null;
+        const count = typeof aggregate === 'object' && aggregate !== null && 'count' in aggregate ? aggregate.count : null;
+        if (typeof id === 'string' && typeof name === 'string' && typeof count === 'number' && Number.isSafeInteger(count) &&
+            count >= 0) {
+            return { id, name, recipe_count: count };
+        }
+    }
+    throw new Error('Recipe group summaries are malformed');
+}
+
+/**
+ * The current user's groups by position with the number of their recipes the user can read (the membership
+ * policy hides recipes that became unreadable, ADR 0016), in one paginated read.
+ */
+async function listGroupSummaries(): Promise<RecipeGroupSummary[]> {
+    const rows = await collectPages<unknown>((from, to) => supabase
+        .from('recipe_groups')
+        .select('id,name,recipe_group_memberships(count)', { count: 'exact' })
+        .order('position', { ascending: true })
+        .range(from, to)
+        .overrideTypes<unknown[], { merge: false }>());
+    return rows.map(toGroupSummary);
+}
+
+/** Creates a group after the user's last one; the database trims and validates the name. */
+async function createGroup(name: string): Promise<RecipeGroup> {
+    const data = await callGroupRpc('create_recipe_group', { p_name: name });
+    if (typeof data !== 'object' || data === null || !('id' in data) || !('name' in data) ||
+        typeof data.id !== 'string' || typeof data.name !== 'string') {
+        throw new Error('Recipe group creation was not confirmed');
+    }
+    return { id: data.id, name: data.name };
+}
+
+async function renameGroup(id: string, name: string): Promise<void> {
+    await callGroupRpc('rename_recipe_group', { p_group_id: id, p_name: name });
+}
+
+/** Deletes the group and its memberships; the recipes stay. */
+async function deleteGroup(id: string): Promise<void> {
+    await callGroupRpc('delete_recipe_group', { p_group_id: id });
+}
+
 async function listCategories(): Promise<Category[]> {
     const { data, error } = await supabase.from('recipe_categories').select('id,name');
     if (error) throw error;
@@ -202,6 +289,15 @@ async function replaceRecipeImage(recipeId: string, image: ProcessedRecipeImage)
 }
 
 /**
+ * A selected group is gone: either save_recipe's own check (22023) or, when delete_recipe_group commits between that
+ * check and the membership insert, the group foreign key (23503). Other 23503 (ingredient unavailable) pass through.
+ */
+function isGroupSelectionRejection(error: { code?: string; message?: string }): boolean {
+    if (error.code === '22023') return error.message === 'Invalid group selection';
+    return error.code === '23503' && (error.message ?? '').includes('"recipe_group_memberships_group_id_fkey"');
+}
+
+/**
  * publish: the status of a new recipe, set in the same save call. A create always sends it, because the column
  * default stays true for the previous frontend (ADR 0016, decision 7). null on update keeps the status.
  */
@@ -221,7 +317,10 @@ async function saveRecipe(
         p_group_ids: normalized.group_ids ?? null,
         p_is_published: publish
     });
-    if (error) throw error;
+    if (error) {
+        if (isGroupSelectionRejection(error)) throw new RecipeGroupUnavailableError(error);
+        throw error;
+    }
     if (typeof recipeId !== 'string' || !recipeId) throw new Error('Recipe save was not confirmed');
     let replaced: RecipeImagePaths | null = null;
     try {
@@ -266,6 +365,10 @@ export const recipeService = {
     getRecipe,
     listCategories,
     listGroups,
+    listGroupSummaries,
+    createGroup,
+    renameGroup,
+    deleteGroup,
     createRecipe: (draft: RecipeDraft, photo?: RecipePhotoChange, options?: RecipeCreateOptions): Promise<Recipe> =>
         saveRecipe(null, draft, photo, options?.publish === true),
     updateRecipe: (id: string, draft: RecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> => saveRecipe(id, draft, photo),

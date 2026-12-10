@@ -49,11 +49,13 @@ export function CategorySelect({ selected, onToggle, error, errorId }: {
  * menu with the folder icon, without required or error state. The form reads the groups when the menu opens; the My Recipes
  * filter passes the group read it already holds (my-recipes-groups-filter UI-008, UI-009).
  */
-export function GroupSelect({ selected, onToggle, groups = recipeService.listGroups }: {
+export function GroupSelect({ selected, onToggle, groups = recipeService.listGroups, emptyText = 'Групп пока нет. Создайте их в разделе «Мои рецепты».' }: {
     selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void; groups?: RecipeRead<RecipeGroup[]> | (() => Promise<RecipeGroup[]>);
+    /** The form points to My Recipes, where groups are managed (GM-10); the My Recipes filter keeps its UI-009 text. */
+    emptyText?: string;
 }) {
     return <MultiSelect label="Группы" listLabel="Группы" icon={Folder} selected={selected} onToggle={onToggle} source={groups}
-        loadingText="Загрузка групп…" emptyText="Групп пока нет" />;
+        loadingText="Загрузка групп…" emptyText={emptyText} />;
 }
 /** Category filter of the recipe lists (issue #93 AC-1): the form's category menu over the category read the page holds. */
 export function CategoryFilterSelect({ selected, onToggle, categories }: {

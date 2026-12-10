@@ -39,3 +39,9 @@ export class MockRecipePhotoSaveError extends Error {
         this.recipeId = recipeId;
     }
 }
+// Group management errors of the mocked recipe service (docs/requirements.md GM-05, GM-08, GM-11).
+export class MockRecipeGroupNameTakenError extends Error {}
+export class MockRecipeGroupLimitError extends Error {}
+export class MockRecipeGroupNotFoundError extends Error {}
+export class MockRecipeGroupNameInvalidError extends Error {}
+export class MockRecipeGroupUnavailableError extends Error {}

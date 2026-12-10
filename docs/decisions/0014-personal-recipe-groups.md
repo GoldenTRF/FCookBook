@@ -51,3 +51,14 @@ Owner decisions: "Мои рецепты" gets a "Группы" multiselect filte
 - An empty result shows the page's usual empty block ("У вас пока нет рецептов" with "Добавить рецепт"); the filter stays visible.
 - The selection is stored in the browser (`localStorage`) per user; IDs of groups that no longer exist are dropped.
 - Data: the creator listing embeds `recipe_group_memberships(group_id)` in its single paginated read (RLS returns only the caller's memberships), and the page reads the caller's groups once; filtering runs in the browser with no request per toggle. No schema or authorization change.
+
+## Amendment 2026-12-10 (group management)
+
+Owner decisions: users create, rename and delete their own groups, including the defaults "Любимые" and "Попробую". There is no Figma design and no GitHub issue; the acceptance criteria are in [requirements](../requirements.md#recipe-group-management). Adding other users' recipes to groups (extension 1) stays out of scope.
+
+- Limit: at most 20 groups per user, enforced in the database. Names follow the existing rules: trimmed, 1-30 characters, unique per owner ignoring case.
+- API: three `SECURITY DEFINER` RPCs for approved callers, `create_recipe_group(p_name)`, `rename_recipe_group(p_group_id, p_name)` and `delete_recipe_group(p_group_id)`. Rename and delete require the caller to own the group, not `can_edit_recipe_group`: future participants of shared groups (extension 2) may change contents but not rename or delete. An unknown group and someone else's group fail with the same error. A new group goes after the user's last one (`max(position) + 1`); positions may have gaps. The limit check and the insert serialize per owner, so parallel creates cannot exceed 20.
+- Deleting a group removes its memberships through the existing cascade; recipes stay. A deleted default group is not recreated: seeding runs only when a profile is created.
+- Group order is not editable in this version.
+- The management dialog «Мои группы» opens only from **Мои рецепты**. It reads the groups with their visible recipe counts when it opens. After it closes with changes, the page re-reads its group list once; the filter already drops deleted group IDs, and the recipe list is not re-read. One change runs at a time, and the dialog cannot be closed while a change is in flight.
+- A recipe save that names a group deleted meanwhile (for example in another tab) is rejected by the existing check; the form reports it with its own message instead of the generic save error.

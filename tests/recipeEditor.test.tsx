@@ -1,13 +1,17 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link, Route, Routes, useLocation } from 'react-router';
+import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { useRef } from 'react';
+import type { ReactNode } from 'react';
+import { CreateRecipeProvider } from '../src/components/recipes/CreateRecipeProvider';
+import { createRecipeRequest } from '../src/components/recipes/create-recipe-navigation';
+import { useCreateRecipe } from '../src/hooks/useCreateRecipe';
 import { RecipeEditor } from '../src/components/recipes/RecipeEditor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
 import { RecipeImageValidationError } from '../src/lib/recipe-image-processing';
-import { categories, ingredientId, makeRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
+import { categories, ingredientId, makeMyRecipe, makeRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
@@ -17,23 +21,32 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 // The pages render RecipeCard, whose image service would create the real Supabase client (absent in CI).
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn(async () => null) }));
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
-    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError, recipeService: {
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
 
-function routes() {
-    return <Routes>
+// The create dialog belongs to the app shell (CreateRecipeProvider); `opener` renders inside it.
+function routes(opener?: ReactNode) {
+    return <CreateRecipeProvider>{opener}<Routes>
         <Route path="/recipes" element={<RecipesPage />} />
-        <Route path="/recipes/new" element={<RecipesPage editor />} />
         <Route path="/recipes/:id" element={<RecipesPage />} />
         <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
-    </Routes>;
+        <Route path="/my-recipes" element={<RecipesPage scope="mine" />} />
+    </Routes></CreateRecipeProvider>;
 }
-function open(path = '/recipes/new', auth = memberAuth()) {
+// The create dialog over All Recipes, requested with the state the old create URLs redirect with (owner, 2026-12-10).
+const createEntry = { pathname: '/recipes', state: createRecipeRequest };
+function open(path: string | typeof createEntry = createEntry, auth = memberAuth()) {
     return renderWithAuth(routes(), auth, path);
+}
+// A control that opens the shared create dialog without naming a focus target, like any opener focused on open.
+function CreateOpener() {
+    const { openCreateRecipe } = useCreateRecipe();
+    return <button type="button" onClick={() => openCreateRecipe()}>Добавить рецепт</button>;
 }
 const editPath = `/recipes/${recipeId}/edit`;
 const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
@@ -58,9 +71,9 @@ const urlMessage = 'Введите ссылку, начинающуюся с htt
 const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent);
 // Focus must stay visible through the global :focus-visible outline (index.css); `outline-none` would remove it.
 const removesFocusOutline = (element: Element) => /(^|\s)outline-none(\s|$)/.test(element.className);
-// Issue #53: a successful create returns to the list, an edit to the recipe page (recipe-page UI-009, UI-010); no
-// dialog stays open and the success toast is shown.
-async function expectListWithToast(message: string, path = '/recipes') {
+// Issue #53: a successful create continues on My Recipes (owner, 2026-12-10), an edit on the recipe page (recipe-page
+// UI-009, UI-010); no dialog stays open and the success toast is shown.
+async function expectListWithToast(message: string, path = '/my-recipes') {
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(path));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getAllByRole('status').some(element => element.textContent === message)).toBe(true);
@@ -104,13 +117,14 @@ beforeEach(() => {
     service.listCategories.mockResolvedValue(categories);
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listRecipes.mockResolvedValue([makeRecipe()]);
+    service.listRecipesByCreator.mockResolvedValue([makeMyRecipe()]);
     service.createRecipe.mockResolvedValue(makeRecipe());
     service.updateRecipe.mockResolvedValue(makeRecipe());
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('create dish V2 container', () => {
-    it('UI-001 UI-003 renders /recipes/new as a modal dialog over the recipe list', async () => {
+    it('UI-001 UI-003 renders the create form as a modal dialog over the recipe list', async () => {
         open();
         const dialog = await createDialog();
         expect(dialog.getAttribute('aria-modal')).toBe('true');
@@ -175,8 +189,8 @@ describe('create dish V2 container', () => {
     it('UI-029 traps focus inside the dialog when the title is disabled for a non-approved profile', async () => {
         const user = userEvent.setup();
         const auth = memberAuth({ profile: makeProfile({ status: 'pending' }) });
-        renderWithAuth(<><Link to="/recipes/new">Добавить рецепт</Link>{routes()}</>, auth, '/recipes');
-        await user.click(screen.getByRole('link', { name: 'Добавить рецепт' }));
+        renderWithAuth(routes(<CreateOpener />), auth, '/recipes');
+        await user.click(screen.getByRole('button', { name: 'Добавить рецепт' }));
         const dialog = await createDialog();
         expect(titleInput().matches(':disabled')).toBe(true);
         await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
@@ -206,13 +220,13 @@ describe('create dish V2 container', () => {
         fireEvent.pointerDown(listHeading());
         fireEvent.click(listHeading());
         expect(dialog.isConnected).toBe(true);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(titleInput().value).toBe('Черновик');
     });
     it('UI-026 returns focus to the control that opened the form', async () => {
         const user = userEvent.setup();
-        renderWithAuth(<><Link to="/recipes/new">Добавить рецепт</Link>{routes()}</>, memberAuth(), '/recipes');
-        const opener = screen.getByRole('link', { name: 'Добавить рецепт' });
+        renderWithAuth(routes(<CreateOpener />), memberAuth(), '/recipes');
+        const opener = screen.getByRole('button', { name: 'Добавить рецепт' });
         await user.click(opener);
         await createDialog();
         await user.keyboard('{Escape}');
@@ -225,9 +239,11 @@ describe('create dish V2 container', () => {
             const editing = useLocation().pathname.endsWith('/edit');
             const fallback = useRef<HTMLHeadingElement | null>(null);
             const gone = useRef<HTMLElement | null>(null);
+            const navigate = useNavigate();
             return <><h1 ref={fallback} tabIndex={-1}>Страница рецепта</h1>
                 {!editing && <Link to={`/recipes/${recipeId}/edit`}>Открыть редактор</Link>}
-                {editing && <RecipeEditor recipe={makeRecipe()} returnFocus={gone} fallbackFocus={fallback} onPersisted={() => undefined} onSaved={() => undefined} />}</>;
+                {editing && <RecipeEditor recipe={makeRecipe()} returnFocus={gone} fallbackFocus={fallback}
+                    onClose={() => { void navigate(`/recipes/${recipeId}`); }} onPersisted={() => undefined} onSaved={() => undefined} />}</>;
         }
         const user = userEvent.setup();
         renderWithAuth(<Routes><Route path="*" element={<Harness />} /></Routes>, memberAuth(), '/recipes');
@@ -834,7 +850,7 @@ describe('create dish V2 validation and saving', () => {
         }
         await user.keyboard('{Escape}');
         expect(dialog.isConnected).toBe(true);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
         await act(async () => pending.resolve(makeRecipe()));
         await expectListWithToast('Успешно создано');
     });
@@ -842,7 +858,7 @@ describe('create dish V2 validation and saving', () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
         service.createRecipe.mockReturnValueOnce(pending.promise);
         const user = userEvent.setup();
-        renderWithAuth(<><Link to="/recipes">К списку</Link>{routes()}</>, memberAuth(), '/recipes/new');
+        renderWithAuth(<><Link to="/recipes">К списку</Link>{routes()}</>, memberAuth(), createEntry);
         await fillRequired(user);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await screen.findByRole('button', { name: 'Сохранение…' });
@@ -854,18 +870,20 @@ describe('create dish V2 validation and saving', () => {
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(screen.queryByRole('dialog')).toBeNull();
     });
+    // Owner, 2026-12-10: a create continues on My Recipes, which reads the new recipe once; All Recipes is not re-read.
     it('UI-025 #53 returns to the refreshed list with the success toast instead of the detail', async () => {
-        const saved = makeRecipe({ id: 'saved-recipe', title: 'Паста с томатами' });
-        service.listRecipes.mockResolvedValueOnce([]).mockResolvedValue([saved]);
+        const saved = makeMyRecipe({ id: 'saved-recipe', title: 'Паста с томатами' });
+        service.listRecipesByCreator.mockResolvedValue([saved]);
         service.createRecipe.mockResolvedValue(saved);
         service.getRecipe.mockResolvedValue(saved);
         open(); const user = userEvent.setup();
         await fillRequired(user);
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await expectListWithToast('Успешно создано');
-        const list = listHeading().parentElement as HTMLElement;
+        const list = screen.getByText('Мои рецепты', { selector: 'h1' }).parentElement as HTMLElement;
         expect(await within(list).findByText('Паста с томатами', { selector: 'a *' })).toBeTruthy();
-        expect(service.listRecipes).toHaveBeenCalledTimes(2);
+        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
+        expect(service.listRecipes).toHaveBeenCalledTimes(1);
     });
     it('UI-025 #53 treats a stored recipe whose re-read failed as created, without a second create', async () => {
         service.createRecipe.mockRejectedValue(new RecipeSavedReadError(recipeId, new Error('private reload')));
@@ -874,7 +892,7 @@ describe('create dish V2 validation and saving', () => {
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await expectListWithToast('Успешно создано');
         expect(document.body.textContent).not.toContain('private reload');
-        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1));
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
     });
     it('UI-029 creates a complete recipe with the keyboard only', async () => {
@@ -1796,7 +1814,7 @@ describe('recipe photo field', () => {
         expect(titleInput().value).toBe('Паста с томатами');
         expect(titleInput().disabled).toBe(false);
         expect(screen.getByRole('button', { name: 'Создать' }).getAttribute('aria-disabled')).toBeNull();
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(screen.queryByRole('alert')?.textContent ?? '').not.toContain('Не удалось сохранить рецепт');
     });
     it('closes a created recipe whose photo failed and tells that the photo was not saved', async () => {
@@ -1808,7 +1826,7 @@ describe('recipe photo field', () => {
         await expectListWithToast('Рецепт сохранён, но фото не загружено');
         expect(document.body.textContent).not.toContain('Успешно создано');
         expect(document.body.textContent).not.toContain('private storage');
-        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1));
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
     });
     it('returns an edited recipe whose photo failed to its page with the photo notice', async () => {
@@ -1834,12 +1852,6 @@ describe('create dish V2 v4 v5 create action bar', () => {
     const svgClasses = (button: Element) => button.querySelector('svg')?.getAttribute('class')?.split(/\s+/) ?? [];
     const iconOf = (button: Element) => svgClasses(button).find(name => name.startsWith('lucide-') && name !== 'lucide-icon');
     const publishedFlag = (call: unknown[]) => (call[2] as { publish?: boolean } | undefined)?.publish ?? false;
-    function mineRoutes() {
-        return <Routes>
-            <Route path="/my-recipes" element={<RecipesPage scope="mine" />} />
-            <Route path="/my-recipes/new" element={<RecipesPage editor scope="mine" />} />
-        </Routes>;
-    }
 
     it('UI-051 UI-053 UI-057 UI-064 UI-066 UI-070 shows the icon-only globe and trash buttons in the create dialog', async () => {
         open();
@@ -1956,7 +1968,7 @@ describe('create dish V2 v4 v5 create action bar', () => {
         expect(service.createRecipe).toHaveBeenCalledTimes(1);
         await user.keyboard('{Escape}');
         expect(dialog.isConnected).toBe(true);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes/new');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
         await act(async () => pending.resolve(makeRecipe()));
         await expectListWithToast('Успешно создано');
     });
@@ -1999,7 +2011,7 @@ describe('create dish V2 v4 v5 create action bar', () => {
     });
     it.each(['{Enter}', ' '])('UI-071 closes the My Recipes create form with %s on the focused trash button', async key => {
         service.listRecipesByCreator.mockResolvedValue([]);
-        renderWithAuth(mineRoutes(), memberAuth(), '/my-recipes/new'); const user = userEvent.setup();
+        renderWithAuth(routes(), memberAuth(), { pathname: '/my-recipes', state: createRecipeRequest }); const user = userEvent.setup();
         await createDialog();
         trashButton().focus();
         await user.keyboard(key);

@@ -27,6 +27,7 @@ Each row uses one of these status labels:
 | Compact recipe cards (issue #43) | On master | Visual acceptance. The English "Placeholder" overlay stays as the fallback for recipes without a photo (ADR 0015), by owner decision. |
 | My Recipes (issue #48) | In progress on `feat/48-my-recipes-page` | Owner test, lint and build runs; independent review; visual acceptance |
 | My Recipes groups filter (issue #91) | On master; test, lint and build pass; independent review accepted | Browser and visual acceptance; live local-stack check of the membership embed |
+| Recipe group management ([ADR 0014 amendment](decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-group-management)) | Implemented on `feat/custom-recipe-groups`: RPCs, «Мои группы» dialog; migration applied to the local stack; test, lint and build pass; independent review accepted | Browser acceptance (360px, themes, keyboard, touch) |
 | Category filter on My Recipes and All Recipes (issue #93) | In progress on `feat/93-category-filter` | Tests, lint and build; independent review; browser and visual acceptance |
 | News page and release gate (issue #61, [ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) | In progress on `feat/news-page-changelog` | Independent review; visual acceptance; first gated release 0.4.0 needs its News PR |
 | Random Recipe | Navigation item present and disabled, with a placeholder route. | Feature scope not yet approved |

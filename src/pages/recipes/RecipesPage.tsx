@@ -1,30 +1,32 @@
-import { useRecipeRead } from '@/components/recipes/recipe-state';
+import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
 import { CategoryFilterSelect, GroupSelect } from '@/components/recipes/RecipePickers';
 import { startTransition, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
+import { useCreateRecipe } from '@/hooks/useCreateRecipe';
 import { recipeService } from '@/services/recipes';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
-import { RecipeEditor } from '@/components/recipes/RecipeEditor';
+import { RecipeGroupsDialog } from '@/components/recipes/RecipeGroupsDialog';
 import { recipeScopes } from '@/components/recipes/recipe-scope';
 import type { RecipeScope } from '@/components/recipes/recipe-scope';
 import { Button } from '@/components/ui/button';
 import { ReadError } from '@/components/recipes/recipe-ui';
 import { SuccessToast } from '@/components/recipes/SuccessToast';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
+import { createdRecipeNotice, samePath } from '@/components/recipes/create-recipe-navigation';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
 import { useListFilter } from './useListFilter';
 
-// `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the create
-// form (<path>/new) over the list or the edit form (<path>/:id/edit) over the recipe page. `scope` selects All Recipes
-// (/recipes) or My Recipes (/my-recipes, only the current profile's recipes; issue #48).
+// `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the edit form
+// (<path>/:id/edit) over the recipe page; the create dialog belongs to the app shell (CreateRecipeProvider). `scope`
+// selects All Recipes (/recipes) or My Recipes (/my-recipes, only the current profile's recipes; issue #48).
 export function RecipesPage({ editor = false, scope = 'all' }: { editor?: boolean; scope?: RecipeScope }) {
     const { profile, session } = useAuth();
     // All recipe routes share one outlet slot, so the scope is part of the key: switching between /recipes and
     // /my-recipes starts a fresh list, while navigation inside one scope keeps it (and its success notice).
-    return <RecipeList editor={editor} scope={scope} key={`${scope}:${session?.user.id ?? ''}:${profile?.id ?? ''}:${profile?.status ?? ''}:${profile?.role ?? ''}`} />;
+    return <RecipeList editor={editor} scope={scope} key={`${scope}:${recipeAccessKey(session?.user.id, profile)}`} />;
 }
 function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) {
     const { id } = useParams();
@@ -32,9 +34,12 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     const { profile } = useAuth();
     const list = recipeScopes[scope];
     const [revision, setRevision] = useState(0);
+    // A recipe created in the shell's dialog re-reads the list (exactly once, CreateRecipeProvider).
+    const { createdRevision } = useCreateRecipe();
     // The key above remounts the list on an account change, so the creator id is fixed for this instance.
     const creatorId = profile?.id ?? '';
-    const data = useRecipeRead<MyRecipeListItem[] | RecipeListItem[]>(scope === 'mine' ? () => recipeService.listRecipesByCreator(creatorId) : recipeService.listRecipes, revision);
+    const data = useRecipeRead<MyRecipeListItem[] | RecipeListItem[]>(scope === 'mine' ? () => recipeService.listRecipesByCreator(creatorId) : recipeService.listRecipes,
+        `${revision}:${createdRevision}`);
     // Categories filter both scopes, each page with its own stored selection; groups filter My Recipes only (issue #93).
     const categoryFilter = useListFilter(recipeService.listCategories, scope === 'mine' ? 'my-recipes-categories' : 'all-recipes-categories', creatorId);
     const groupFilter = useListFilter(recipeService.listGroups, 'my-recipes-groups', creatorId, scope === 'mine');
@@ -56,6 +61,19 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
         notify(message);
         navigate(path);
     });
+    // A create from the shell's dialog arrives here in that dialog's navigation transition (create-recipe-navigation.ts).
+    // Adjusting state during render shows the notice in the same commit that removes the dialog.
+    const location = useLocation();
+    const created = scope === 'mine' ? createdRecipeNotice(location.state) : undefined;
+    const [createdOn, setCreatedOn] = useState<string | null>(null);
+    if (created !== undefined && createdOn !== location.key) {
+        setCreatedOn(location.key);
+        notify(created);
+    }
+    // Consumed once: clearing the state keeps reload, Back and Forward from replaying the notice.
+    useEffect(() => {
+        if (created !== undefined) void navigate(samePath(location), { replace: true, state: null });
+    }, [created, location, navigate]);
     const container = useRef<HTMLDivElement | null>(null);
     const heading = useRef<HTMLHeadingElement | null>(null);
     // Recipe id of the card that opened the recipe page, and whether that page was shown (recipe-page UI-012).
@@ -101,13 +119,19 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 <div className="w-full sm:w-1/4">
                     <CategoryFilterSelect categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />
                 </div>
-                {scope === 'mine' && <div className="w-full sm:w-1/4">
-                    <GroupSelect groups={groupFilter.options} selected={groupFilter.selected} onToggle={groupFilter.toggle} />
+                {/* GM-01: the icon-only «Настроить группы» sits 4px after «Группы» (owner change 2026-12-10). From sm the group
+                    is a quarter of the list block plus the gap and the 44px button, so the field stays as wide as «Категории».
+                    GM-09: after a change the page re-reads only its group list; the filter drops deleted groups. */}
+                {scope === 'mine' && <div className="flex w-full items-center gap-1 sm:w-[calc(25%+3rem)]">
+                    <div className="min-w-0 flex-1">
+                        <GroupSelect groups={groupFilter.options} selected={groupFilter.selected} onToggle={groupFilter.toggle} emptyText="Групп пока нет" />
+                    </div>
+                    <RecipeGroupsDialog onChanged={groupFilter.options.retry} />
                 </div>}
             </div>}
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : recipes.length === 0 ? <div className="space-y-4">
                 <p className="text-muted-foreground">{list.empty}</p>
-                {scope === 'mine' && <Button asChild><Link to={`${list.path}/new`}>Добавить рецепт</Link></Button>}
+                {scope === 'mine' && <AddRecipeButton />}
             </div> : <div className="@container">
                 <div className="grid gap-4 @min-[42rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[64rem]:gap-6">
                     {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope}
@@ -115,9 +139,13 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 </div>
             </div>}
         </section>}
-        {editor && !id && <RecipeEditor scope={scope} onPersisted={() => setRevision(value => value + 1)} onSaved={(_id, notice) => succeed(notice ?? 'Успешно создано')} />}
     </div>
     <SuccessToast notice={notice} onDismiss={dismissed => setNotice(current => current?.id === dismissed ? null : current)} /></>;
+}
+
+function AddRecipeButton() {
+    const { openCreateRecipe } = useCreateRecipe();
+    return <Button aria-haspopup="dialog" onClick={event => openCreateRecipe(event.currentTarget)}>Добавить рецепт</Button>;
 }
 
 // Only the My Recipes listing carries group membership; All Recipes items are never filtered.

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BookOpen, Compass, Menu, Newspaper, Plus, Shuffle, ShieldCheck, Users, UserRound, LayoutDashboard, type LucideIcon } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useNewsIndicator } from '@/hooks/useNewsIndicator';
+import { useCreateRecipe } from '@/hooks/useCreateRecipe';
+import { CreateRecipeProvider } from '@/components/recipes/CreateRecipeProvider';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -16,10 +18,11 @@ const appLinks = [
     { to: '/news', label: 'Новости', icon: Newspaper },
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
     { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen },
-    { to: '/recipes/new', label: 'Добавить рецепт', icon: Plus },
+    // Not a page: opens the shared create dialog over the current one (owner decisions 2026-12-10).
+    { label: 'Добавить рецепт', icon: Plus },
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
-const newsLink = appLinks[0].to;
+const newsLink = '/news';
 const newsIndicatorClass = 'size-2.5 shrink-0 rounded-full bg-destructive';
 const withNewsIndicator = (name: string) => `${name}, есть новости`;
 
@@ -41,11 +44,16 @@ function AccountName({ username }: { username?: string }) {
     </div>;
 }
 
-function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavigate?: () => void; mobile?: boolean }) {
+// An item without `to` is the create-recipe action.
+interface NavItem { to?: string; label: string; icon: LucideIcon; disabled?: boolean }
+
+function Sidebar({ admin, onNavigate, onAddRecipe, mobile = false }: {
+    admin: boolean; onNavigate?: () => void; onAddRecipe: (item: HTMLElement) => void; mobile?: boolean;
+}) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
     const hasNews = useNewsIndicator() && !admin;
-    const links: { to: string; label: string; icon: LucideIcon; disabled?: boolean }[] =
+    const links: NavItem[] =
         admin ? adminLinks : [...appLinks, ...(isAdmin ? [{ to: '/admin', label: 'Администрирование', icon: ShieldCheck }] : [])];
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
@@ -56,14 +64,17 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
                     const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
                     const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
                     if (disabled) {
-                        return <span key={to} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
+                        return <span key={label} role="link" aria-disabled="true" className={cn(className, 'cursor-not-allowed text-muted-foreground')}>
                             {content}
                         </span>;
                     }
-                    const active = to === '/recipes'
-                        ? (pathname === to || (pathname.startsWith('/recipes/') && pathname !== '/recipes/new'))
-                        : to === '/my-recipes' ? (pathname === to || pathname.startsWith('/my-recipes/'))
-                        : pathname === to;
+                    if (!to) {
+                        return <button key={label} type="button" aria-haspopup="dialog" onClick={event => onAddRecipe(event.currentTarget)}
+                            className={cn(className, 'w-full text-left hover:bg-sidebar-active-item')}>
+                            {content}
+                        </button>;
+                    }
+                    const active = to === '/recipes' || to === '/my-recipes' ? (pathname === to || pathname.startsWith(`${to}/`)) : pathname === to;
                     const unread = hasNews && to === newsLink;
                     return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
                         aria-label={unread ? withNewsIndicator(label) : undefined}
@@ -95,24 +106,42 @@ function Sidebar({ admin, onNavigate, mobile = false }: { admin: boolean; onNavi
 }
 
 export function AppShell({ admin = false }: { admin?: boolean }) {
+    return <CreateRecipeProvider><ShellFrame admin={admin} /></CreateRecipeProvider>;
+}
+
+function ShellFrame({ admin }: { admin: boolean }) {
     const [open, setOpen] = useState(false);
     const hasNews = useNewsIndicator() && !admin;
+    const { openCreateRecipe } = useCreateRecipe();
+    const menuTrigger = useRef<HTMLButtonElement>(null);
+    // The menu closes when «Добавить рецепт» is chosen there; the create dialog then returns focus to the menu button,
+    // and the closing menu must not move focus out of the dialog that has just opened.
+    const addingFromMenu = useRef(false);
+    const addFromMenu = () => {
+        addingFromMenu.current = true;
+        setOpen(false);
+        openCreateRecipe(menuTrigger.current);
+    };
     return <div className="min-h-svh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
-        <aside className="sticky top-0 hidden h-svh border-r lg:block"><Sidebar admin={admin} /></aside>
+        <aside className="sticky top-0 hidden h-svh border-r lg:block"><Sidebar admin={admin} onAddRecipe={openCreateRecipe} /></aside>
         <div className="min-w-0">
             {/* Its height (69px) is assumed by the recipe page block below `sm` (RecipeDetail.tsx, recipe-page UI-003). */}
             <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3 lg:hidden">
                 <AppLogo />
                 <Sheet open={open} onOpenChange={setOpen}>
-                    <SheetTrigger asChild><Button variant="outline" size="icon" className="relative" aria-label={hasNews ? withNewsIndicator('Открыть меню') : 'Открыть меню'}>
+                    <SheetTrigger asChild><Button ref={menuTrigger} variant="outline" size="icon" className="relative" aria-label={hasNews ? withNewsIndicator('Открыть меню') : 'Открыть меню'}>
                         <Menu aria-hidden="true" />
                         {/* Centred on the button's top-right corner (UN-05). */}
                         {hasNews && <NewsIndicator className="absolute -top-[5px] -right-[5px]" />}
                     </Button></SheetTrigger>
-                    <SheetContent side="left" className="w-[min(20rem,calc(100vw-1rem))] gap-0 p-0">
+                    <SheetContent side="left" className="w-[min(20rem,calc(100vw-1rem))] gap-0 p-0" onCloseAutoFocus={event => {
+                        if (!addingFromMenu.current) return;
+                        addingFromMenu.current = false;
+                        event.preventDefault();
+                    }}>
                         <SheetHeader className="sr-only"><SheetTitle>Навигация</SheetTitle><SheetDescription>Разделы семейной книги рецептов</SheetDescription></SheetHeader>
-                        <Sidebar admin={admin} mobile onNavigate={() => setOpen(false)} />
+                        <Sidebar admin={admin} mobile onNavigate={() => setOpen(false)} onAddRecipe={addFromMenu} />
                     </SheetContent>
                 </Sheet>
             </header>
