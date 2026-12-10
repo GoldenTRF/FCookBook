@@ -2,7 +2,7 @@ import { useRecipeRead, navigateRecipeOptions } from './recipe-state';
 import type { RecipeRead } from './recipe-state';
 import { useId } from 'react';
 import { DropdownMenu as DropdownMenuPrimitive, Popover } from 'radix-ui';
-import { ChevronDown, Folder } from 'lucide-react';
+import { ChevronDown, Folder, Tag } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -29,14 +29,17 @@ interface MultiSelectProps<T extends NamedOption> {
 }
 type MultiSelectOptionsProps<T extends NamedOption> = Omit<MultiSelectProps<T>, 'label' | 'invalid' | 'describedBy' | 'icon' | 'source'>;
 
-/** Category multiselect (UI-011, UI-012): a full-width trigger with the selected count and a menu that stays open while toggling. */
+/**
+ * Category multiselect (UI-011, UI-012): a full-width trigger with the selected count and a menu that stays open while
+ * toggling; the tag icon is an owner decision of issue #93 (AC-7).
+ */
 export function CategorySelect({ selected, onToggle, error, errorId }: {
     selected: Category[]; onToggle: (value: Category) => void; error?: string; errorId: string;
 }) {
     return <>
         {/* aria-required is not allowed on a button (ARIA 1.2), so the required state is part of the description. */}
         <span id="recipe-categories-required" className="sr-only">Обязательное поле</span>
-        <MultiSelect label="Категория" listLabel="Категории" selected={selected} onToggle={onToggle} source={recipeService.listCategories}
+        <MultiSelect label="Категория" listLabel="Категории" icon={Tag} selected={selected} onToggle={onToggle} source={recipeService.listCategories}
             loadingText="Загрузка категорий…" invalid={Boolean(error)}
             describedBy={error ? `recipe-categories-required ${errorId}` : 'recipe-categories-required'} />
     </>;
@@ -51,6 +54,13 @@ export function GroupSelect({ selected, onToggle, groups = recipeService.listGro
 }) {
     return <MultiSelect label="Группы" listLabel="Группы" icon={Folder} selected={selected} onToggle={onToggle} source={groups}
         loadingText="Загрузка групп…" emptyText="Групп пока нет" />;
+}
+/** Category filter of the recipe lists (issue #93 AC-1): the form's category menu over the category read the page holds. */
+export function CategoryFilterSelect({ selected, onToggle, categories }: {
+    selected: Category[]; onToggle: (value: Category) => void; categories: RecipeRead<Category[]>;
+}) {
+    return <MultiSelect label="Категории" listLabel="Категории" icon={Tag} selected={selected} onToggle={onToggle} source={categories}
+        loadingText="Загрузка категорий…" />;
 }
 function MultiSelect<T extends NamedOption>({ label, selected, invalid, describedBy, icon: Icon, source, ...options }: MultiSelectProps<T>) {
     return <Popover.Root>
