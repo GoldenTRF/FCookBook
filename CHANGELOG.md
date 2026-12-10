@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.4.0](https://github.com/GoldenTRF/FCookBook/compare/v0.3.0...v0.4.0) (2026-12-10)
+
+
+### Features
+
+* **news:** add News page with user-facing release gate ([#61](https://github.com/GoldenTRF/FCookBook/issues/61)) ([#65](https://github.com/GoldenTRF/FCookBook/issues/65)) ([833c4c7](https://github.com/GoldenTRF/FCookBook/commit/833c4c75619a9dc0d9dcee139862c163ad26ea0b))
+* **news:** add update notifier ([#19](https://github.com/GoldenTRF/FCookBook/issues/19)) ([#66](https://github.com/GoldenTRF/FCookBook/issues/66)) ([c2423e8](https://github.com/GoldenTRF/FCookBook/commit/c2423e873e4d8706b2608fbaa771b53e0ab0cc63))
+* **recipes:** add category filter to My Recipes and All Recipes ([#93](https://github.com/GoldenTRF/FCookBook/issues/93)) ([#96](https://github.com/GoldenTRF/FCookBook/issues/96)) ([d0ae031](https://github.com/GoldenTRF/FCookBook/commit/d0ae031d29d08f3808e30cc714a3691c23b4df4c))
+* **recipes:** add context menu for recipe actions ([#69](https://github.com/GoldenTRF/FCookBook/issues/69)) ([#88](https://github.com/GoldenTRF/FCookBook/issues/88)) ([9b8dbda](https://github.com/GoldenTRF/FCookBook/commit/9b8dbdac3a962e05b53e0d6e843ce6eddac8ac33))
+* **recipes:** add groups filter to My Recipes ([#91](https://github.com/GoldenTRF/FCookBook/issues/91)) ([#94](https://github.com/GoldenTRF/FCookBook/issues/94)) ([98393ff](https://github.com/GoldenTRF/FCookBook/commit/98393ffa0fec8426bbe5b37e81500cd44d79b546))
+* **recipes:** add My Recipes page and open recipe creation to members ([#48](https://github.com/GoldenTRF/FCookBook/issues/48)) ([#62](https://github.com/GoldenTRF/FCookBook/issues/62)) ([f065131](https://github.com/GoldenTRF/FCookBook/commit/f0651316edfefc8cd716efb336a99f33247a07f1))
+* **recipes:** add personal recipe groups ([#49](https://github.com/GoldenTRF/FCookBook/issues/49)) ([#67](https://github.com/GoldenTRF/FCookBook/issues/67)) ([cb85fda](https://github.com/GoldenTRF/FCookBook/commit/cb85fda0f53bbc093c22c84b34eb63b2349aff4c))
+* **recipes:** add published and private recipes ([#75](https://github.com/GoldenTRF/FCookBook/issues/75)) ([#100](https://github.com/GoldenTRF/FCookBook/issues/100)) ([053c90c](https://github.com/GoldenTRF/FCookBook/commit/053c90cb7794623a7171455e8351939354f2152a))
+* **recipes:** add recipe photos with private storage (ADR 0015) ([#99](https://github.com/GoldenTRF/FCookBook/issues/99)) ([db2bb20](https://github.com/GoldenTRF/FCookBook/commit/db2bb204a3fb19ba087e0e22e8d37202d9cea80f))
+* **recipes:** markdown controls ([#60](https://github.com/GoldenTRF/FCookBook/issues/60)) ([2261a53](https://github.com/GoldenTRF/FCookBook/commit/2261a53be2be803a85d334ebfb6e9bdd8d67a85a))
+* **recipes:** redesign recipe cards in shared list ([#45](https://github.com/GoldenTRF/FCookBook/issues/45)) ([a7fd42d](https://github.com/GoldenTRF/FCookBook/commit/a7fd42dee92e099b82085f4e05999342fb53f5e9))
+* **recipes:** redesign recipe create and edit form ([#47](https://github.com/GoldenTRF/FCookBook/issues/47)) ([#56](https://github.com/GoldenTRF/FCookBook/issues/56)) ([ec3f4f8](https://github.com/GoldenTRF/FCookBook/commit/ec3f4f8838de31a25f5c57496fcdc77e5336ed1d))
+* **recipes:** redesign recipe detail view ([#46](https://github.com/GoldenTRF/FCookBook/issues/46)) ([#52](https://github.com/GoldenTRF/FCookBook/issues/52)) ([ec5ad92](https://github.com/GoldenTRF/FCookBook/commit/ec5ad9246e4f3342d5b9e60edfcbff955e307840))
+* **recipes:** show success toast after recipe save and delete ([#53](https://github.com/GoldenTRF/FCookBook/issues/53)) ([#58](https://github.com/GoldenTRF/FCookBook/issues/58)) ([2da1ad3](https://github.com/GoldenTRF/FCookBook/commit/2da1ad32c44c206e2e5f291e7c36b51d2b17a508))
+* **recipes:** store ingredients per recipe ([#42](https://github.com/GoldenTRF/FCookBook/issues/42)) ([09f1173](https://github.com/GoldenTRF/FCookBook/commit/09f11734d6f017b7e74ec1fd3ef767e0e9db5264))
+* **recipes:** turn recipe detail into a page ([#70](https://github.com/GoldenTRF/FCookBook/issues/70)) ([#83](https://github.com/GoldenTRF/FCookBook/issues/83)) ([35ca11f](https://github.com/GoldenTRF/FCookBook/commit/35ca11fc022dc49732c06fade925732d8a71aa70))
+* **recipes:** user recipe groups and create dialog over the current page ([#102](https://github.com/GoldenTRF/FCookBook/issues/102)) ([bde4ca7](https://github.com/GoldenTRF/FCookBook/commit/bde4ca7b054d061064740ac186ed81e5a31d3e39))
+
+
+### Bug Fixes
+
+* **groups:** change default recipe groups ([#79](https://github.com/GoldenTRF/FCookBook/issues/79)) ([#90](https://github.com/GoldenTRF/FCookBook/issues/90)) ([649ca24](https://github.com/GoldenTRF/FCookBook/commit/649ca241b475cbce3a6d44325939d148650a0f8a))
+
+
+### Documentation
+
+* **agents:** add token-efficient delegation rules (ADR 0012 amendment) ([#84](https://github.com/GoldenTRF/FCookBook/issues/84)) ([60bbd06](https://github.com/GoldenTRF/FCookBook/commit/60bbd06c3969733219d1d05075e49ffea5c893a5))
+* **agents:** adopt token-efficient agent workflow (ADR 0012) ([#64](https://github.com/GoldenTRF/FCookBook/issues/64)) ([dc0dabe](https://github.com/GoldenTRF/FCookBook/commit/dc0dabea8ab9addad478303c8ff73f871001846f))
+* **news:** add 0.4.0 notes ([#103](https://github.com/GoldenTRF/FCookBook/issues/103)) ([0f10364](https://github.com/GoldenTRF/FCookBook/commit/0f10364ee1d0ba182cebc3b213025a96183c77be))
+
+
+### Continuous Integration
+
+* **release:** show all commit types in release notes ([#51](https://github.com/GoldenTRF/FCookBook/issues/51)) ([e5fb08e](https://github.com/GoldenTRF/FCookBook/commit/e5fb08ef4127ea381ebdc2e7e9a1abc276a935a5))
+
+
+### Miscellaneous Chores
+
+* add project agents and clean up repository ([#50](https://github.com/GoldenTRF/FCookBook/issues/50)) ([206cac4](https://github.com/GoldenTRF/FCookBook/commit/206cac43f8a94e88991934f340a9af9ede561cab))
+
 ## [0.3.0](https://github.com/GoldenTRF/FCookBook/compare/v0.2.3...v0.3.0) (2026-12-08)
 
 
