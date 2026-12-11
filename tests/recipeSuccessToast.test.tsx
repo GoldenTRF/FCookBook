@@ -76,6 +76,7 @@ async function fillRequired(user: User) {
 async function saveEdit(user: User) {
     renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
     await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
+    await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 }
 async function confirmDelete(user: User) {
@@ -154,6 +155,7 @@ describe('recipe success toast flows (issue #53)', () => {
         // Fake timers start once the dialog is ready, so that only the toast timing is controlled by the test (the edit
         // dialog now opens after the page has loaded the recipe, and Radix finishes its setup on a scheduled render).
         vi.useFakeTimers({ shouldAdvanceTime: true });
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await findToast('Успешно сохранено');
         act(() => { vi.advanceTimersByTime(3000); });

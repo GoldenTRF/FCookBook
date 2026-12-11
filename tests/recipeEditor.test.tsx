@@ -513,6 +513,7 @@ describe('create dish V2 ingredients', () => {
         expect(options.map(option => option.textContent)).toEqual(['шт', 'с/л', 'ч/л', 'гр', 'кг', 'щип', 'мл', 'л', 'ч\\л']);
         expect(screen.getByRole('menuitemradio', { name: 'ч\\л' }).getAttribute('aria-checked')).toBe('true');
         await user.keyboard('{Escape}');
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({
             ingredients: [{ id: ingredientId, quantity: 2, unit: 'ч\\л' }]
@@ -809,6 +810,7 @@ describe('create dish V2 validation and saving', () => {
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(nameInput(1).value).toBe('Мука'));
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         expect((await screen.findByRole('alert')).textContent).toBe('Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.');
         expect(document.body.textContent).not.toContain('private stale reference');
@@ -817,7 +819,7 @@ describe('create dish V2 validation and saving', () => {
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await expectListWithToast('Успешно сохранено', `/recipes/${recipeId}`);
         expect(service.updateRecipe).toHaveBeenLastCalledWith(recipeId, {
-            title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
+            title: 'Пирог!', description: 'Семейный рецепт', category_ids: ['dessert'],
             ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }], links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }],
             group_ids: []
         });
@@ -827,6 +829,7 @@ describe('create dish V2 validation and saving', () => {
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(nameInput(1).value).toBe('Мука'));
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         expect((await screen.findByRole('alert')).textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
         expect(document.body.textContent).not.toContain('private duplicate');
@@ -980,6 +983,96 @@ describe('create dish V2 edit mode', () => {
         await waitFor(() => expect(titleInput().value).toBe(''));
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+});
+
+// Issue #57: saving an edit that changes nothing stores nothing and closes the editor like «Отмена»: no request, no
+// notice, no re-read of the page. Drafts are compared after validation, so normalized whitespace and order-free
+// categories or groups do not count as changes.
+describe('issue #57 unchanged edit', () => {
+    const favourite = { id: '30000000-0000-4000-8000-000000000001', name: 'Любимое' };
+    const later = { id: '30000000-0000-4000-8000-000000000002', name: 'На потом' };
+    beforeEach(() => {
+        service.listGroups.mockResolvedValue([favourite, later]);
+        service.getRecipe.mockResolvedValue(makeRecipe({ categories: [categories[0], categories[7]], groups: [favourite] }));
+    });
+    async function openEditor() {
+        open(editPath); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
+        return user;
+    }
+    async function expectClosedWithoutSaving(listReads: number) {
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(screen.queryAllByRole('status').some(element => element.textContent === 'Успешно сохранено')).toBe(false);
+        expect(service.getRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
+        expect(service.listRecipes).toHaveBeenCalledTimes(listReads);
+    }
+    async function toggleOptions(user: User, trigger: HTMLElement, ...names: string[]) {
+        await user.click(trigger);
+        for (const name of names) await user.click(await screen.findByRole('option', { name }));
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    }
+    it('closes without saving when nothing changed', async () => {
+        const user = await openEditor();
+        const listReads = service.listRecipes.mock.calls.length;
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await expectClosedWithoutSaving(listReads);
+    });
+    it('closes without saving on Enter when nothing changed', async () => {
+        const user = await openEditor();
+        const listReads = service.listRecipes.mock.calls.length;
+        await user.click(titleInput());
+        await user.keyboard('{Enter}');
+        await expectClosedWithoutSaving(listReads);
+    });
+    it('closes without saving after edits that are reverted or normalize away', async () => {
+        const user = await openEditor();
+        const listReads = service.listRecipes.mock.calls.length;
+        await user.type(titleInput(), 'x{Backspace} ');
+        await user.type(descriptionInput(), ' ');
+        await user.clear(quantityInput(1)); await user.type(quantityInput(1), '250');
+        await fillRow(user, 2, 'Соль', '1');
+        await user.clear(nameInput(2)); await user.clear(quantityInput(2));
+        await user.click(screen.getByRole('button', { name: 'Добавить ссылку' }));
+        await toggleOptions(user, categoryTrigger(), 'Завтрак', 'Завтрак');
+        await toggleOptions(user, groupsTrigger(), 'Любимое', 'Любимое');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await expectClosedWithoutSaving(listReads);
+    });
+    it('closes without saving when categories are reselected in another order', async () => {
+        const user = await openEditor();
+        const listReads = service.listRecipes.mock.calls.length;
+        await toggleOptions(user, categoryTrigger(), 'Завтрак', 'Завтрак');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await expectClosedWithoutSaving(listReads);
+    });
+    it('still shows validation errors for invalid input', async () => {
+        const user = await openEditor();
+        await user.clear(titleInput());
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        expect(await screen.findByText('Введите название блюда')).toBeTruthy();
+        expect(screen.getByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+    });
+    const changes: [string, (user: User) => Promise<void>, object][] = [
+        ['title', async user => { await user.type(titleInput(), ' с яблоками'); }, { title: 'Пирог с яблоками' }],
+        ['category', async user => { await toggleOptions(user, categoryTrigger(), 'Обед'); }, { category_ids: ['breakfast', 'dessert', 'lunch'] }],
+        ['ingredient quantity', async user => { await user.clear(quantityInput(1)); await user.type(quantityInput(1), '300'); },
+            { ingredients: [{ id: ingredientId, quantity: 300, unit: 'гр' }] }],
+        ['link', async user => { await user.type(labelInput(), '!'); }, { links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки!' }] }],
+        ['group', async user => { await toggleOptions(user, groupsTrigger(), 'На потом'); }, { group_ids: [favourite.id, later.id] }]
+    ];
+    it.each(changes)('saves a changed %s and shows the notice', async (_name, change, expected) => {
+        const user = await openEditor();
+        await change(user);
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining(expected)));
+        await expectListWithToast('Успешно сохранено', `/recipes/${recipeId}`);
     });
 });
 
@@ -1180,6 +1273,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         await waitFor(() => expect(quantityInput(1).value).toBe('1234,5'));
         await user.type(quantityInput(1), '6');
         expect(quantityInput(1).value).toBe('1234,5');
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({
             ingredients: [{ id: ingredientId, quantity: 1234.5, unit: 'гр' }]
@@ -1805,6 +1899,7 @@ describe('recipe photo field', () => {
         const dialog = await editDialog();
         expect(within(dialog).getByRole('img', { name: 'Фото блюда' }).getAttribute('src')).toBe(storedUrl);
         expect(within(dialog).getByRole('button', { name: 'Заменить фото' })).toBeTruthy();
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
         expect(service.updateRecipe.mock.calls[0]).toHaveLength(2);

@@ -153,3 +153,27 @@ export function toggleById<T extends { id: string }>(list: T[], item: T) {
 export function describedBy(...ids: (string | false | undefined)[]) {
     return ids.filter(Boolean).join(' ') || undefined;
 }
+
+/**
+ * Whether two validated drafts store the same recipe (issue #57). Categories and groups are sets; ingredients and links
+ * keep their visible order. An absent and a null group list both leave memberships unchanged, so they are equal.
+ */
+export function isSameRecipeDraft(a: RecipeDraft, b: RecipeDraft) {
+    return a.title === b.title && a.description === b.description && sameSet(a.category_ids, b.category_ids)
+        && sameGroups(a.group_ids, b.group_ids) && sameList(a.ingredients, b.ingredients, sameIngredient)
+        && sameList(a.links, b.links, (x, y) => x.url === y.url && x.label === y.label);
+}
+function sameSet(a: string[], b: string[]) {
+    const set = new Set(a);
+    return a.length === b.length && b.every(value => set.has(value));
+}
+function sameGroups(a: string[] | null | undefined, b: string[] | null | undefined) {
+    return a == null || b == null ? a == null && b == null : sameSet(a, b);
+}
+function sameList<T>(a: T[], b: T[], same: (x: T, y: T) => boolean) {
+    return a.length === b.length && a.every((item, index) => same(item, b[index]));
+}
+function sameIngredient(x: RecipeIngredientSelection, y: RecipeIngredientSelection) {
+    const sameRef = 'id' in x ? 'id' in y && x.id === y.id : 'name' in y && x.name === y.name;
+    return sameRef && x.quantity === y.quantity && x.unit === y.unit;
+}
