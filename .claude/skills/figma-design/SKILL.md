@@ -47,8 +47,10 @@ On a release page: one Section per feature, named `<Feature> — <Русское
 
 ## Tokens, type, icons
 
-- Colors: bind every fill and stroke to a color variable whose name matches the CSS token in `src/index.css` (`--background`, `--card`, `--primary`, `--muted-foreground`, ...). No raw hex. A needed color with no variable is a gap: leave it unbound, annotate the node, and report it. Variables with the `-approved` suffix or values that differ from `src/index.css` are known drift: prefer the variable whose name and value match the code, and list any you had to use.
-- Themes: the dark theme is shown by setting the frame's explicit variable mode to Dark when the colors live in one collection with Light and Dark modes. While light and dark are separate collections, do not hand-build a dark copy; report that the dark frame waits for the token task.
+- Colors: two collections, `Colors` (Light, `:root`) and `Colors — Dark` (`.dark`), with the same variable names and values as `src/index.css` (aligned 2026-12-11). The Figma plan allows one mode per collection, so there are no Light/Dark modes. Bind every fill, stroke and gradient stop to a variable; no raw hex.
+- Only colors in use exist (owner rule). If a design needs a code token that is missing from a collection, create it with the exact `src/index.css` value for that theme, and report it. A color that is not a code token is a gap: leave it unbound, annotate the node, report it. Never add `-approved`-style variants.
+- `design-only/` variables (`disabled-foreground`, `brand-gradient-*`) are for history screens and the logo only. New designs show disabled state with opacity, as the code does.
+- Themes: a dark frame is a copy of the light frame in which one `figma_execute` script rebinds every color binding to the same-named `Colors — Dark` variable (creating missing dark tokens from `.dark` first). After it, a scan of the frame must show zero `Colors` bindings and no unbound visible fills.
 - Text: use the file's text styles (`figma_get_text_styles`). Fonts follow `src/index.css`: sans `system-ui` stack for UI text, serif (`Iowan Old Style` / Georgia) for display headings. Do not hand-set font size or family.
 - Icons: `lucide-react` icons only, through the file's icon components. A missing icon is a gap; import one with `figma_import_svg` only when the brief allows it, from the Lucide set.
 - Copy: real Russian interface text and realistic recipe data, never lorem ipsum or English placeholders.
