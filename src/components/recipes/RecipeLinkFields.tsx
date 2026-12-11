@@ -63,7 +63,7 @@ export function RecipeLinkFields({ links, onLinksChange, onLinkError, errors }: 
                     <LinkInput id={labelId} label="Название ссылки" position={position} placeholder="Например, видео рецепта"
                         value={link.label} error={error?.label} onChange={label => changeLabel(link, label)} maxLength={LINK_LABEL_MAX_LENGTH}
                         onFocus={() => setFocusedLabel(link.key)} onBlur={() => setFocusedLabel(null)}
-                        counter={labelFocused && <CharacterCounter id={counterId} value={link.label} limit={LINK_LABEL_MAX_LENGTH} />}
+                        counter={<CharacterCounter id={counterId} value={link.label} limit={LINK_LABEL_MAX_LENGTH} shown={labelFocused} />}
                         counterId={labelFocused ? counterId : undefined} />
                 </div>
                 {several && <Button type="button" variant="destructive-ghost" aria-label={`Удалить ссылку ${index + 1}`}

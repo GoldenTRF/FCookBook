@@ -35,9 +35,13 @@ function LabelText({ required, children }: { required: boolean; children: ReactN
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
     return <p id={id} className="text-xs text-destructive">{children}</p>;
 }
-/** "N / M символов" (UI-040): N is the JavaScript length of the value, destructive when over the limit (UI-039). */
-export function CharacterCounter({ id, value, limit }: { id: string; value: string; limit: number }) {
-    return <span id={id} className={cn('text-xs', value.length > limit ? 'text-destructive' : 'text-muted-foreground')}>
+/**
+ * "N / M символов" (UI-040): N is the JavaScript length of the value, destructive when over the limit (UI-039).
+ * It stays mounted and is hidden while its field is not focused (issue #54): removing a node from the dialog while
+ * focus is leaving a field makes Radix FocusScope move focus to the dialog and drop the focus of the clicked field.
+ */
+export function CharacterCounter({ id, value, limit, shown }: { id: string; value: string; limit: number; shown: boolean }) {
+    return <span id={id} hidden={!shown} className={cn('text-xs', value.length > limit ? 'text-destructive' : 'text-muted-foreground')}>
         {`${value.length} / ${limit} символов`}
     </span>;
 }
