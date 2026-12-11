@@ -15,6 +15,7 @@ import { ReadError } from '@/components/recipes/recipe-ui';
 import { SuccessToast } from '@/components/recipes/SuccessToast';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import { createdRecipeNotice, samePath } from '@/components/recipes/create-recipe-navigation';
+import { useLeaveRecipeEntry } from '@/components/recipes/recipe-history';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
 import { useListFilter } from './useListFilter';
@@ -34,6 +35,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     const navigate = useNavigate();
     const { profile } = useAuth();
     const list = recipeScopes[scope];
+    const location = useLocation();
     const [revision, setRevision] = useState(0);
     // A recipe created in the shell's dialog re-reads the list (exactly once, CreateRecipeProvider).
     const { createdRevision } = useCreateRecipe();
@@ -55,18 +57,25 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // Issue #89 GC-04: the group options count the whole listing, regardless of either filter, and follow each re-read.
     const groupRecipeCounts = countRecipesByGroup(isMyRecipeList(listed) ? listed : []);
     // Lives here because all recipe routes render this component, so it survives the navigation that follows a success
-    // (issue #53 T-12): to the list after create and delete, to the recipe page after an edit (recipe-page UI-008..UI-011).
+    // (issue #53 T-12): to the list after create and delete, to the recipe page after an edit (recipe-page UI-010, UI-011; recipe-page-v2 UI-018, UI-019).
     const [notice, setNotice] = useState<SuccessNotice | null>(null);
-    // React Router navigates in a transition; the notice joins it so its text reaches the live region in the same
-    // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
     const notify = (message: string) => setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
-    const succeed = (message: string, path: string = list.path) => startTransition(() => {
-        notify(message);
-        navigate(path);
+    // A success leaves its entry by going back or by a replace (recipe-page-v2 UI-017..UI-019). The notice waits for
+    // the location to change and is set while rendering that change, so its text reaches the live region in the same
+    // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
+    // A browser reports Back as a later popstate, so a notice set together with the navigate call would come too early.
+    const [leaving, setLeaving] = useState<{ from: string; message: string } | null>(null);
+    if (leaving && leaving.from !== location.key) {
+        setLeaving(null);
+        notify(leaving.message);
+    }
+    // Shared by the page's own ways out, so a second one before the first lands is ignored (recipe-history.ts).
+    const leave = useLeaveRecipeEntry();
+    const succeed = (message: string, origin: 'list' | 'page', path: string) => startTransition(() => {
+        if (leave(origin, path)) setLeaving({ from: location.key, message });
     });
     // A create from the shell's dialog arrives here in that dialog's navigation transition (create-recipe-navigation.ts).
     // Adjusting state during render shows the notice in the same commit that removes the dialog.
-    const location = useLocation();
     const created = scope === 'mine' ? createdRecipeNotice(location.state) : undefined;
     const [createdOn, setCreatedOn] = useState<string | null>(null);
     if (created !== undefined && createdOn !== location.key) {
@@ -106,13 +115,14 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     }, []);
     return <><div ref={container}>
         {id ? <RecipeDetail key={id} id={id} editing={editor} scope={scope}
-            onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', `${list.path}/${id}`)}
+            onBack={() => leave('list', list.path)} onCloseEditor={() => leave('page', `${list.path}/${id}`)}
+            onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', 'page', `${list.path}/${id}`)}
             // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
             onPublished={published => notify(published ? 'Рецепт опубликован' : 'Рецепт отозван')}
             onDeleted={() => startTransition(() => {
-                // One transition with the navigation: the page unmounts without re-reading the deleted recipe.
+                // The list re-reads once; the page reads by recipe id only, so the deleted recipe is never re-read.
                 setRevision(value => value + 1);
-                succeed('Успешно удалено');
+                succeed('Успешно удалено', 'list', list.path);
             })} />
         : <section className={showFilter ? 'space-y-8' : 'space-y-6'}>
             <h1 ref={heading} tabIndex={-1} className="font-serif outline-none text-3xl font-semibold">{list.title}</h1>

@@ -28,7 +28,7 @@ interface RecipeEditorProps {
 
 /**
  * Create form over the current page (opened from the app shell) or edit form over the recipe page (docs/ui-specs/create-dish-v2.md,
- * recipe-page UI-009): a centred dialog from `sm`, a full page below. Cancel and Escape close without saving; the
+ * recipe-page-v2 UI-019): a centred dialog from `sm`, a full page below. Cancel and Escape close without saving; the
  * scrim does not close it. The edit form does not read the recipe; the page opens it only once the recipe is loaded.
  */
 export function RecipeEditor({ recipe, onPersisted, onSaved, onClose: close, returnFocus, fallbackFocus }: RecipeEditorProps) {

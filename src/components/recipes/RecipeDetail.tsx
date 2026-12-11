@@ -16,6 +16,7 @@ import { RecipeEditor } from './RecipeEditor';
 import { recipeDialogSidePadding } from './recipe-dialog';
 import { recipeScopes } from './recipe-scope';
 import type { RecipeScope } from './recipe-scope';
+import { recipeEntryState } from './recipe-history';
 
 const sidePadding = recipeDialogSidePadding;
 const sectionHeading = 'text-sm/5 font-medium text-muted-foreground';
@@ -28,8 +29,12 @@ const pageBlockClass = '-m-5 flex min-h-[calc(100svh-69px)] flex-col overflow-cl
 
 interface RecipeDetailProps {
     id: string;
-    /** Shows the edit dialog over the page (<path>/:id/edit, UI-009) once the recipe is loaded. */
+    /** Shows the edit dialog over the page (<path>/:id/edit, recipe-page-v2 UI-019) once the recipe is loaded. */
     editing: boolean;
+    /** "Назад": back to the same-scope list (recipe-page-v2 UI-017). */
+    onBack: () => void;
+    /** Отмена, Escape or the no-permission close of the edit dialog: back to the recipe page (recipe-page-v2 UI-019). */
+    onCloseEditor: () => void;
     onDeleted: () => void;
     /** A save was stored (also when the form was closed meanwhile). */
     onPersisted: () => void;
@@ -44,8 +49,7 @@ interface RecipeDetailProps {
  * Recipe page at /recipes/:id or /my-recipes/:id (docs/ui-specs/recipe-page.md; card content per dish-detail-v2).
  * The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save returned.
  */
-export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onPublished, scope = 'all' }: RecipeDetailProps) {
-    const navigate = useNavigate();
+export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, scope = 'all' }: RecipeDetailProps) {
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
     // The recipe returned by the last save replaces the read one (owner, 2026-12-10: no re-read after saving).
     const [saved, setSaved] = useState<Recipe | null>(null);
@@ -63,7 +67,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onP
     const photo = useRecipePhoto(recipe?.image_full_path ?? null, recipe?.title ?? '');
     const title = recipe?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
     // Runs for every stored save, also one that completes after the dialog was closed (e.g. by history Back), so the
-    // page never keeps showing the recipe from before that save (UI-009).
+    // page never keeps showing the recipe from before that save (recipe-page-v2 UI-019).
     function persisted(stored?: Recipe) {
         setSaved(stored ?? null);
         // A publication result is kept over the save's status: the save cannot change it, and its read may predate the result.
@@ -74,7 +78,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onP
     return <><article aria-labelledby={titleId} className={pageBlockClass}>
         <div className={`${sidePadding} py-4`}>
             <div className="flex items-center justify-between gap-3">
-                <Button variant="ghost" onClick={() => navigate(listPath)} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
+                <Button variant="ghost" onClick={onBack} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
                 {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger}
                     publishing={publication.pending} onPublish={publication.setPublished} />}
             </div>
@@ -88,7 +92,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onP
             : <Body><p>Рецепт не найден</p></Body>}
     </article>
     {/* Loading, error and not-found stay on the page without a dialog. */}
-    {editing && recipe && <RecipeEditor recipe={recipe} onClose={() => navigate(`${listPath}/${id}`)} returnFocus={actionsTrigger} fallbackFocus={heading}
+    {editing && recipe && <RecipeEditor recipe={recipe} onClose={onCloseEditor} returnFocus={actionsTrigger} fallbackFocus={heading}
         onPersisted={persisted} onSaved={(_id, notice) => onSaved(notice)} />}</>;
 }
 type PublicationFailure = 'publish' | 'withdraw';
@@ -215,7 +219,7 @@ function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, on
     if (!canEdit && !canDelete) return null;
     return <>
         <ActionMenu label="Действия с рецептом" triggerRef={triggerRef}>
-            {canEdit && <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`)}>Изменить</ActionMenuItem>}
+            {canEdit && <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}>Изменить</ActionMenuItem>}
             {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
             {canEdit && <ActionMenuItem icon={recipe.is_published ? GlobeOff : Globe} disabled={publishing}
                 onSelect={() => onPublish(!recipe.is_published)}>{recipe.is_published ? 'Отозвать' : 'Опубликовать'}</ActionMenuItem>}
