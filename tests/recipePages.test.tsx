@@ -270,28 +270,66 @@ describe('recipe detail V2', () => {
         const list = within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getByRole('list');
         expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Салат', 'Десерт']);
     });
-    it('UI-009 lists each ingredient as a row with its formatted amount', async () => {
-        const dialog = await openDetail(makeRecipe({ ingredients: [
-            { id: 'i1', name: 'Мука', quantity: 250, unit: 'гр' },
-            { id: 'i2', name: 'Сахар', quantity: 1.5, unit: 'кг' },
-            { id: 'i3', name: 'Яйцо', quantity: 1, unit: 'шт' }
-        ] }));
+    // dish-detail-v3-ingredient-columns UI-019..UI-029 supersede the single "<quantity> <unit>" amount of UI-009.
+    const valueColumns = (row: HTMLElement) => {
+        const quantity = row.querySelector<HTMLElement>('[data-slot="ingredient-quantity"]');
+        const unit = row.querySelector<HTMLElement>('[data-slot="ingredient-unit"]');
+        if (!quantity || !unit) throw new Error('ingredient value columns not found');
+        return { quantity, unit };
+    };
+    const rowText = (row: HTMLElement) => (row.textContent ?? '').replace(/\s+/g, ' ').trim();
+    async function ingredientRows(ingredients: { id: string; name: string; quantity: number; unit: string }[]) {
+        const dialog = await openDetail(makeRecipe({ ingredients }));
         const list = within(within(dialog).getByRole('region', { name: 'Ингредиенты' })).getByRole('list');
-        const rows = within(list).getAllByRole('listitem');
-        expect(rows).toHaveLength(3);
+        return within(list).getAllByRole('listitem');
+    }
+    it('UI-009 UI-019 UI-022 UI-023 shows quantity and unit in two separate columns', async () => {
+        const rows = await ingredientRows([
+            { id: 'i1', name: 'Мука', quantity: 250, unit: 'гр' },
+            { id: 'i2', name: 'Сахар', quantity: 0.5, unit: 'с/л' },
+            { id: 'i3', name: 'Соль', quantity: 1234.5, unit: 'ч\\л' },
+            { id: 'i4', name: 'Яйцо', quantity: 1, unit: 'шт' }
+        ]);
+        expect(rows).toHaveLength(4);
         expect(within(rows[0]).getByText('Мука')).toBeTruthy();
-        expect(within(rows[0]).getByText('250 гр')).toBeTruthy();
-        expect(within(rows[1]).getByText('1,5 кг')).toBeTruthy();
-        expect(within(rows[2]).getByText('1 шт')).toBeTruthy();
+        expect(rows.map(row => [valueColumns(row).quantity.textContent, valueColumns(row).unit.textContent]))
+            .toEqual([['250', 'гр'], ['0,5', 'с/л'], ['1234,5', 'ч\\л'], ['1', 'шт']]);
+        expect(within(rows[0]).queryByText('250 гр')).toBeNull();
+        const { quantity, unit } = valueColumns(rows[0]);
+        expect(quantity.contains(unit) || unit.contains(quantity)).toBe(false);
     });
-    it('UI-009 bounds a long amount so it cannot squeeze the name, and keeps it fully readable', async () => {
-        const unit = 'очень-длинная-единица-измерения';
-        const dialog = await openDetail(makeRecipe({ ingredients: [{ id: 'i1', name: 'Мука', quantity: 2, unit }] }));
-        const amount = within(dialog).getByText(`2 ${unit}`);
-        expect(amount.className).toContain('max-w-[50%]');
-        expect(amount.className).toContain('truncate');
-        expect(amount.className).not.toContain('shrink-0');
-        expect(amount.getAttribute('title')).toBe(`2 ${unit}`);
+    it('UI-020 UI-021 UI-025 UI-026 UI-029 gives both columns a fixed 49px right-aligned one-line box with a 4px gap', async () => {
+        const rows = await ingredientRows([{ id: 'i1', name: 'Мука', quantity: 250, unit: 'гр' }]);
+        const { quantity, unit } = valueColumns(rows[0]);
+        for (const column of [quantity, unit]) {
+            expect(column.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-[49px]', 'shrink-0', 'truncate', 'text-right']));
+            expect(column.className).not.toMatch(/(^|\s)(sm|md|lg):/);
+        }
+        const values = quantity.parentElement as HTMLElement;
+        expect(unit.parentElement).toBe(values);
+        expect(values.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'shrink-0', 'gap-1', 'text-muted-foreground']));
+        expect(values.parentElement).toBe(rows[0]);
+        expect(rows[0].className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'gap-2', 'pl-3', 'text-sm/5']));
+        expect(rows[0].className).not.toMatch(/(^|\s)(sm|md|lg):/);
+    });
+    it('UI-025 keeps a long value inside its column with the full text as title', async () => {
+        const rows = await ingredientRows([{ id: 'i1', name: 'Мука', quantity: 250, unit: 'столовая ложка' }]);
+        const { quantity, unit } = valueColumns(rows[0]);
+        expect(unit.textContent).toBe('столовая ложка');
+        expect(unit.getAttribute('title')).toBe('столовая ложка');
+        expect(quantity.getAttribute('title')).toBe('250');
+    });
+    it('UI-024 UI-028 keeps an empty unit column without title and reads the row as separate words', async () => {
+        const rows = await ingredientRows([
+            { id: 'i1', name: 'Паста', quantity: 250, unit: 'гр' },
+            { id: 'i2', name: 'Соль', quantity: 2, unit: '' }
+        ]);
+        const { quantity, unit } = valueColumns(rows[1]);
+        expect(quantity.textContent).toBe('2');
+        expect(unit.textContent).toBe('');
+        expect(unit.hasAttribute('title')).toBe(false);
+        expect(unit.className.split(/\s+/)).toContain('w-[49px]');
+        expect(rows.map(rowText)).toEqual(['Паста 250 гр', 'Соль 2']);
     });
     it('UI-003 uses the stock ghost hover for Назад', async () => {
         const dialog = await openDetail();
