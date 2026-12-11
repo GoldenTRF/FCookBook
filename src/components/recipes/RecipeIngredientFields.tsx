@@ -1,13 +1,13 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { INGREDIENT_NAME_MAX_LENGTH, INGREDIENT_QUANTITY_MAX_LENGTH } from '@/lib/recipe-rules';
 import { cn } from '@/lib/utils';
 import { changeQuantityText, describedBy, emptyIngredient, insertQuantityText, isEmptyIngredient, nextKey } from './recipe-form-model';
 import type { IngredientRowValue, RowError } from './recipe-form-model';
-import { CharacterCounter, fieldClass, FieldError, textFieldClass } from './recipe-field';
+import { AddRowButton, CharacterCounter, fieldClass, FieldError, textFieldClass } from './recipe-field';
 import { UnitSelect } from './RecipePickers';
 
 const wideQuery = '(min-width: 640px)';
@@ -105,9 +105,6 @@ export function RecipeIngredientFields({ rows, onRowsChange, onRowEdited, error,
                 {rowError?.messages.map((message, number) => <FieldError key={message} id={messageIds[number]}>{message}</FieldError>)}
             </div>;
         })}</div>
-        <button type="button" onClick={add}
-            className="inline-flex h-11 items-center gap-2 self-start px-4 text-sm/5 text-foreground transition-colors hover:text-primary disabled:opacity-50">
-            Добавить ингредиент<Plus aria-hidden="true" className="size-5" />
-        </button>
+        <AddRowButton onClick={add}>Добавить ингредиент</AddRowButton>
     </div>;
 }

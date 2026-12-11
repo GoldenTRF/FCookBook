@@ -18,7 +18,7 @@ import { recipeScopes } from './recipe-scope';
 import type { RecipeScope } from './recipe-scope';
 
 const sidePadding = recipeDialogSidePadding;
-const sectionHeading = 'text-sm/5 font-medium';
+const sectionHeading = 'text-sm/5 font-medium text-muted-foreground';
 // Page block in the content area (recipe-page UI-001..UI-003): edge to edge below `sm`, cancelling the `main` padding
 // (`p-5`) and filling the viewport under the app top bar (69px: 12px padding twice, 44px content, 1px border); from
 // `sm` a bordered, rounded, shadowless block at the container width that hugs its content. Depends on the top bar
@@ -184,7 +184,7 @@ function RecipeContent({ recipe }: { recipe: Recipe }) {
     // Groups are personal: shown only to the recipe's creator, administrators included (recipe-groups UI-051, ADR 0014).
     const own = recipe.created_by !== null && recipe.created_by === profile?.id;
     return <Body><div className="flex flex-col gap-5">
-        <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={`${sectionHeading} text-muted-foreground`}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
+        <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={sectionHeading}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
         {own && <section aria-label="Группы" className="flex flex-col gap-2"><h2 className={sectionHeading}>Группы</h2>{recipe.groups.length > 0
             ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
         <section aria-label="Категории" className="flex flex-col gap-2"><h2 className={sectionHeading}>Категории</h2><NamePills items={recipe.categories} /></section>
@@ -249,7 +249,7 @@ function DeleteRecipe({ recipe, open, onOpenChange, onDeleted, returnFocus }: De
             {/* Opened from the menu, which has already unmounted: focus goes back to its trigger (UI-014). */}
             <AlertDialog.Content onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }} className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto rounded-3xl border bg-card p-6 text-card-foreground shadow-xl">
                 <AlertDialog.Title className="break-words text-xl font-semibold">Удалить «{recipe.title}»?</AlertDialog.Title>
-                <AlertDialog.Description className="text-sm text-muted-foreground">Рецепт будет удалён. Общие ингредиенты останутся доступны.</AlertDialog.Description>
+                <AlertDialog.Description className="text-sm text-muted-foreground">Рецепт будет удалён, вы уверены?</AlertDialog.Description>
                 {error && <p role="alert" className="text-sm text-destructive">Не удалось удалить рецепт. Попробуйте ещё раз.</p>}
                 <div className="flex justify-between gap-3"><AlertDialog.Cancel asChild><Button variant="outline" disabled={busy}>Отмена</Button></AlertDialog.Cancel><Button variant="destructive" disabled={busy} onClick={() => void remove()}>Удалить</Button></div>
                 {busy && <p role="status">Удаление…</p>}

@@ -346,7 +346,7 @@ describe('recipe detail V2', () => {
         const dialog = await openDetail(); const user = userEvent.setup();
         await chooseRecipeAction(user, dialog, 'Удалить');
         const confirmation = await screen.findByRole('alertdialog', { name: 'Удалить «Пирог»?' });
-        expect(within(confirmation).getByText('Рецепт будет удалён. Общие ингредиенты останутся доступны.')).toBeTruthy();
+        expect(within(confirmation).getByText('Рецепт будет удалён, вы уверены?')).toBeTruthy();
         expect(confirmation.className).toContain('rounded-3xl');
     });
     it('UI-003 and UI-004 keep Назад with a hidden chevron and a wrapping title', async () => {

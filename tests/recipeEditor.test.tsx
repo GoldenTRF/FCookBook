@@ -52,7 +52,7 @@ const editPath = `/recipes/${recipeId}/edit`;
 const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
 const editDialog = () => screen.findByRole('dialog', { name: 'Редактировать блюдо' });
 const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
-const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' });
+const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Описание' });
 // Issue #55: one bordered frame around the description tabs, toolbar and textarea (or preview).
 const descriptionFrame = () => screen.getByRole('tablist').closest<HTMLElement>('[data-slot="markdown-field"]');
 const categoryTrigger = () => screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ });
@@ -96,6 +96,9 @@ async function chooseUnit(user: User, row: number, unit: string) {
     await user.click(await screen.findByRole('menuitemradio', { name: unit }));
 }
 // Issue #55 (corrected UI-029, UI-040 tab order): the "Текст" tab and the formatting toolbar precede the textarea.
+// Issue #112: the helper text is a link inside the helper paragraph, which carries the id.
+const markdownHelper = () => screen.getByText('Поддерживается Markdown').closest('p')!;
+const markdownGuideLink = () => screen.getByRole('link', { name: 'Поддерживается Markdown' });
 async function tabToDescription(user: User) {
     await user.tab(); await user.tab(); await user.tab();
 }
@@ -282,7 +285,7 @@ describe('create dish V2 fields', () => {
         open(); await createDialog();
         const description = descriptionInput();
         expect(description.tagName).toBe('TEXTAREA');
-        expect(description.placeholder).toBe('Расскажите о блюде');
+        expect(description.placeholder).toBe('Расскажите о блюде и как его готовить');
         expect(description.getAttribute('aria-required')).toBeNull();
     });
     it('UI-007 UI-021 uses the V2 field look and action bar buttons', async () => {
@@ -466,6 +469,53 @@ describe('create dish V2 ingredients', () => {
         expect(add.lastElementChild?.tagName.toLowerCase()).toBe('svg');
         expect(add.lastElementChild?.getAttribute('aria-hidden')).toBe('true');
         expect(add.textContent).toBe('Добавить ингредиент');
+    });
+    it('#111 styles "Добавить ссылку" like "Добавить ингредиент", with a trailing plus', async () => {
+        open(); const dialog = await createDialog();
+        const ingredient = within(dialog).getByRole('button', { name: 'Добавить ингредиент' });
+        const link = within(dialog).getByRole('button', { name: 'Добавить ссылку' });
+        expect(link.getAttribute('data-variant')).toBeNull();
+        expect(link.className).toBe(ingredient.className);
+        expect(link.textContent).toBe('Добавить ссылку');
+        expect(link.lastElementChild?.tagName.toLowerCase()).toBe('svg');
+        expect(link.lastElementChild?.getAttribute('aria-hidden')).toBe('true');
+        expect(link.lastElementChild?.getAttribute('class')).toBe(ingredient.lastElementChild?.getAttribute('class'));
+    });
+    it('#111 keeps the add-link gap as small as the add-ingredient gap, and pairs 16px apart (class contract)', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        const ingredient = within(dialog).getByRole('button', { name: 'Добавить ингредиент' });
+        const link = within(dialog).getByRole('button', { name: 'Добавить ссылку' });
+        expect(classList(ingredient.parentElement!)).toContain('gap-2');
+        expect(classList(link.parentElement!)).toContain('gap-2');
+        expect(classList(link.parentElement!)).not.toContain('gap-4');
+        await user.click(link);
+        await user.type(within(dialog).getByRole('textbox', { name: 'Ссылка на рецепт' }), 'https://example.test/a');
+        await user.click(link);
+        const pairs = within(dialog).getAllByRole('textbox', { name: /^Ссылка на рецепт/ })
+            .map(input => input.closest('[data-slot="recipe-link-pair"]')!.parentElement!);
+        expect(pairs[0].parentElement).toBe(pairs[1].parentElement);
+        expect(classList(pairs[0].parentElement!)).toContain('gap-4');
+    });
+    it('#112 links the Markdown helper to the cheat sheet in a new tab, underlined in the helper colour', async () => {
+        open(); const dialog = await createDialog();
+        const guide = within(dialog).getByRole('link', { name: 'Поддерживается Markdown' });
+        expect(guide.getAttribute('href')).toBe('https://www.markdownguide.org/cheat-sheet/');
+        expect(guide.getAttribute('target')).toBe('_blank');
+        expect(guide.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(classList(guide)).toEqual(expect.arrayContaining(['underline', 'hover:no-underline']));
+        // A 10x10 decorative question-mark-in-a-circle icon precedes the text and inherits its colour.
+        const icon = guide.firstElementChild;
+        expect(icon?.tagName.toLowerCase()).toBe('svg');
+        expect(icon?.getAttribute('aria-hidden')).toBe('true');
+        expect(icon?.getAttribute('class')).toMatch(/\blucide-circle-(help|question-mark)\b/);
+        expect(icon?.getAttribute('class')).toContain('size-2.5');
+        expect(icon?.getAttribute('class')).not.toMatch(/\btext-/);
+        expect(guide.textContent).toBe('Поддерживается Markdown');
+        // Same colour as the helper: the link sets no colour of its own and inherits the muted helper text.
+        expect(guide.className).not.toMatch(/\btext-/);
+        expect(classList(guide.closest('p')!)).toContain('text-muted-foreground');
+        expect(describedIds(descriptionInput())).toContain(guide.closest('p')!.id);
     });
     it('UI-014 names row controls by position and tabs name, quantity, unit, remove in order', async () => {
         open(); const user = userEvent.setup();
@@ -661,7 +711,6 @@ describe('create dish V2 links', () => {
         open(); const user = userEvent.setup();
         await createDialog();
         const add = screen.getByRole('button', { name: 'Добавить ссылку' });
-        expect(add.getAttribute('data-variant')).toBe('dashed');
         await user.click(add);
         expect(screen.getAllByRole('textbox', { name: /^Ссылка на рецепт/ })).toHaveLength(1);
         expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт' }));
@@ -906,7 +955,9 @@ describe('create dish V2 validation and saving', () => {
         await waitFor(() => expect(document.activeElement).toBe(titleInput()));
         await user.keyboard('Суп');
         await tabToDescription(user); await user.keyboard('Горячий');
-        // recipe-groups UI-065: the groups trigger sits between the description and the category trigger.
+        // recipe-groups UI-065: the groups trigger sits between the description and the category trigger;
+        // issue #112: the Markdown guide link under the description comes first.
+        await user.tab(); expect(document.activeElement).toBe(markdownGuideLink());
         await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
         await user.keyboard('{Enter}');
@@ -1208,11 +1259,13 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         open(editPath); const user = userEvent.setup();
         const dialog = await editDialog();
         await waitFor(() => expect(descriptionInput().value).toHaveLength(1001));
-        const helper = within(dialog).getByText('Поддерживается Markdown');
+        const helper = within(dialog).getByText('Поддерживается Markdown').closest('p')!;
         expect(describedIds(descriptionInput())).toContain(helper.id);
         expect(precedes(descriptionInput(), helper)).toBe(true);
         expect(classList(helper)).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
-        expect(within(dialog).getByText('Краткое описание')).toBeTruthy();
+        expect(helper.querySelector('a')).toBe(within(dialog).getByRole('link', { name: 'Поддерживается Markdown' }));
+        expect(within(dialog).getByText('Описание')).toBeTruthy();
+        expect(within(dialog).queryByText('Краткое описание')).toBeNull();
         await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
         const error = await within(dialog).findByText('Описание слишком длинное.');
         expect(precedes(helper, error)).toBe(true);
@@ -1363,11 +1416,11 @@ describe('issue #55 Markdown controls', () => {
         await typeDescription(user, 'Паста **с томатами**');
         await user.click(previewTab());
         expect(previewTab().getAttribute('aria-selected')).toBe('true');
-        expect(screen.queryByRole('textbox', { name: 'Краткое описание' })).toBeNull();
+        expect(screen.queryByRole('textbox', { name: 'Описание' })).toBeNull();
         await user.click(textTab());
         expect(descriptionInput().value).toBe('Паста **с томатами**');
         expect(descriptionInput().id).toBe('recipe-description');
-        expect(describedIds(descriptionInput())).toContain(screen.getByText('Поддерживается Markdown').id);
+        expect(describedIds(descriptionInput())).toContain(markdownHelper().id);
         expect(descriptionInput().getAttribute('aria-invalid')).toBe('false');
     });
     it('M-02 previews the current description with the detail Markdown renderer inside a scrolling panel', async () => {
@@ -1530,6 +1583,7 @@ describe('issue #55 Markdown controls', () => {
         await user.tab(); expect(document.activeElement).toBe(textTab());
         await user.tab(); expect(formatToolbar()?.contains(document.activeElement)).toBe(true);
         await user.tab(); expect(document.activeElement).toBe(descriptionInput());
+        await user.tab(); expect(document.activeElement).toBe(markdownGuideLink());
         await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
         textTab().focus();
@@ -1599,7 +1653,7 @@ describe('issue #55 Markdown controls', () => {
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await within(dialog).findByRole('button', { name: 'Сохранение…' });
         expect(previewTab().getAttribute('aria-selected')).toBe('true');
-        expect(screen.queryByRole('textbox', { name: 'Краткое описание' })).toBeNull();
+        expect(screen.queryByRole('textbox', { name: 'Описание' })).toBeNull();
         expect(frameLooksDisabled()).toBe(true);
         await act(async () => pending.resolve(makeRecipe()));
         await expectListWithToast('Успешно создано');
@@ -1629,8 +1683,8 @@ describe('issue #55 Markdown controls', () => {
         for (const control of [textTab(), previewTab(), ...formatButtonNames.map(formatButton)]) {
             expect(classList(control).some(name => ['size-8', 'h-8'].includes(name))).toBe(true);
         }
-        expect(screen.getByText('Поддерживается Markdown').parentElement?.contains(frame)).toBe(true);
-        expect(precedes(frame, screen.getByText('Поддерживается Markdown'))).toBe(true);
+        expect(markdownHelper().parentElement?.contains(frame)).toBe(true);
+        expect(precedes(frame, markdownHelper())).toBe(true);
     });
 });
 

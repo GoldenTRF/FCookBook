@@ -2,6 +2,7 @@ import { canModifyRecipe } from './recipe-state';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { flushSync } from 'react-dom';
+import { CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
@@ -20,6 +21,8 @@ import { RecipeIngredientFields } from './RecipeIngredientFields';
 import { RecipeLinkFields } from './RecipeLinkFields';
 import { RecipePhotoField } from './RecipePhotoField';
 
+// Issue #112: the Markdown helper under the description links to this cheat sheet.
+const MARKDOWN_GUIDE_URL = 'https://www.markdownguide.org/cheat-sheet/';
 /** Success notice when the recipe was saved but its photo change was not (ADR 0015 "Flows"). */
 const photoNotSavedNotice = 'Рецепт сохранён, но фото не загружено';
 
@@ -137,13 +140,17 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             </div>
             <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="recipe-description" aside={<CharacterCounter id="recipe-description-counter" value={description}
-                    limit={RECIPE_DESCRIPTION_MAX_LENGTH} shown={focused === 'description'} />}>Краткое описание</FieldLabel>
-                <MarkdownField id="recipe-description" value={description} placeholder="Расскажите о блюде" tab={descriptionTab} onTabChange={setDescriptionTab}
+                    limit={RECIPE_DESCRIPTION_MAX_LENGTH} shown={focused === 'description'} />}>Описание</FieldLabel>
+                <MarkdownField id="recipe-description" value={description} placeholder="Расскажите о блюде и как его готовить" tab={descriptionTab} onTabChange={setDescriptionTab}
                     maxLength={RECIPE_DESCRIPTION_MAX_LENGTH} onFocus={() => setFocused('description')} onBlur={() => setFocused(null)}
                     onValueChange={value => { setDescription(value); setErrors(current => ({ ...current, description: undefined })); }}
                     aria-invalid={Boolean(errors.description)} aria-describedby={describedBy(
                         errors.description && 'recipe-description-error', 'recipe-description-hint', focused === 'description' && 'recipe-description-counter')} />
-                <p id="recipe-description-hint" className="text-xs text-muted-foreground">Поддерживается Markdown</p>
+                <p id="recipe-description-hint" className="text-xs text-muted-foreground">
+                    <a href={MARKDOWN_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2 hover:no-underline">
+                        <CircleHelp aria-hidden="true" className="size-2.5 shrink-0" />Поддерживается Markdown
+                    </a>
+                </p>
                 {errors.description && <FieldError id="recipe-description-error">{errors.description}</FieldError>}
             </div>
             {showGroups && <div role="group" aria-labelledby="recipe-groups-label" className="flex flex-col gap-2">

@@ -90,6 +90,15 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
         expect(within(block).getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
             .toEqual(['Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
     });
+    it('#98 colours every section heading like the "Описание" heading', async () => {
+        open(`/my-recipes/${recipeId}`);
+        const block = await page('Пирог');
+        const headings = within(block).getAllByRole('heading', { level: 2 });
+        const reference = within(block).getByRole('heading', { level: 2, name: 'Описание' }).className;
+        expect(reference).toContain('text-muted-foreground');
+        expect(headings.map(heading => [heading.textContent, heading.className]))
+            .toEqual(headings.map(heading => [heading.textContent, reference]));
+    });
     it('UI-012 moves focus to the title after opening a card', async () => {
         const user = userEvent.setup();
         const block = await openFromCard(user, '/recipes');
@@ -200,7 +209,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
     it('reads the recipe once for a directly opened edit dialog and prefills it from the page data', async () => {
         open(`/recipes/${recipeId}/edit`);
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
-        expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' }).value).toBe('Семейный рецепт');
+        expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Описание' }).value).toBe('Семейный рецепт');
         expect(service.getRecipe).toHaveBeenCalledExactlyOnceWith(recipeId);
     });
     it('reads the recipe once for page → Изменить → save and shows the saved data', async () => {

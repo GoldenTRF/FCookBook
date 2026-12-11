@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { LINK_LABEL_MAX_LENGTH } from '@/lib/recipe-rules';
 import { describedBy, emptyLink, isEmptyLink, linkUrlError, nextKey } from './recipe-form-model';
 import type { LinkError, LinkRowValue } from './recipe-form-model';
-import { CharacterCounter, FieldError, FieldLabel, textFieldClass } from './recipe-field';
+import { AddRowButton, CharacterCounter, FieldError, FieldLabel, textFieldClass } from './recipe-field';
 
 /** Link pairs (UI-019, UI-020): at least one pair, two columns from `sm`, add and remove controls. */
 export function RecipeLinkFields({ links, onLinksChange, onLinkError, errors }: {
@@ -48,8 +48,9 @@ export function RecipeLinkFields({ links, onLinksChange, onLinkError, errors }: 
         const target = remaining[index] ?? remaining[index - 1];
         if (target) focusUrl(target.key);
     }
-    return <div className="flex flex-col gap-4">
-        {links.map((link, index) => {
+    // Issue #111: pairs stay 16px apart; the add button sits 8px below them, like «Добавить ингредиент».
+    return <div className="flex flex-col gap-2">
+        {links.length > 0 && <div className="flex flex-col gap-4">{links.map((link, index) => {
             const position = several ? ` ${index + 1}` : '';
             const error = errors[link.key];
             const labelId = `recipe-link-label-${link.key}`;
@@ -70,8 +71,8 @@ export function RecipeLinkFields({ links, onLinksChange, onLinkError, errors }: 
                     onClick={() => remove(link.key)}
                     className="self-start rounded-[5px] px-4 text-[13px]/[22px]">Удалить ссылку</Button>}
             </div>;
-        })}
-        <Button type="button" variant="dashed" onClick={add} className="h-auto min-h-11 self-start rounded-[5px] px-6 py-2.5 text-[13px]/[22px]">Добавить ссылку</Button>
+        })}</div>}
+        <AddRowButton onClick={add}>Добавить ссылку</AddRowButton>
     </div>;
 }
 function LinkInput({ id, label, position, error, onChange, inputRef, counter, counterId, ...props }: {

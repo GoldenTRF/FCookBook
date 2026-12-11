@@ -120,6 +120,17 @@ Owner decisions of 2026-12-11. No Figma design. Every «Группы» multisele
 - GC-04 Мои рецепты filter: the count is the number of the user's recipes in the page's listing that belong to the group, computed in the browser from the group IDs the listing already holds. No additional request. It follows each re-read of the listing (create, edit, delete) and ignores the category filter and the group selection.
 - GC-05 No schema, authorization or service change.
 
+### Recipe form and recipe page clean-up (issues #87, #98, #104, #111, #112)
+
+Owner decisions of 2026-12-11. No Figma design. They supersede only the named points of the frozen UI specs; everything else in them stays in force.
+
+- CU-01 (#104) The description field of the create and edit dialogs is labelled «Описание» (was «Краткое описание»); its accessible name follows. Its placeholder is «Расскажите о блюде и как его готовить» (was «Расскажите о блюде»). Supersedes the label and placeholder in create-dish-v2 UI-006/UI-009, create-dish-v2-v3 UI-043 and recipe-groups UI-052.
+- CU-02 (#98) Every section heading on the recipe page («Описание», «Группы», «Категории», «Ингредиенты», «Ссылки») uses the look of the «Описание» heading: 14/20 medium, `--muted-foreground`. Supersedes the foreground heading colour in dish-detail-v2 UI-008..UI-010 and recipe-groups UI-062.
+- CU-03 (#111) «Добавить ссылку» has the same look as «Добавить ингредиент»: a borderless text button with a trailing plus icon, 44px high (create-dish-v2 UI-017). Both use one shared component. The gap between the last link pair and the button is 8px, as between the last ingredient row and «Добавить ингредиент»; link pairs stay 16px apart. Behaviour (create-dish-v2 UI-020) is unchanged. Supersedes the dashed ghost button of create-dish-v2 UI-020.
+- CU-04 (#87) The delete confirmation text is «Рецепт будет удалён, вы уверены?» (was «Рецепт будет удалён. Общие ингредиенты останутся доступны.»). Title, buttons and behaviour are unchanged.
+- CU-05 (#112) The helper «Поддерживается Markdown» under the description is a link in the helper's own colour and size (12/16, `--muted-foreground`), underlined at rest and not underlined on hover, preceded by a decorative 10x10 question-mark-in-a-circle icon in the same colour, to https://www.markdownguide.org/cheat-sheet/. It opens in a new tab (`noopener noreferrer`) so the open form keeps its draft. The helper paragraph stays in the description's `aria-describedby`. The link is a Tab stop between the description textarea and the groups trigger (amends the tab order of create-dish-v2 UI-029 as corrected by issue #55 and recipe-groups UI-065). Supersedes the plain helper text of create-dish-v2-v3 UI-043.
+- CU-06 No data, authorization or service change.
+
 ## Engineering/operations
 
 - Simple, secure, maintainable, inexpensive. Supabase and static Cloudflare hosting; no separate server without demonstrated need.
