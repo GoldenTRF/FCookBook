@@ -106,7 +106,7 @@ function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, 
             return <button type="button" role="option" aria-selected={active} aria-describedby={count === undefined ? undefined : countId} key={option.id} onClick={() => onToggle(option)}
                 autoFocus={index === 0} className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', active && 'text-foreground')}>
                 <span aria-hidden="true" className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-full border',
-                    active ? 'border-primary bg-primary' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
+                    active ? 'border-option-selected bg-option-selected' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
                 {option.name}
                 {/* GC-01, GC-02: the name stays the accessible name; the count is announced as the description in words. */}
                 {count !== undefined && <><span id={countId} hidden>{formatRecipeCount(count)}</span>
@@ -129,8 +129,10 @@ export function UnitSelect({ value, stored, onChange, label }: { value: string; 
         </DropdownMenuTrigger>
         <DropdownMenuContent className={cn(menuClass, 'min-w-0 ring-0')}>
             <DropdownMenuPrimitive.RadioGroup value={value} onValueChange={onChange}>
+                {/* Issue #85: the selected unit keeps the option-selected green, also while hovered or highlighted (stacked
+                    variants outrank the plain hover text); the hover fill is the ordinary item's. */}
                 {units.map(unit => <DropdownMenuPrimitive.RadioItem key={unit} value={unit}
-                    className={cn(optionClass, 'cursor-default justify-center px-2 select-none data-[highlighted]:bg-background data-[highlighted]:text-foreground data-[state=checked]:text-primary')}>
+                    className={cn(optionClass, 'cursor-default justify-center px-2 select-none data-[highlighted]:bg-background data-[highlighted]:text-foreground data-[state=checked]:text-option-selected data-[state=checked]:data-[highlighted]:text-option-selected data-[state=checked]:hover:text-option-selected')}>
                     {unit}
                 </DropdownMenuPrimitive.RadioItem>)}
             </DropdownMenuPrimitive.RadioGroup>

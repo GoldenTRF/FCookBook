@@ -389,6 +389,22 @@ describe('create dish V2 field states', () => {
         await screen.findByRole('menuitemradio', { name: 'гр' });
         expect(trigger.getAttribute('data-state')).toBe('open');
     });
+    it('issue #85 unit option: selected text is the option-selected green, also while hovered over the hover fill', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        unitTrigger(1).focus();
+        await user.keyboard('{Enter}');
+        const selected = await screen.findByRole('menuitemradio', { name: 'шт' });
+        const other = screen.getByRole('menuitemradio', { name: 'гр' });
+        expect(selected.getAttribute('aria-checked')).toBe('true');
+        // Selected: option-selected text. Selected + hover: the same text (a stacked variant outranks the plain hover text)
+        // over the ordinary item hover fill.
+        expect(classList(selected)).toEqual(expect.arrayContaining([
+            'data-[state=checked]:text-option-selected', 'data-[state=checked]:data-[highlighted]:text-option-selected',
+            'data-[state=checked]:hover:text-option-selected', 'data-[highlighted]:bg-background', 'hover:bg-background']));
+        expect(classList(selected).filter(name => /text-primary/.test(name))).toEqual([]);
+        expect(classList(other)).toEqual(classList(selected));
+    });
 });
 
 describe('create dish V2 categories', () => {
@@ -419,6 +435,18 @@ describe('create dish V2 categories', () => {
         await user.click(within(listbox).getByRole('option', { name: 'Первое' }));
         expect(within(listbox).getByRole('option', { name: 'Первое' }).getAttribute('aria-selected')).toBe('false');
         expect(screen.getByRole('button', { name: 'Категория, выбрано: 1' })).toBeTruthy();
+    });
+    it('issue #85 selected option radio uses the option-selected color', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await user.click(categoryTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        await user.click(within(listbox).getByRole('option', { name: 'Второе' }));
+        const radio = (name: string) => within(listbox).getByRole('option', { name }).querySelector('[aria-hidden="true"]')!;
+        expect(classList(radio('Второе'))).toEqual(expect.arrayContaining(['border-option-selected', 'bg-option-selected']));
+        expect(classList(radio('Второе')).filter(name => /(border|bg)-primary$/.test(name))).toEqual([]);
+        expect(classList(radio('Первое'))).toContain('border-current');
+        expect(classList(radio('Первое')).filter(name => name.includes('option-selected'))).toEqual([]);
     });
     it('UI-012 supports arrows and Space, and Escape closes the menu back to the trigger', async () => {
         open(); const user = userEvent.setup();
