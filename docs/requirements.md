@@ -110,6 +110,16 @@ Owner decisions of 2026-12-10, recorded in the [ADR 0014 amendment for group man
 - GM-11 Saving a recipe with a group that was deleted meanwhile shows «Одна из выбранных групп удалена. Выберите группы заново.» and keeps the form open.
 - GM-12 Mobile and desktop are equally supported: the dialog fits a 360px screen without horizontal scrolling, and every action works by keyboard and touch.
 
+### Group recipe counts in group selectors (issue #89)
+
+Owner decisions of 2026-12-11. No Figma design. Every «Группы» multiselect shows, in each group option, how many recipes the group holds. Categories get no count.
+
+- GC-01 Each group option shows its recipe count as a bare number at the right end of the option. It is styled like the selected-count of the multiselect trigger (text size, weight and colour) and keeps the existing option layout, wrapping and states.
+- GC-02 The option's accessible name stays the group name; the count is announced as the option's description in the GM-02 form («3 рецепта», Russian plural forms).
+- GC-03 Recipe form: the count is the stored number of recipes in the group, read with the groups each time the menu opens (the group summaries read of the «Мои группы» dialog). Selecting or clearing a group in the unsaved form does not change it. Loading, error, empty and GM-11 behaviour are unchanged.
+- GC-04 Мои рецепты filter: the count is the number of the user's recipes in the page's listing that belong to the group, computed in the browser from the group IDs the listing already holds. No additional request. It follows each re-read of the listing (create, edit, delete) and ignores the category filter and the group selection.
+- GC-05 No schema, authorization or service change.
+
 ## Engineering/operations
 
 - Simple, secure, maintainable, inexpensive. Supabase and static Cloudflare hosting; no separate server without demonstrated need.

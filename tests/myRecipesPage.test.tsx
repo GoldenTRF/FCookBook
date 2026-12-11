@@ -332,7 +332,8 @@ describe('My Recipes groups filter (issue #91)', () => {
         open(); const user = userEvent.setup();
         await user.click(await findTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Группы' });
-        expect(within(listbox).getAllByRole('option').map(item => item.textContent)).toEqual(['Любимые', 'Попробую']);
+        // Issue #89 GC-02: the accessible names stay the group names; the counts are descriptions.
+        expect(within(listbox).getAllByRole('option')).toEqual(['Любимые', 'Попробую'].map(name => within(listbox).getByRole('option', { name })));
         await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
         expect(titles()).toEqual(['Альфа', 'Бета']);
         await user.click(within(listbox).getByRole('option', { name: 'Попробую' }));
@@ -509,6 +510,7 @@ describe('My Recipes groups filter (issue #91)', () => {
     it('UI-010 drops a recipe from the filtered list after an edit removes it from the selected group', async () => {
         const edited = makeMyRecipe({ created_by: creatorId, group_ids: [favourite.id], groups: [favourite] });
         service.listRecipesByCreator.mockResolvedValue([edited]);
+        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1 }, { ...later, recipe_count: 0 }]);
         service.getRecipe.mockResolvedValue(edited);
         store([favourite.id]);
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
@@ -860,5 +862,106 @@ describe('Recipe group management on My Recipes', () => {
         expect(service.listGroups).toHaveBeenCalledTimes(1);
         expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
         expect(document.activeElement).toBe(await settings());
+    });
+});
+
+// docs/requirements.md "Group recipe counts in group selectors (issue #89)" GC-01, GC-02, GC-04 in the My Recipes filter.
+describe('group recipe counts in the My Recipes filter (issue #89)', () => {
+    const [breakfast, lunch] = categories;
+    const favourite: RecipeGroup = { id: 'group-favourite', name: 'Любимые' };
+    const later: RecipeGroup = { id: 'group-later', name: 'Попробую' };
+    const unused: RecipeGroup = { id: 'group-unused', name: 'Пусто' };
+    const alpha = makeMyRecipe({ id: 'alpha', title: 'Альфа', created_by: creatorId, categories: [breakfast], group_ids: [favourite.id] });
+    const beta = makeMyRecipe({ id: 'beta', title: 'Бета', created_by: creatorId, categories: [lunch], group_ids: [later.id, favourite.id] });
+    const gamma = makeMyRecipe({ id: 'gamma', title: 'Гамма', created_by: creatorId, categories: [lunch], group_ids: [] });
+    const groupsName = /^Группы, выбрано: \d+$/;
+    const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+        .map(id => document.getElementById(id)?.textContent);
+    // The count is the last element of the option, after the selection dot and the name.
+    const counts = (listbox: HTMLElement) => within(listbox).getAllByRole('option').map(option => option.lastElementChild?.textContent);
+    async function openGroups(user: User) {
+        await user.click(await main().findByRole('button', { name: groupsName }));
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        await within(listbox).findAllByRole('option');
+        return listbox;
+    }
+    async function closeMenu(user: User) {
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    }
+    beforeEach(() => {
+        service.listRecipesByCreator.mockResolvedValue([alpha, beta, gamma]);
+        service.listGroups.mockResolvedValue([favourite, later, unused]);
+    });
+
+    it('GC-01 GC-02 GC-04 counts the listed recipes of each group, 0 for an empty group, without another request', async () => {
+        open(); const user = userEvent.setup();
+        const listbox = await openGroups(user);
+        const options = [favourite, later, unused].map(({ name }) => within(listbox).getByRole('option', { name }));
+        expect(within(listbox).getAllByRole('option')).toEqual(options);
+        expect(counts(listbox)).toEqual(['2', '1', '0']);
+        expect(options.map(option => describedText(option))).toEqual([['2 рецепта'], ['1 рецепт'], ['0 рецептов']]);
+        for (const option of options) {
+            const count = option.lastElementChild;
+            expect(count?.getAttribute('aria-hidden')).toBe('true');
+            expect(count?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['ml-auto', 'shrink-0', 'text-xs', 'font-medium', 'text-muted-foreground']));
+        }
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+        expect(service.listGroupSummaries).not.toHaveBeenCalled();
+        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
+    });
+    it('GC-04 ignores the category filter and the group selection', async () => {
+        open(); const user = userEvent.setup();
+        await user.click(await main().findByRole('button', { name: /^Категории, выбрано: \d+$/ }));
+        await user.click(await screen.findByRole('option', { name: breakfast.name }));
+        await closeMenu(user);
+        expect(main().queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual(['Альфа']);
+        const listbox = await openGroups(user);
+        expect(counts(listbox)).toEqual(['2', '1', '0']);
+        await user.click(within(listbox).getByRole('option', { name: 'Попробую' }));
+        expect(counts(listbox)).toEqual(['2', '1', '0']);
+    });
+    it('GC-01 shows no count in the category filter options', async () => {
+        open(); const user = userEvent.setup();
+        await user.click(await main().findByRole('button', { name: /^Категории, выбрано: \d+$/ }));
+        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(({ name }) => name));
+        for (const option of within(listbox).getAllByRole('option')) expect(option.hasAttribute('aria-describedby')).toBe(false);
+    });
+    it('GC-04 follows the re-read of the listing after a created recipe without reading the groups again', async () => {
+        open('/my-recipes/new'); const user = userEvent.setup();
+        await fillRequired(user);
+        const created = makeMyRecipe({ id: 'created', title: 'Паста с томатами', created_by: creatorId, group_ids: [unused.id, favourite.id] });
+        service.listRecipesByCreator.mockResolvedValue([alpha, beta, gamma, created]);
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await toast('Успешно создано');
+        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
+        expect(await main().findByRole('link', { name: 'Паста с томатами' })).toBeTruthy();
+        const listbox = await openGroups(user);
+        expect(counts(listbox)).toEqual(['3', '1', '1']);
+        expect(describedText(within(listbox).getByRole('option', { name: 'Любимые' }))).toEqual(['3 рецепта']);
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+        expect(service.listGroupSummaries).not.toHaveBeenCalled();
+    });
+    it('GC-04 follows the re-read of the listing after a deleted recipe without reading the groups again', async () => {
+        service.getRecipe.mockResolvedValue(beta);
+        open(); const user = userEvent.setup();
+        expect(counts(await openGroups(user))).toEqual(['2', '1', '0']);
+        await closeMenu(user);
+        await user.click(main().getByRole('link', { name: 'Бета' }));
+        const detail = await screen.findByRole('article', { name: 'Бета' });
+        service.listRecipesByCreator.mockResolvedValue([alpha, gamma]);
+        await chooseRecipeAction(user, detail, 'Удалить');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
+        await toast('Успешно удалено');
+        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(main().queryByRole('link', { name: 'Бета' })).toBeNull());
+        const listbox = await openGroups(user);
+        expect(counts(listbox)).toEqual(['1', '0', '0']);
+        expect(describedText(within(listbox).getByRole('option', { name: 'Любимые' }))).toEqual(['1 рецепт']);
+        expect(describedText(within(listbox).getByRole('option', { name: 'Попробую' }))).toEqual(['0 рецептов']);
+        expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith('beta', expect.objectContaining({ id: 'beta' }));
+        expect(service.listGroups).toHaveBeenCalledTimes(1);
+        expect(service.listGroupSummaries).not.toHaveBeenCalled();
     });
 });

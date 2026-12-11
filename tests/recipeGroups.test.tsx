@@ -6,7 +6,7 @@ import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { CreateRecipeProvider } from '../src/components/recipes/CreateRecipeProvider';
 import { createRecipeRequest } from '../src/components/recipes/create-recipe-navigation';
 import { recipeService } from '../src/services/recipes';
-import type { RecipeGroup } from '../src/types/recipes';
+import type { RecipeGroup, RecipeGroupSummary } from '../src/types/recipes';
 import { categories, makeRecipe, MockRecipeGroupUnavailableError, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
@@ -18,7 +18,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -31,6 +31,8 @@ const groups: RecipeGroup[] = [
     { id: '00000000-0000-4000-8000-000000000004', name: 'Попробовать' }
 ];
 const [week, favourite] = groups;
+// Issue #89 GC-03: the form menu reads the group summaries; the counts are the stored numbers of recipes per group.
+const summaries: RecipeGroupSummary[] = groups.map((group, index) => ({ ...group, recipe_count: [3, 1, 0, 21][index] }));
 const adminAuth = () => memberAuth({ profile: makeProfile({ id: 'admin-1', role: 'admin' }), isAdmin: true });
 const otherMemberAuth = () => memberAuth({ profile: makeProfile({ id: 'other' }) });
 
@@ -82,6 +84,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue(groups);
+    service.listGroupSummaries.mockResolvedValue(summaries);
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.listRecipesByCreator.mockResolvedValue([]);
     service.getRecipe.mockResolvedValue(makeRecipe());
@@ -103,6 +106,7 @@ describe('recipe groups in the form', () => {
         expect(groupsBlock.parentElement?.className).toContain('gap-4');
         expect(groupsBlock.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2']));
         // The group list is read only when the menu opens.
+        expect(service.listGroupSummaries).not.toHaveBeenCalled();
         expect(service.listGroups).not.toHaveBeenCalled();
     });
     it('UI-053 labels the category block with "Выберите категорию *" and places the error between heading and trigger', async () => {
@@ -168,7 +172,8 @@ describe('recipe groups in the form', () => {
         await user.click(groupsTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Группы' });
         expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
-        expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(['На неделю', 'Любимые', 'Для гостей', 'Попробовать']);
+        // Issue #89 GC-02: the accessible names stay the group names; the counts are descriptions.
+        expect(within(listbox).getAllByRole('option')).toEqual(groups.map(({ name }) => within(listbox).getByRole('option', { name })));
         await user.click(within(listbox).getByRole('option', { name: 'На неделю' }));
         await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
         expect(listbox.isConnected).toBe(true);
@@ -193,8 +198,8 @@ describe('recipe groups in the form', () => {
         expect(within(listbox).getByRole('option', { name: 'Любимые' }).getAttribute('aria-selected')).toBe('true');
     });
     it('UI-057 shows loading, then the read error with a working retry inside the menu', async () => {
-        const pending = deferred<RecipeGroup[]>();
-        service.listGroups.mockReturnValueOnce(pending.promise).mockResolvedValue(groups);
+        const pending = deferred<RecipeGroupSummary[]>();
+        service.listGroupSummaries.mockReturnValueOnce(pending.promise).mockResolvedValue(summaries);
         open(createEntry); const user = userEvent.setup();
         await createDialog();
         await user.click(groupsTrigger());
@@ -205,11 +210,11 @@ describe('recipe groups in the form', () => {
         expect(groupsTrigger().textContent).toBe('Группы0');
         await user.click(screen.getByRole('button', { name: 'Повторить' }));
         expect(await screen.findByRole('option', { name: 'Любимые' })).toBeTruthy();
-        expect(service.listGroups).toHaveBeenCalledTimes(2);
+        expect(service.listGroupSummaries).toHaveBeenCalledTimes(2);
     });
     // GM-10 (docs/requirements.md, group management) replaces the UI-057 empty text in the form.
     it('UI-057 UI-059 GM-10 shows the empty text pointing to My Recipes and still saves with an empty group list', async () => {
-        service.listGroups.mockResolvedValue([]);
+        service.listGroupSummaries.mockResolvedValue([]);
         open(createEntry); const user = userEvent.setup();
         await createDialog();
         await user.click(groupsTrigger());
@@ -327,6 +332,73 @@ describe('recipe groups in the form', () => {
             within(dialog).getByRole('group', { name: 'Выберите категорию' }), listbox.parentElement as HTMLElement]) {
             expect(hasPaletteColor(element)).toBe(false);
         }
+    });
+});
+
+// docs/requirements.md "Group recipe counts in group selectors (issue #89)" GC-01..GC-03 in the recipe form.
+describe('group recipe counts in the form (issue #89)', () => {
+    // The count is the last element of the option, after the selection dot and the name.
+    const optionCount = (option: Element) => option.lastElementChild;
+    it('GC-01 GC-02 GC-03 shows each stored count at the right end of the option, announced as its description', async () => {
+        open(createEntry); const user = userEvent.setup();
+        await createDialog();
+        await user.click(groupsTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        const options = groups.map(({ name }) => within(listbox).getByRole('option', { name }));
+        expect(within(listbox).getAllByRole('option')).toEqual(options);
+        expect(options.map(option => describedText(option))).toEqual([['3 рецепта'], ['1 рецепт'], ['0 рецептов'], ['21 рецепт']]);
+        for (const [index, option] of options.entries()) {
+            const count = optionCount(option);
+            expect(count?.textContent).toBe(String(summaries[index].recipe_count));
+            expect(count?.getAttribute('aria-hidden')).toBe('true');
+            expect(count?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['ml-auto', 'shrink-0', 'text-xs', 'font-medium', 'text-muted-foreground']));
+        }
+        expect(service.listGroupSummaries).toHaveBeenCalledTimes(1);
+        expect(service.listGroups).not.toHaveBeenCalled();
+    });
+    it('GC-03 re-reads the counts each time the menu opens', async () => {
+        open(createEntry); const user = userEvent.setup();
+        await createDialog();
+        await user.click(groupsTrigger());
+        await screen.findByRole('option', { name: 'Любимые' });
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        service.listGroupSummaries.mockResolvedValue(summaries.map(group => ({ ...group, recipe_count: group.recipe_count + 1 })));
+        await user.click(groupsTrigger());
+        const option = await screen.findByRole('option', { name: 'Любимые' });
+        await waitFor(() => expect(describedText(option)).toEqual(['2 рецепта']));
+        expect(service.listGroupSummaries).toHaveBeenCalledTimes(2);
+    });
+    it('GC-03 keeps the stored count when an option is selected or cleared in the unsaved form', async () => {
+        open(createEntry); const user = userEvent.setup();
+        await createDialog();
+        await user.click(groupsTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
+        await user.click(within(listbox).getByRole('option', { name: 'Любимые' }));
+        const option = within(listbox).getByRole('option', { name: 'Любимые' });
+        expect(option.getAttribute('aria-selected')).toBe('true');
+        expect(optionCount(option)?.textContent).toBe('1');
+        expect(describedText(option)).toEqual(['1 рецепт']);
+        await user.click(option);
+        expect(option.getAttribute('aria-selected')).toBe('false');
+        expect(optionCount(option)?.textContent).toBe('1');
+    });
+    it('GC-03 saves plain group ids chosen from the counted options', async () => {
+        open(createEntry); const user = userEvent.setup();
+        await createDialog();
+        await fillRequired(user);
+        await chooseGroups(user, 'Любимые', 'На неделю');
+        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
+        expect(service.createRecipe.mock.calls[0][0].group_ids).toEqual([favourite.id, week.id]);
+    });
+    it('GC-01 shows no count in the category options', async () => {
+        open(createEntry); const user = userEvent.setup();
+        await createDialog();
+        await user.click(categoryTrigger());
+        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        for (const option of within(listbox).getAllByRole('option')) expect(option.hasAttribute('aria-describedby')).toBe(false);
+        expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(({ name }) => name));
     });
 });
 
