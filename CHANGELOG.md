@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.1](https://github.com/GoldenTRF/FCookBook/compare/v0.4.0...v0.4.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **recipes:** align ingredient amount columns and narrow the remove button ([#76](https://github.com/GoldenTRF/FCookBook/issues/76), [#81](https://github.com/GoldenTRF/FCookBook/issues/81)) ([#119](https://github.com/GoldenTRF/FCookBook/issues/119)) ([fde87ae](https://github.com/GoldenTRF/FCookBook/commit/fde87aedbfd88840713690f672408cee75f4dd02))
+* **recipes:** clean up recipe form and recipe page copy and styling ([#113](https://github.com/GoldenTRF/FCookBook/issues/113)) ([1d2eccc](https://github.com/GoldenTRF/FCookBook/commit/1d2eccc9f4e6918080121a219544fecde52714f4))
+* **recipes:** move focus between recipe form fields on first click ([#54](https://github.com/GoldenTRF/FCookBook/issues/54)) ([#105](https://github.com/GoldenTRF/FCookBook/issues/105)) ([d0fafce](https://github.com/GoldenTRF/FCookBook/commit/d0fafce4260cd53701a7b6dfd3256e6d2c6e56dc))
+* **recipes:** replace recipe categories with dish types ([#78](https://github.com/GoldenTRF/FCookBook/issues/78)) ([#118](https://github.com/GoldenTRF/FCookBook/issues/118)) ([2696705](https://github.com/GoldenTRF/FCookBook/commit/2696705c1013bfce2c445398b53422b9f108e36e))
+* **recipes:** return browser Back from a recipe to its list ([#82](https://github.com/GoldenTRF/FCookBook/issues/82)) ([#117](https://github.com/GoldenTRF/FCookBook/issues/117)) ([47ebe79](https://github.com/GoldenTRF/FCookBook/commit/47ebe7902f6d6a7b74bc3445127e7ac4358adffb))
+* **recipes:** show recipe counts in group selector options ([#89](https://github.com/GoldenTRF/FCookBook/issues/89)) ([#108](https://github.com/GoldenTRF/FCookBook/issues/108)) ([1f0a487](https://github.com/GoldenTRF/FCookBook/commit/1f0a487f2007950907cf2f71452b28cd8c32b904))
+* **recipes:** show selected and selected-hover states of dropdown options ([#85](https://github.com/GoldenTRF/FCookBook/issues/85)) ([#114](https://github.com/GoldenTRF/FCookBook/issues/114)) ([a7fda8f](https://github.com/GoldenTRF/FCookBook/commit/a7fda8f26ea2b8f4c19deca19b297e1e6aa5cc25))
+* **recipes:** skip saving an unchanged recipe edit ([#57](https://github.com/GoldenTRF/FCookBook/issues/57)) ([#107](https://github.com/GoldenTRF/FCookBook/issues/107)) ([a0a3da3](https://github.com/GoldenTRF/FCookBook/commit/a0a3da3921107de87f2393a3469be932438add1d))
+* **ui:** show the focus ring only for keyboard use ([#86](https://github.com/GoldenTRF/FCookBook/issues/86)) ([#115](https://github.com/GoldenTRF/FCookBook/issues/115)) ([4b7f627](https://github.com/GoldenTRF/FCookBook/commit/4b7f6278c4157afda54243e87199c373b0d7143c))
+
+
+### Documentation
+
+* **news:** add 0.4.1 notes ([#120](https://github.com/GoldenTRF/FCookBook/issues/120)) ([1a0cefd](https://github.com/GoldenTRF/FCookBook/commit/1a0cefd61e7d712f302dc2f5b16bdda277609764))
+
 ## [0.4.0](https://github.com/GoldenTRF/FCookBook/compare/v0.3.0...v0.4.0) (2026-12-10)
 
 
