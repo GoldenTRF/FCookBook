@@ -278,13 +278,15 @@ describe('in-session update prompt', () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
     // UN-08: an overlay below the prompt, focus on «Обновить», and the rest of the app hidden and unreachable.
-    it('UN-08 blocks the rest of the interface and focuses «Обновить»', async () => {
+    // ADR 0017: the prompt opens without a user action, so its container takes focus and draws no ring.
+    it('UN-08 ADR 0017 blocks the rest of the interface and focuses the prompt container without a ring', async () => {
         fetchDeployed.mockResolvedValue(newerVersion);
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
         await flush(tenMinutes);
         const prompt = screen.getByRole('alertdialog', { name: 'Вышла новая версия, обновите сайт' });
         const refresh = within(prompt).getByRole('button', { name: 'Обновить' });
-        expect(document.activeElement).toBe(refresh);
+        expect(document.activeElement).toBe(prompt);
+        expect(classes(prompt)).toContain('outline-none');
         expect(classes(document.querySelector('[data-slot="update-prompt-overlay"]'))).toEqual(expect.arrayContaining(['fixed', 'inset-0', 'z-50', 'bg-foreground/25']));
         // The background is hidden from assistive technology (live regions stay exposed by design) and pointer input
         // outside the prompt is disabled.

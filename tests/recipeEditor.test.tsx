@@ -70,7 +70,8 @@ const describedIds = (element: Element) => (element.getAttribute('aria-described
 const urlMessage = 'Введите ссылку, начинающуюся с http:// или https://';
 const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent);
 // Focus must stay visible through the global :focus-visible outline (index.css); `outline-none` would remove it.
-const removesFocusOutline = (element: Element) => /(^|\s)outline-none(\s|$)/.test(element.className);
+// `outline-hidden` keeps a transparent outline that forced-colors mode still shows; both hide the global ring.
+const removesFocusOutline = (element: Element) => /(^|\s)outline-(none|hidden)(\s|$)/.test(element.className);
 // Issue #53: a successful create continues on My Recipes (owner, 2026-12-10), an edit on the recipe page (recipe-page
 // UI-009, UI-010); no dialog stays open and the success toast is shown.
 async function expectListWithToast(message: string, path = '/my-recipes') {
@@ -178,16 +179,24 @@ describe('create dish V2 container', () => {
             expect(body?.contains(outside)).toBe(false);
         }
     });
-    it('UI-029 focuses the title input when the create form opens', async () => {
-        open();
-        await createDialog();
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+    // ADR 0017 supersedes the UI-029 initial focus: the dialog container takes focus without a ring.
+    it('ADR 0017 UI-029 focuses the dialog container without a ring when the create form opens', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        expect(classList(dialog)).toContain('outline-none');
+        await user.tab();
+        expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
+        await user.tab();
+        expect(document.activeElement).toBe(titleInput());
     });
-    it('UI-029 focuses the title input once the edit form has loaded', async () => {
-        open(editPath);
-        await editDialog();
+    it('ADR 0017 UI-029 focuses the dialog container, not the title, once the edit form has loaded', async () => {
+        open(editPath); const user = userEvent.setup();
+        const dialog = await editDialog();
         await waitFor(() => expect(titleInput().value).toBe('Пирог'));
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        await user.tab();
+        expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
     });
     it('UI-029 traps focus inside the dialog when the title is disabled for a non-approved profile', async () => {
         const user = userEvent.setup();
@@ -196,7 +205,32 @@ describe('create dish V2 container', () => {
         await user.click(screen.getByRole('button', { name: 'Добавить рецепт' }));
         const dialog = await createDialog();
         expect(titleInput().matches(':disabled')).toBe(true);
-        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        for (const step of [() => user.tab(), () => user.tab({ shift: true }), () => user.tab({ shift: true })]) {
+            await step();
+            expect(document.activeElement).not.toBe(dialog);
+            expect(document.activeElement).not.toBe(titleInput());
+            expect(dialog.contains(document.activeElement)).toBe(true);
+        }
+    });
+    it('ADR 0017 UI-026 closes the create form with Escape while focus is on the dialog container, without saving', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(service.createRecipe).not.toHaveBeenCalled();
+    });
+    // Radix FocusScope loops only from the first or last tabbable; from the container focus stays on it.
+    it('ADR 0017 UI-029 keeps focus on the dialog container on Shift+Tab from it', async () => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        await user.tab({ shift: true });
+        expect(document.activeElement).toBe(dialog);
+        await user.tab();
+        expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
     });
     it('UI-026 closes the create form with Escape back to the list without saving', async () => {
         open(); const user = userEvent.setup();
@@ -404,6 +438,8 @@ describe('create dish V2 field states', () => {
             'data-[state=checked]:hover:text-option-selected', 'data-[highlighted]:bg-background', 'hover:bg-background']));
         expect(classList(selected).filter(name => /text-primary/.test(name))).toEqual([]);
         expect(classList(other)).toEqual(classList(selected));
+        // ADR 0017: no focus ring on unit options; the highlight above is the indicator.
+        expect(removesFocusOutline(selected)).toBe(true);
     });
 });
 
@@ -425,7 +461,11 @@ describe('create dish V2 categories', () => {
         await user.click(categoryTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Категории' });
         expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(category => category.name));
-        for (const option of within(listbox).getAllByRole('option')) expect(removesFocusOutline(option)).toBe(false);
+        // ADR 0017: options draw no focus ring; the fill and text highlight is the indicator for pointer and keyboard.
+        for (const option of within(listbox).getAllByRole('option')) {
+            expect(removesFocusOutline(option)).toBe(true);
+            expect(classList(option)).toEqual(expect.arrayContaining(['focus-visible:bg-background', 'focus-visible:text-foreground']));
+        }
         await user.click(within(listbox).getByRole('option', { name: 'Первое' }));
         await user.click(within(listbox).getByRole('option', { name: 'Второе' }));
         expect(listbox.isConnected).toBe(true);
@@ -979,8 +1019,11 @@ describe('create dish V2 validation and saving', () => {
     });
     it('UI-029 creates a complete recipe with the keyboard only', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        const dialog = await createDialog();
+        // ADR 0017: the form opens on the dialog container; the photo field comes before the title.
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        await user.tab(); await user.tab();
+        expect(document.activeElement).toBe(titleInput());
         await user.keyboard('Суп');
         await tabToDescription(user); await user.keyboard('Горячий');
         // recipe-groups UI-065: the groups trigger sits between the description and the category trigger;
@@ -1185,7 +1228,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         open(editPath); const user = userEvent.setup();
         const dialog = await editDialog();
         await waitFor(() => expect(titleInput().value).toBe(stored));
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        await user.click(titleInput());
         expect(classList(within(dialog).getByText('62 / 50 символов'))).toContain('text-destructive');
         await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
         expect(await within(dialog).findByText('Название слишком длинное.')).toBeTruthy();
@@ -1202,7 +1245,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     it('UI-040 shows the title, description and link label counters only while focused and links them', async () => {
         open(); const user = userEvent.setup();
         const dialog = await createDialog();
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        await user.click(titleInput());
         const titleCounter = within(dialog).getByText('0 / 50 символов');
         expect(titleCounter.parentElement?.contains(within(dialog).getByText('Название блюда'))).toBe(true);
         expect(describedIds(titleInput())).toContain(titleCounter.id);
@@ -1604,10 +1647,12 @@ describe('issue #55 Markdown controls', () => {
         await user.keyboard(' ');
         expect(descriptionInput().value).toBe('Мука\nСоль');
     });
-    it('M-11 corrected UI-029 tab order: title, Текст tab, toolbar, textarea, groups (recipe-groups UI-065), category', async () => {
+    it('M-11 corrected UI-029 tab order: photo, title, Текст tab, toolbar, textarea, groups (recipe-groups UI-065), category', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        const dialog = await createDialog();
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        await user.tab(); expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
+        await user.tab(); expect(document.activeElement).toBe(titleInput());
         await user.tab(); expect(document.activeElement).toBe(textTab());
         await user.tab(); expect(formatToolbar()?.contains(document.activeElement)).toBe(true);
         await user.tab(); expect(document.activeElement).toBe(descriptionInput());
@@ -1932,7 +1977,7 @@ describe('recipe photo field', () => {
         expect(preview()).toBeNull();
     });
     // Owner, 2026-12-10: the photo field opens the form, before the title, and its content is centered.
-    it('places the centered photo field first, before the title, keeping the initial focus on the title', async () => {
+    it('ADR 0017 places the centered photo field first, before the title, with the initial focus on the dialog container', async () => {
         open();
         const dialog = await createDialog();
         const field = within(dialog).getByRole('group', { name: 'Фото' });
@@ -1940,7 +1985,7 @@ describe('recipe photo field', () => {
         // The preview, the buttons and the error share one centered column; the "Фото" heading stays aligned with the other labels.
         const column = within(field).getByRole('button', { name: 'Выбрать фото' }).closest('.items-center');
         expect(column && field.contains(column)).toBe(true);
-        await waitFor(() => expect(document.activeElement).toBe(titleInput()));
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
     });
     it('previews a chosen file and creates the recipe with a replace change', async () => {
         open(); const user = userEvent.setup();

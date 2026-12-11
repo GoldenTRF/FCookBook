@@ -42,11 +42,10 @@ export function RecipeEditor({ recipe, onPersisted, onSaved, onClose: close, ret
         <Dialog.Content aria-modal="true" className={recipeDialogContentClass}
             onOpenAutoFocus={event => {
                 opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-                // The photo field precedes the title (owner, 2026-12-10), but the form still opens on the title (UI-029).
-                // A disabled title cannot take focus; Radix then focuses the first focusable element in the dialog.
-                const title = event.currentTarget instanceof HTMLElement ? event.currentTarget.querySelector<HTMLElement>('#recipe-title') : null;
-                title?.focus();
-                if (title && document.activeElement === title) event.preventDefault();
+                // The dialog container takes focus without a ring, so opening shows no focused field; the first Tab
+                // reaches the first field (ADR 0017, superseding the UI-029 initial focus on the title).
+                event.preventDefault();
+                if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
             }}
             onCloseAutoFocus={event => {
                 event.preventDefault();

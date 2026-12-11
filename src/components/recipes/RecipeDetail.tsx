@@ -80,7 +80,7 @@ export function RecipeDetail({ id, editing, onDeleted, onPersisted, onSaved, onP
             </div>
             {publication.failure && <p role="alert" className="mt-2 text-sm text-destructive">{publicationFailureText[publication.failure]}</p>}
             {photo && <RecipePhoto photo={photo} />}
-            <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 break-words text-center font-serif text-[28px]/9 font-bold">{title}</h1>
+            <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 outline-none break-words text-center font-serif text-[28px]/9 font-bold">{title}</h1>
         </div>
         {recipe ? <RecipeContent recipe={recipe} />
             : data.loading ? <Body><p role="status">Загрузка рецепта…</p></Body>

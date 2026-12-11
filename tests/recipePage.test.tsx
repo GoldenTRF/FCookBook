@@ -31,6 +31,7 @@ type User = ReturnType<typeof userEvent.setup>;
 const scopes = [['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои рецепты']] as const;
 const location = () => screen.getByTestId('location').textContent;
 const main = () => within(screen.getByRole('main', { hidden: true }));
+const tokens = (element: Element) => element.className.split(/\s+/);
 const sidebar = () => within(screen.getByRole('navigation', { name: 'Основная навигация', hidden: true }));
 const page = (name: string) => screen.findByRole('article', { name });
 // Behind a modal the page is aria-hidden, and hidden labels give no accessible name; find it by its h1 text.
@@ -87,6 +88,8 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
         const title = within(block).getByRole('heading', { level: 1, name: 'Пирог' });
         await waitFor(() => expect(document.activeElement).toBe(title));
         expect(title.getAttribute('tabindex')).toBe('-1');
+        // ADR 0017: a non-interactive focus target never draws the focus ring.
+        expect(tokens(title)).toContain('outline-none');
         expect(within(block).getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
             .toEqual(['Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
     });
@@ -142,7 +145,11 @@ describe('Назад returns to the same-scope list (recipe-page UI-005, UI-006,
         open(`${list}/${recipeId}`); const user = userEvent.setup();
         await user.click(within(await page('Пирог')).getByRole('button', { name: 'Назад' }));
         await waitFor(() => expect(location()).toBe(list));
-        await waitFor(() => expect(document.activeElement).toBe(main().getByRole('heading', { level: 1, name: listTitle })));
+        const heading = main().getByRole('heading', { level: 1, name: listTitle });
+        await waitFor(() => expect(document.activeElement).toBe(heading));
+        // ADR 0017: the list h1 and the main landmark are focus targets without a ring.
+        expect(tokens(heading)).toContain('outline-none');
+        expect(tokens(screen.getByRole('main', { hidden: true }))).toContain('outline-none');
     });
     it('UI-005 shows Назад with a hidden chevron and no close control', async () => {
         open(`/recipes/${recipeId}`);

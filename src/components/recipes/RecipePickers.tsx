@@ -16,7 +16,9 @@ import { ReadError } from './recipe-ui';
 // keyboard focus, and the active border while the menu is open.
 const triggerClass = 'flex min-h-11 items-center rounded-[5px] border border-field-border bg-card px-4 py-[11px] text-xs font-medium text-muted-foreground transition-colors outline-none hover:border-field-border-hover focus-visible:border-ring focus-visible:text-foreground data-[state=open]:border-field-border-active disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive';
 const menuClass = 'rounded-[5px] border bg-popover px-0.5 py-1 text-popover-foreground shadow-xl';
-const optionClass = 'flex min-h-11 w-full items-center rounded-[5px] text-sm/5 text-muted-foreground hover:bg-background hover:text-foreground focus-visible:bg-background focus-visible:text-foreground';
+// Options draw no focus ring: the fill and text highlight is the indicator for pointer and keyboard (ADR 0017). `outline-hidden`
+// keeps a transparent outline that forced-colors mode still shows, as in the shadcn menu items.
+const optionClass = 'flex min-h-11 w-full items-center rounded-[5px] text-sm/5 text-muted-foreground outline-hidden hover:bg-background hover:text-foreground focus-visible:bg-background focus-visible:text-foreground';
 
 interface NamedOption { id: string; name: string }
 interface MultiSelectProps<T extends NamedOption> {

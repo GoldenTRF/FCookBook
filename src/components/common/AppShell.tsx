@@ -146,7 +146,7 @@ function ShellFrame({ admin }: { admin: boolean }) {
                 </Sheet>
             </header>
             {/* RecipeDetail.tsx cancels the `p-5` below `sm` to sit edge to edge (recipe-page UI-003); keep them in sync. */}
-            <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl p-5 sm:p-8 lg:p-10 xl:p-12"><Outlet /></main>
+            <main id="main-content" tabIndex={-1} className="mx-auto outline-none w-full max-w-6xl p-5 sm:p-8 lg:p-10 xl:p-12"><Outlet /></main>
         </div>
     </div>;
 }
