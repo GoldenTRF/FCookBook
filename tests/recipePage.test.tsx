@@ -1,14 +1,16 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BrowserRouter, useNavigate } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
 import { getThumbUrl } from '../src/services/recipe-images';
 import { categories, makeMyRecipe, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { AuthContext } from '@/contexts/AuthContext';
+import { ThemeProvider } from '@/contexts/ThemeProvider';
 import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
 
 // Spec: docs/ui-specs/recipe-page.md (frozen, issue #70): the recipe detail is a page block, not a dialog.
@@ -57,6 +59,42 @@ async function openFromCard(user: User, list: string) {
     await user.click(card);
     return page('Пирог');
 }
+
+// recipe-page-v2: the app opens at /news, then `push` adds entries like a link would and `back` is the browser Back.
+// /news is the entry before the list, so a Back that leaves the list must land there.
+function openWithHistory(path = '/news') {
+    let navigate: ReturnType<typeof useNavigate> | undefined;
+    renderWithAuth(<><AppRoutes /><HistoryProbe onReady={value => { navigate = value; }} /></>, memberAuth(), path);
+    const go = (to: string | number) => act(async () => {
+        if (!navigate) throw new Error('Router navigation is not ready');
+        await (typeof to === 'number' ? navigate(to) : navigate(to));
+    });
+    return { back: () => go(-1), push: (to: string) => go(to) };
+}
+async function cardFromList(user: User, list: string) {
+    const history = openWithHistory();
+    await history.push(list);
+    await user.click(await main().findByRole('link', { name: /Пирог/ }));
+    return { ...history, block: await page('Пирог') };
+}
+async function directFromNews(path: string) {
+    const history = openWithHistory();
+    await history.push(path);
+    return history;
+}
+type CloseMethod = 'cancel' | 'escape' | 'save';
+async function closeEditor(user: User, method: CloseMethod) {
+    const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
+    await waitFor(() => expect(title.value).toBe('Пирог'));
+    if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
+    else if (method === 'escape') await user.keyboard('{Escape}');
+    else {
+        await user.type(title, '!'); // Issue #57: saving needs a change.
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+const listRead = (list: string) => list === '/recipes' ? service.listRecipes : service.listRecipesByCreator;
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -131,8 +169,8 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
     });
 });
 
-describe('Назад returns to the same-scope list (recipe-page UI-005, UI-006, UI-012)', () => {
-    it.each(scopes)('UI-006 UI-012 returns from a card-opened %s recipe and focuses that card', async (list, listTitle) => {
+describe('Назад returns to the same-scope list (recipe-page UI-005, UI-012; recipe-page-v2 UI-017)', () => {
+    it.each(scopes)('UI-017 UI-012 returns from a card-opened %s recipe and focuses that card', async (list, listTitle) => {
         const user = userEvent.setup();
         const block = await openFromCard(user, list);
         within(block).getByRole('button', { name: 'Назад' }).focus();
@@ -141,7 +179,7 @@ describe('Назад returns to the same-scope list (recipe-page UI-005, UI-006,
         expect(main().getByRole('heading', { level: 1, name: listTitle })).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: /Пирог/ })));
     });
-    it.each(scopes)('UI-006 UI-012 focuses the %s list h1 when the recipe was opened by URL', async (list, listTitle) => {
+    it.each(scopes)('UI-017 UI-012 focuses the %s list h1 when the recipe was opened by URL', async (list, listTitle) => {
         open(`${list}/${recipeId}`); const user = userEvent.setup();
         await user.click(within(await page('Пирог')).getByRole('button', { name: 'Назад' }));
         await waitFor(() => expect(location()).toBe(list));
@@ -160,8 +198,8 @@ describe('Назад returns to the same-scope list (recipe-page UI-005, UI-006,
     });
 });
 
-describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
-    it('UI-008 deletes from /my-recipes/:id back to the refreshed list with "Успешно удалено"', async () => {
+describe('recipe page navigation flows (recipe-page UI-010, UI-011; recipe-page-v2 UI-018, UI-019)', () => {
+    it('UI-018 deletes from /my-recipes/:id back to the refreshed list with "Успешно удалено"', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page('Пирог');
         service.listRecipesByCreator.mockResolvedValue([]);
@@ -174,13 +212,13 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(screen.queryByRole('article')).toBeNull();
         expect(service.getRecipe).toHaveBeenCalledTimes(1);
     });
-    it.each(scopes)('UI-009 shows the edit dialog over the %s recipe page when /edit is opened directly', async (list, listTitle) => {
+    it.each(scopes)('UI-019 shows the edit dialog over the %s recipe page when /edit is opened directly', async (list, listTitle) => {
         open(`${list}/${recipeId}/edit`);
         expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(await pageBehindDialog('Пирог')).not.toBeNull();
         expect(screen.queryByText(listTitle, { selector: 'h1' })).toBeNull();
     });
-    it.each(['cancel', 'escape'])('UI-009 closes a directly opened edit dialog via %s to the recipe page, focusing the actions trigger (recipe-context-menu UI-014)', async method => {
+    it.each(['cancel', 'escape'])('UI-019 closes a directly opened edit dialog via %s to the recipe page, focusing the actions trigger (recipe-context-menu UI-014)', async method => {
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
         await screen.findByRole('textbox', { name: 'Название блюда' });
         if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
@@ -190,7 +228,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         await waitFor(() => expect(document.activeElement).toBe(recipeActionsTrigger(block)));
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
-    it('UI-009 returns focus to the actions trigger after cancelling an edit opened from the page (recipe-context-menu UI-014)', async () => {
+    it('UI-019 returns focus to the actions trigger after cancelling an edit opened from the page (recipe-context-menu UI-014)', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await screen.findByRole('textbox', { name: 'Название блюда' });
@@ -198,7 +236,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));
         await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: recipeActionsLabel })));
     });
-    it.each(scopes)('UI-009 UI-010 saves at %s/:id/edit back to the updated recipe page with "Успешно сохранено"', async list => {
+    it.each(scopes)('UI-019 UI-010 saves at %s/:id/edit back to the updated recipe page with "Успешно сохранено"', async list => {
         open(`${list}/${recipeId}/edit`); const user = userEvent.setup();
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
         // updateRecipe returns the stored recipe; the page shows it without reading the recipe again (owner, 2026-12-10).
@@ -262,7 +300,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
     });
     // A stored edit whose re-read inside updateRecipe failed (RecipeSavedReadError) gives no saved recipe, so the page
     // reads it once more; if that read fails too, focus stays on the page h1 instead of falling to the body.
-    it('UI-009 shows the saved data when a pending save completes after leaving the dialog by history Back', async () => {
+    it('UI-019 shows the saved data when a pending save completes after leaving the dialog by history Back', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>(); service.updateRecipe.mockReturnValue(pending.promise);
         const user = userEvent.setup();
         const { back } = await openEditFromPage(user);
@@ -278,7 +316,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         await chooseRecipeAction(user, await page('Новый пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Новый пирог'));
     });
-    it('UI-009 re-reads once when a saved-but-unread edit completes after leaving the dialog', async () => {
+    it('UI-019 re-reads once when a saved-but-unread edit completes after leaving the dialog', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>(); service.updateRecipe.mockReturnValue(pending.promise);
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
         const user = userEvent.setup();
@@ -292,7 +330,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         expect(await page('Новый пирог')).toBeTruthy();
         expect(service.getRecipe).toHaveBeenCalledTimes(2);
     });
-    it('UI-009 UI-010 re-reads once after a saved-but-unread edit and returns focus to the actions trigger', async () => {
+    it('UI-019 UI-010 re-reads once after a saved-but-unread edit and returns focus to the actions trigger', async () => {
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
         service.updateRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private read')));
         const user = userEvent.setup();
@@ -306,7 +344,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: recipeActionsLabel })));
         expect(document.body.textContent).not.toContain('private');
     });
-    it('UI-009 UI-012 re-reads after a saved-but-unread edit and focuses the h1 when that read fails', async () => {
+    it('UI-019 UI-012 re-reads after a saved-but-unread edit and focuses the h1 when that read fails', async () => {
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockRejectedValue(new Error('private reload'));
         service.updateRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private read')));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
@@ -500,5 +538,192 @@ describe('recipe page photo', () => {
         fail(fresh);
         await waitFor(() => expect(photos()).toHaveLength(0));
         expect(signUrl).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('history-aware navigation (recipe-page-v2 UI-017..UI-020)', () => {
+    const closeCases = scopes.flatMap(([list]) => (['cancel', 'escape', 'save'] as const).map(method => [list, method] as const));
+    it.each(closeCases)('UI-019 %s card → (Изменить → close by %s) twice → Back lands on the list', async (list, method) => {
+        const user = userEvent.setup();
+        const { back, block } = await cardFromList(user, list);
+        for (let round = 0; round < 2; round++) {
+            await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
+            expect(location()).toBe(`${list}/${recipeId}/edit`);
+            await closeEditor(user, method);
+            expect(location()).toBe(`${list}/${recipeId}`);
+            expect(await page('Пирог')).toBeTruthy();
+        }
+        if (method === 'save') await toast('Успешно сохранено');
+        await waitFor(() => expect(document.activeElement).toBe(recipeActionsTrigger(block)));
+        await back();
+        expect(location()).toBe(list);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await back();
+        expect(location()).toBe('/news');
+    });
+    it.each(scopes)('UI-019 browser Back with the dialog open on %s shows the recipe page without the dialog', async list => {
+        const user = userEvent.setup();
+        const { back } = await cardFromList(user, list);
+        await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
+        await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
+        await back();
+        expect(location()).toBe(`${list}/${recipeId}`);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await page('Пирог')).toBeTruthy();
+        await back();
+        expect(location()).toBe(list);
+    });
+    it.each(['cancel', 'save'] as const)('UI-019 closes a directly opened edit URL by %s to the recipe page, and Back does not reopen the dialog', async method => {
+        const user = userEvent.setup();
+        const { back } = await directFromNews(`/recipes/${recipeId}/edit`);
+        await closeEditor(user, method);
+        expect(location()).toBe(`/recipes/${recipeId}`);
+        const block = await page('Пирог');
+        await waitFor(() => expect(document.activeElement).toBe(recipeActionsTrigger(block)));
+        if (method === 'save') await toast('Успешно сохранено');
+        await back();
+        expect(location()).toBe('/news');
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    it.each(scopes)('UI-017 %s card → Назад lands on the list focusing the card, and Back does not show the recipe', async (list, listTitle) => {
+        const user = userEvent.setup();
+        const { back, block } = await cardFromList(user, list);
+        await user.click(within(block).getByRole('button', { name: 'Назад' }));
+        expect(location()).toBe(list);
+        expect(main().getByRole('heading', { level: 1, name: listTitle })).toBeTruthy();
+        await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: /Пирог/ })));
+        await back();
+        expect(location()).toBe('/news');
+        expect(screen.queryByRole('article')).toBeNull();
+    });
+    it.each(scopes)('UI-017 direct %s/:id → Назад lands on the list, and Back does not return to the recipe', async (list, listTitle) => {
+        const user = userEvent.setup();
+        const { back } = await directFromNews(`${list}/${recipeId}`);
+        await user.click(within(await page('Пирог')).getByRole('button', { name: 'Назад' }));
+        expect(location()).toBe(list);
+        await waitFor(() => expect(document.activeElement).toBe(main().getByRole('heading', { level: 1, name: listTitle })));
+        await back();
+        expect(location()).toBe('/news');
+        expect(screen.queryByRole('article')).toBeNull();
+    });
+    const deleteCases = scopes.flatMap(([list]) => (['card', 'direct'] as const).map(origin => [list, origin] as const));
+    it.each(deleteCases)('UI-018 deletes a %s recipe opened from %s back to the refreshed list, and Back never shows it', async (list, origin) => {
+        const user = userEvent.setup();
+        const { back } = origin === 'card' ? await cardFromList(user, list) : await directFromNews(`${list}/${recipeId}`);
+        listRead(list).mockResolvedValue([]);
+        await chooseRecipeAction(user, await page('Пирог'), 'Удалить');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
+        await toast('Успешно удалено');
+        expect(location()).toBe(list);
+        await waitFor(() => expect(main().queryByRole('link', { name: /Пирог/ })).toBeNull());
+        expect(listRead(list)).toHaveBeenCalledTimes(2);
+        expect(service.getRecipe).toHaveBeenCalledTimes(1);
+        await back();
+        expect(location()).toBe('/news');
+        expect(screen.queryByRole('article')).toBeNull();
+    });
+});
+
+const renderInBrowser = () => render(<ThemeProvider><AuthContext.Provider value={memberAuth()}><BrowserRouter><AppRoutes /></BrowserRouter></AuthContext.Provider></ThemeProvider>);
+// A real browser reports Back as an asynchronous popstate, unlike MemoryRouter. jsdom's history traverses asynchronously
+// too, so this runs the app under BrowserRouter on the jsdom window history.
+describe('save notice with asynchronous history traversal (recipe-page-v2 UI-019, recipe-page UI-010)', () => {
+    it('shows "Успешно сохранено" only once the dialog closed by going back is gone', async () => {
+        window.history.replaceState(null, '', '/recipes');
+        const user = userEvent.setup();
+        renderInBrowser();
+        await user.click(await main().findByRole('link', { name: /Пирог/ }));
+        await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
+        const overlaps: string[] = [];
+        const observer = new MutationObserver(() => {
+            const shown = screen.getAllByRole('status').some(region => region.textContent === 'Успешно сохранено');
+            if (shown && document.querySelector('[role="dialog"]')) overlaps.push(window.location.pathname);
+        });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        try {
+            await closeEditor(user, 'save');
+            await toast('Успешно сохранено');
+        } finally { observer.disconnect(); }
+        expect(window.location.pathname).toBe(`/recipes/${recipeId}`);
+        expect(overlaps).toEqual([]);
+    });
+});
+
+// A second activation before the first step back lands must not queue another one (issue #82 review): each leave of an
+// entry goes exactly one step back or replaces once. fireEvent fires both activations before jsdom traverses history.
+// A browser applies every queued go(-1) in turn, while jsdom computes queued traversals from the same index and so may
+// merge them; the calls to history.go are therefore asserted at that boundary, besides the landing page.
+describe('repeated leave before the asynchronous history traversal lands (recipe-page-v2 UI-017, UI-019)', () => {
+    let go: ReturnType<typeof vi.spyOn<History, 'go'>>;
+    beforeEach(() => { go = vi.spyOn(window.history, 'go'); });
+    afterEach(() => { go.mockRestore(); });
+    function openInBrowser() {
+        window.history.replaceState(null, '', '/news');
+        window.history.pushState(null, '', '/recipes');
+        renderInBrowser();
+    }
+    async function editFromCard(user: User) {
+        openInBrowser();
+        await user.click(await main().findByRole('link', { name: /Пирог/ }));
+        await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
+        const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
+        await waitFor(() => expect(title.value).toBe('Пирог'));
+        return title;
+    }
+    // Lets every queued traversal land, then the path must still be the expected one.
+    const settled = () => act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    it('UI-017 a double Назад on a card-opened recipe lands on the list once', async () => {
+        const user = userEvent.setup();
+        openInBrowser();
+        await user.click(await main().findByRole('link', { name: /Пирог/ }));
+        const back = within(await page('Пирог')).getByRole('button', { name: 'Назад' });
+        fireEvent.click(back);
+        fireEvent.click(back);
+        await settled();
+        expect(go.mock.calls).toEqual([[-1]]);
+        expect(window.location.pathname).toBe('/recipes');
+        expect(main().getByRole('heading', { level: 1, name: 'Все рецепты' })).toBeTruthy();
+    });
+    it('UI-019 a double Отмена on an edit dialog opened from the page lands on the recipe page once', async () => {
+        const user = userEvent.setup();
+        await editFromCard(user);
+        const cancel = screen.getByRole('button', { name: 'Отмена' });
+        fireEvent.click(cancel);
+        fireEvent.click(cancel);
+        await settled();
+        expect(go.mock.calls).toEqual([[-1]]);
+        expect(window.location.pathname).toBe(`/recipes/${recipeId}`);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await page('Пирог')).toBeTruthy();
+    });
+    it('UI-019 Escape twice on an edit dialog opened from the page lands on the recipe page once', async () => {
+        const user = userEvent.setup();
+        const title = await editFromCard(user);
+        fireEvent.keyDown(title, { key: 'Escape' });
+        fireEvent.keyDown(title, { key: 'Escape' });
+        await settled();
+        expect(go.mock.calls).toEqual([[-1]]);
+        expect(window.location.pathname).toBe(`/recipes/${recipeId}`);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(await page('Пирог')).toBeTruthy();
+    });
+    it('UI-019 Отмена after a save, before its step back lands, stays on the recipe page with one notice', async () => {
+        const user = userEvent.setup();
+        const save = deferred<ReturnType<typeof makeRecipe>>();
+        service.updateRecipe.mockReturnValue(save.promise);
+        const title = await editFromCard(user);
+        await user.type(title, '!');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await act(async () => { save.resolve(makeRecipe({ title: 'Пирог!' })); await save.promise; });
+        // The save went back, but the traversal has not landed yet and «Отмена» is active again.
+        expect(window.location.pathname).toBe(`/recipes/${recipeId}/edit`);
+        const cancel = screen.getByRole<HTMLButtonElement>('button', { name: 'Отмена' });
+        expect(cancel.disabled).toBe(false);
+        fireEvent.click(cancel);
+        await settled();
+        expect(go.mock.calls).toEqual([[-1]]);
+        expect(window.location.pathname).toBe(`/recipes/${recipeId}`);
+        expect(await page('Пирог!')).toBeTruthy();
+        expect(screen.getAllByRole('status').filter(region => region.textContent === 'Успешно сохранено')).toHaveLength(1);
     });
 });

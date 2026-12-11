@@ -135,7 +135,7 @@ describe('My Recipes detail (issue #48)', () => {
         expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         expect(location()).toBe(`/my-recipes/${recipeId}`);
     });
-    // recipe-page UI-006, UI-012: only Назад leaves the recipe page; Escape does nothing.
+    // recipe-page-v2 UI-017, recipe-page UI-012: only Назад leaves the recipe page; Escape does nothing.
     it('AC-5 AC-8 returns via Назад to /my-recipes and restores card focus', async () => {
         open(); const user = userEvent.setup();
         await user.click(await main().findByRole('link', { name: /Пирог/ }));
@@ -178,7 +178,7 @@ describe('My Recipes editor (issue #48)', () => {
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
         expect(service.listRecipes).not.toHaveBeenCalled();
     });
-    // recipe-page UI-009, UI-010: a saved edit returns to the recipe page, not the list.
+    // recipe-page-v2 UI-019, recipe-page UI-010: a saved edit returns to the recipe page, not the list.
     it('AC-6 saves an edit, shows "Успешно сохранено" and returns to /my-recipes/:id', async () => {
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
