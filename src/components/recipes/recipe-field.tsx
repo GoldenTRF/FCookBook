@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Create Dish V2 field look (UI-007): radius 5, card fill, 16px side padding, 16px text on mobile and 14px from `sm`.
@@ -44,4 +45,12 @@ export function CharacterCounter({ id, value, limit, shown }: { id: string; valu
     return <span id={id} hidden={!shown} className={cn('text-xs', value.length > limit ? 'text-destructive' : 'text-muted-foreground')}>
         {`${value.length} / ${limit} символов`}
     </span>;
+}
+
+// Text button with a trailing plus that adds a row (create-dish-v2 UI-017; issue #111 gives «Добавить ссылку» the same look).
+export function AddRowButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+    return <button type="button" onClick={onClick}
+        className="inline-flex h-11 items-center gap-2 self-start px-4 text-sm/5 text-foreground transition-colors hover:text-primary disabled:opacity-50">
+        {children}<Plus aria-hidden="true" className="size-5" />
+    </button>;
 }

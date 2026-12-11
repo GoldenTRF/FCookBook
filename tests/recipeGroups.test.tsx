@@ -50,7 +50,7 @@ const editPath = `/recipes/${recipeId}/edit`;
 const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
 const editDialog = () => screen.findByRole('dialog', { name: 'Редактировать блюдо' });
 const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
-const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Краткое описание' });
+const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Описание' });
 const groupsTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Группы, выбрано: \d+$/ });
 const queryGroupsTrigger = () => screen.queryByRole('button', { name: /^Группы, выбрано: \d+$/ });
 const categoryTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Категория, выбрано: \d+$/ });
@@ -320,6 +320,8 @@ describe('recipe groups in the form', () => {
         open(createEntry); const user = userEvent.setup();
         await createDialog();
         descriptionInput().focus();
+        // Issue #112: the Markdown guide link under the description is the next stop.
+        await user.tab(); expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Поддерживается Markdown' }));
         await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
     });
