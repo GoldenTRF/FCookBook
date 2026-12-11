@@ -8,8 +8,8 @@ const week = 'group-week';
 const favourite = 'group-favourite';
 const guests = 'group-guests';
 const pie = { id: 'pie', group_ids: [week, favourite], categories: [{ id: 'dessert' }] };
-const soup = { id: 'soup', group_ids: [], categories: [{ id: 'first-course' }, { id: 'lunch' }] };
-const rice = { id: 'rice', group_ids: [guests], categories: [{ id: 'main-course' }, { id: 'dinner' }] };
+const soup = { id: 'soup', group_ids: [], categories: [{ id: 'first-course' }, { id: 'side-dish' }] };
+const rice = { id: 'rice', group_ids: [guests], categories: [{ id: 'main-course' }, { id: 'baking' }] };
 const tea = { id: 'tea', group_ids: [favourite], categories: [{ id: 'drink' }, { id: 'dessert' }] };
 const recipes = [pie, soup, rice, tea];
 const groupsOf = (recipe: typeof pie) => recipe.group_ids;
@@ -24,13 +24,13 @@ describe('filterBySelectedIds', () => {
         expect(filterBySelectedIds(recipes, [favourite, week], groupsOf)).toEqual([pie, tea]);
         expect(filterBySelectedIds(recipes, [guests, favourite], groupsOf)).toEqual([pie, rice, tea]);
         expect(filterBySelectedIds(recipes, ['drink', 'dessert'], categoriesOf)).toEqual([pie, tea]);
-        expect(filterBySelectedIds(recipes, ['dinner', 'lunch'], categoriesOf)).toEqual([soup, rice]);
+        expect(filterBySelectedIds(recipes, ['baking', 'side-dish'], categoriesOf)).toEqual([soup, rice]);
     });
     it('combines two filters with AND when applied one after the other', () => {
         const byCategory = filterBySelectedIds(recipes, ['dessert', 'main-course'], categoriesOf);
         expect(filterBySelectedIds(byCategory, [favourite], groupsOf)).toEqual([pie, tea]);
         expect(filterBySelectedIds(byCategory, [guests], groupsOf)).toEqual([rice]);
-        expect(filterBySelectedIds(filterBySelectedIds(recipes, ['lunch'], categoriesOf), [favourite], groupsOf)).toEqual([]);
+        expect(filterBySelectedIds(filterBySelectedIds(recipes, ['side-dish'], categoriesOf), [favourite], groupsOf)).toEqual([]);
     });
     it('returns nothing when no item has a selected ID', () => {
         expect(filterBySelectedIds(recipes, ['group-unknown'], groupsOf)).toEqual([]);
@@ -80,9 +80,9 @@ describe('persisted list filter selection', () => {
     });
     it('keeps the My Recipes and All Recipes category selections apart', () => {
         writeSelectedIds('my-recipes-categories', profileId, ['dessert']);
-        writeSelectedIds('all-recipes-categories', profileId, ['drink', 'lunch']);
+        writeSelectedIds('all-recipes-categories', profileId, ['drink', 'side-dish']);
         expect(readSelectedIds('my-recipes-categories', profileId)).toEqual(['dessert']);
-        expect(readSelectedIds('all-recipes-categories', profileId)).toEqual(['drink', 'lunch']);
+        expect(readSelectedIds('all-recipes-categories', profileId)).toEqual(['drink', 'side-dish']);
         expect(readSelectedIds('all-recipes-categories', 'profile-2')).toEqual([]);
     });
     it('stores an empty selection as an empty list', () => {

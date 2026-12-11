@@ -170,3 +170,13 @@ docker stop fcookbook-recipes-test-group-management
 ```
 
 Expect 9 passing checks; in the same container the groups (9) and publication (7) suites still pass. CI runs it after the publication suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261210180000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.
+
+## Recipe dish types
+
+Migration `20261211100000_recipe_dish_types` (issue #78) replaces the rows of `recipe_categories` with the eight dish types, in display order: `main-course` "Основное блюдо", `first-course` "Суп", `salad` "Салат", `side-dish` "Гарнир", `appetizer` "Закуска", `dessert` "Десерт", `baking` "Выпечка", `drink` "Напиток" (`sort_order` 0..7). It deletes `breakfast`, `lunch`, `dinner` and `snack` with their memberships and gives `main-course` to every recipe left without a category; recipes, table, column and RPC names, policies and grants do not change. Both tables are locked in `SHARE ROW EXCLUSIVE` mode for the transaction, so concurrent saves wait. Compatibility: the previous frontend lists the new types but its client validation rejects `salad`, `side-dish` and `baking` (category error under the field) until the new frontend is published; saves with the remaining types keep working.
+
+```sh
+node tests/recipes-db/run-dish-types.mjs --container fcookbook-recipes-test-dish-types
+```
+
+Expect 11 passing checks. CI runs it after the group management suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261211100000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.

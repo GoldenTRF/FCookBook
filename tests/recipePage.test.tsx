@@ -91,7 +91,7 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
         // ADR 0017: a non-interactive focus target never draws the focus ring.
         expect(tokens(title)).toContain('outline-none');
         expect(within(block).getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
-            .toEqual(['Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
+            .toEqual(['Описание', 'Группы', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
     });
     it('#98 colours every section heading like the "Описание" heading', async () => {
         open(`/my-recipes/${recipeId}`);

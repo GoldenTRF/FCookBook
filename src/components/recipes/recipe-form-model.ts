@@ -52,7 +52,7 @@ export function initialRecipeFormValues(recipe?: Recipe): RecipeFormValues {
 
 const messages = {
     titleMissing: 'Введите название блюда', titleLong: 'Название слишком длинное.', descriptionLong: 'Описание слишком длинное.',
-    categories: 'Выберите хотя бы одну категорию.', ingredients: 'Добавьте хотя бы один ингредиент',
+    categories: 'Выберите хотя бы один тип блюда.', ingredients: 'Добавьте хотя бы один ингредиент',
     rowIncomplete: 'Заполните название и количество.', quantity: 'Укажите количество больше нуля.',
     nameLong: 'Название ингредиента слишком длинное.', duplicate: 'Этот ингредиент уже добавлен.',
     url: 'Введите ссылку, начинающуюся с http:// или https://', labelLong: 'Название ссылки слишком длинное.'

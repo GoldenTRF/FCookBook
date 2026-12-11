@@ -14,15 +14,15 @@ describe('isSameRecipeDraft', () => {
         expect(isSameRecipeDraft(makeDraft({ links: [link(1)], group_ids: [groupA] }), makeDraft({ links: [link(1)], group_ids: [groupA] }))).toBe(true);
     });
     it('ignores the order of categories and groups', () => {
-        expect(isSameRecipeDraft(makeDraft({ category_ids: ['dessert', 'snack'], group_ids: [groupA, groupB] }),
-            makeDraft({ category_ids: ['snack', 'dessert'], group_ids: [groupB, groupA] }))).toBe(true);
+        expect(isSameRecipeDraft(makeDraft({ category_ids: ['dessert', 'appetizer'], group_ids: [groupA, groupB] }),
+            makeDraft({ category_ids: ['appetizer', 'dessert'], group_ids: [groupB, groupA] }))).toBe(true);
     });
     const base = makeDraft({ ingredients: [flour, salt], links: [link(1), link(2)], group_ids: [groupA] });
     it.each([
         ['title', { title: 'Торт' }],
         ['description', { description: 'Другой' }],
-        ['added category', { category_ids: ['dessert', 'snack'] }],
-        ['replaced category', { category_ids: ['snack'] }],
+        ['added category', { category_ids: ['dessert', 'appetizer'] }],
+        ['replaced category', { category_ids: ['appetizer'] }],
         ['added group', { group_ids: [groupA, groupB] }],
         ['removed group', { group_ids: [] }],
         ['ingredient quantity', { ingredients: [{ ...flour, quantity: 300 }, salt] }],

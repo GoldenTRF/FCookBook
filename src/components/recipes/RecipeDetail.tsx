@@ -187,7 +187,7 @@ function RecipeContent({ recipe }: { recipe: Recipe }) {
         <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={sectionHeading}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
         {own && <section aria-label="Группы" className="flex flex-col gap-2"><h2 className={sectionHeading}>Группы</h2>{recipe.groups.length > 0
             ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
-        <section aria-label="Категории" className="flex flex-col gap-2"><h2 className={sectionHeading}>Категории</h2><NamePills items={recipe.categories} /></section>
+        <section aria-label="Тип блюда" className="flex flex-col gap-2"><h2 className={sectionHeading}>Тип блюда</h2><NamePills items={recipe.categories} /></section>
         <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ингредиенты</h2><IngredientRows ingredients={recipe.ingredients} /></section>
         <section aria-label="Ссылки" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ссылки</h2><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
     </div></Body>;

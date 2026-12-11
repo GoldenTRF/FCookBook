@@ -55,7 +55,7 @@ const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: '
 const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Описание' });
 // Issue #55: one bordered frame around the description tabs, toolbar and textarea (or preview).
 const descriptionFrame = () => screen.getByRole('tablist').closest<HTMLElement>('[data-slot="markdown-field"]');
-const categoryTrigger = () => screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ });
+const categoryTrigger = () => screen.getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ });
 const groupsTrigger = () => screen.getByRole('button', { name: /^Группы, выбрано: \d+$/ });
 const nameInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Название ингредиента ${row}` });
 const quantityInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Количество ${row}` });
@@ -85,7 +85,7 @@ async function chooseCategories(user: User, ...names: string[]) {
     await user.click(categoryTrigger());
     for (const name of names) await user.click(await screen.findByRole('option', { name }));
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Категории' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Типы блюд' })).toBeNull());
 }
 async function fillRow(user: User, row: number, name: string, quantity: string) {
     if (name) await user.type(nameInput(row), name);
@@ -106,7 +106,7 @@ async function tabToDescription(user: User) {
 async function fillRequired(user: User) {
     await createDialog();
     await user.type(titleInput(), 'Паста с томатами');
-    await chooseCategories(user, 'Первое');
+    await chooseCategories(user, 'Суп');
     await fillRow(user, 1, 'Томаты', '2');
 }
 function stubViewport(wide: boolean) {
@@ -293,17 +293,17 @@ describe('create dish V2 container', () => {
 });
 
 describe('create dish V2 fields', () => {
-    // recipe-groups UI-052 supersedes the UI-006 order: the groups block and the "Выберите категорию *" heading follow the description.
+    // recipe-groups UI-052 supersedes the UI-006 order: the groups block and the "Выберите тип блюда *" heading follow the description.
     it('UI-006 recipe-groups UI-052 orders the blocks without chips or a link preview', async () => {
         open(editPath);
         const dialog = await editDialog();
         await waitFor(() => expect(titleInput().value).toBe('Пирог'));
-        const order = [titleInput(), descriptionInput(), groupsTrigger(), within(dialog).getByText('Выберите категорию'), categoryTrigger(),
+        const order = [titleInput(), descriptionInput(), groupsTrigger(), within(dialog).getByText('Выберите тип блюда'), categoryTrigger(),
             within(dialog).getByText('Ингредиенты'), nameInput(1),
             within(dialog).getByRole('button', { name: 'Добавить ингредиент' }), within(dialog).getByRole('textbox', { name: 'Ссылка на рецепт' }),
             within(dialog).getByRole('button', { name: 'Добавить ссылку' })];
         for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
-        expect(within(dialog).queryByRole('heading', { name: 'Категории' })).toBeNull();
+        expect(within(dialog).queryByRole('heading', { name: 'Тип блюда' })).toBeNull();
         expect(within(dialog).queryByRole('link', { name: 'Рецепт бабушки' })).toBeNull();
         expect(within(dialog).queryByRole('button', { name: /Удалить Десерт/ })).toBeNull();
         expect(formBody(dialog)?.firstElementChild?.className).toContain('gap-4');
@@ -407,7 +407,7 @@ describe('create dish V2 field states', () => {
         expectTriggerStates(categoryTrigger());
         expect(classList(categoryTrigger())).toContain('hover:bg-background');
         await user.click(categoryTrigger());
-        await screen.findByRole('listbox', { name: 'Категории' });
+        await screen.findByRole('listbox', { name: 'Типы блюд' });
         expect(categoryTrigger().getAttribute('data-state')).toBe('open');
     });
     it('UI-035 unit trigger follows UI-034 but keeps the card fill on hover', async () => {
@@ -444,11 +444,11 @@ describe('create dish V2 field states', () => {
 });
 
 describe('create dish V2 categories', () => {
-    it('UI-011 shows the Категория trigger with the selected count and popup state', async () => {
+    it('UI-011 #78 UI-1 shows the Тип блюда trigger with the selected count and popup state', async () => {
         open(); await createDialog();
         const trigger = categoryTrigger();
-        expect(trigger.getAttribute('aria-label')).toBe('Категория, выбрано: 0');
-        expect(trigger.textContent).toBe('Категория0');
+        expect(trigger.getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(trigger.textContent).toBe('Тип блюда0');
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
         // Approved deviation from UI-011: aria-required is not allowed on a button (ARIA 1.2); the description carries it.
         expect(trigger.hasAttribute('aria-required')).toBe(false);
@@ -459,50 +459,50 @@ describe('create dish V2 categories', () => {
         open(); const user = userEvent.setup();
         await createDialog();
         await user.click(categoryTrigger());
-        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(category => category.name));
         // ADR 0017: options draw no focus ring; the fill and text highlight is the indicator for pointer and keyboard.
         for (const option of within(listbox).getAllByRole('option')) {
             expect(removesFocusOutline(option)).toBe(true);
             expect(classList(option)).toEqual(expect.arrayContaining(['focus-visible:bg-background', 'focus-visible:text-foreground']));
         }
-        await user.click(within(listbox).getByRole('option', { name: 'Первое' }));
-        await user.click(within(listbox).getByRole('option', { name: 'Второе' }));
+        await user.click(within(listbox).getByRole('option', { name: 'Суп' }));
+        await user.click(within(listbox).getByRole('option', { name: 'Основное блюдо' }));
         expect(listbox.isConnected).toBe(true);
-        expect(within(listbox).getByRole('option', { name: 'Первое' }).getAttribute('aria-selected')).toBe('true');
-        expect(within(listbox).getByRole('option', { name: 'Второе' }).getAttribute('aria-selected')).toBe('true');
-        expect(screen.getByRole('button', { name: 'Категория, выбрано: 2' }).getAttribute('aria-expanded')).toBe('true');
-        await user.click(within(listbox).getByRole('option', { name: 'Первое' }));
-        expect(within(listbox).getByRole('option', { name: 'Первое' }).getAttribute('aria-selected')).toBe('false');
-        expect(screen.getByRole('button', { name: 'Категория, выбрано: 1' })).toBeTruthy();
+        expect(within(listbox).getByRole('option', { name: 'Суп' }).getAttribute('aria-selected')).toBe('true');
+        expect(within(listbox).getByRole('option', { name: 'Основное блюдо' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('button', { name: 'Тип блюда, выбрано: 2' }).getAttribute('aria-expanded')).toBe('true');
+        await user.click(within(listbox).getByRole('option', { name: 'Суп' }));
+        expect(within(listbox).getByRole('option', { name: 'Суп' }).getAttribute('aria-selected')).toBe('false');
+        expect(screen.getByRole('button', { name: 'Тип блюда, выбрано: 1' })).toBeTruthy();
     });
     it('issue #85 selected option radio uses the option-selected color', async () => {
         open(); const user = userEvent.setup();
         await createDialog();
         await user.click(categoryTrigger());
-        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
-        await user.click(within(listbox).getByRole('option', { name: 'Второе' }));
+        const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
+        await user.click(within(listbox).getByRole('option', { name: 'Основное блюдо' }));
         const radio = (name: string) => within(listbox).getByRole('option', { name }).querySelector('[aria-hidden="true"]')!;
-        expect(classList(radio('Второе'))).toEqual(expect.arrayContaining(['border-option-selected', 'bg-option-selected']));
-        expect(classList(radio('Второе')).filter(name => /(border|bg)-primary$/.test(name))).toEqual([]);
-        expect(classList(radio('Первое'))).toContain('border-current');
-        expect(classList(radio('Первое')).filter(name => name.includes('option-selected'))).toEqual([]);
+        expect(classList(radio('Основное блюдо'))).toEqual(expect.arrayContaining(['border-option-selected', 'bg-option-selected']));
+        expect(classList(radio('Основное блюдо')).filter(name => /(border|bg)-primary$/.test(name))).toEqual([]);
+        expect(classList(radio('Суп'))).toContain('border-current');
+        expect(classList(radio('Суп')).filter(name => name.includes('option-selected'))).toEqual([]);
     });
     it('UI-012 supports arrows and Space, and Escape closes the menu back to the trigger', async () => {
         open(); const user = userEvent.setup();
         await createDialog();
         categoryTrigger().focus();
         await user.keyboard('{Enter}');
-        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         await waitFor(() => expect(listbox.contains(document.activeElement)).toBe(true));
-        within(listbox).getByRole('option', { name: 'Завтрак' }).focus();
+        within(listbox).getByRole('option', { name: 'Салат' }).focus();
         await user.keyboard('{ArrowDown}');
-        expect(document.activeElement).toBe(within(listbox).getByRole('option', { name: 'Обед' }));
+        expect(document.activeElement).toBe(within(listbox).getByRole('option', { name: 'Гарнир' }));
         await user.keyboard(' ');
-        expect(within(listbox).getByRole('option', { name: 'Обед' }).getAttribute('aria-selected')).toBe('true');
+        expect(within(listbox).getByRole('option', { name: 'Гарнир' }).getAttribute('aria-selected')).toBe('true');
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Категория, выбрано: 1' }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Тип блюда, выбрано: 1' }));
         expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
     });
     it('UI-012 keeps loading and retry inside the menu', async () => {
@@ -515,7 +515,7 @@ describe('create dish V2 categories', () => {
         service.listCategories.mockReturnValueOnce(pending.promise);
         await user.click(categoryTrigger());
         // The page also keeps an empty success-toast status region (issue #53), so select the loading status by its text.
-        expect(await screen.findByText('Загрузка категорий…', { selector: '[role="status"]' })).toBeTruthy();
+        expect(await screen.findByText('Загрузка типов блюд…', { selector: '[role="status"]' })).toBeTruthy();
         await act(async () => pending.reject(new Error('private categories')));
         expect((await screen.findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
         expect(document.body.textContent).not.toContain('private categories');
@@ -641,7 +641,7 @@ describe('create dish V2 ingredients', () => {
         open(); const user = userEvent.setup();
         await createDialog();
         await user.type(titleInput(), 'Соус');
-        await chooseCategories(user, 'Ужин');
+        await chooseCategories(user, 'Выпечка');
         await fillRow(user, 1, 'Масло', '0,5');
         await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
         await fillRow(user, 2, 'Соль', '0.5');
@@ -705,7 +705,7 @@ describe('create dish V2 ingredients', () => {
         open(); const user = userEvent.setup();
         const dialog = await createDialog();
         await user.type(titleInput(), 'Паста');
-        await chooseCategories(user, 'Обед');
+        await chooseCategories(user, 'Гарнир');
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         const message = await within(dialog).findByText('Добавьте хотя бы один ингредиент');
         expect(precedes(within(dialog).getByText('Ингредиенты'), message)).toBe(true);
@@ -835,7 +835,7 @@ describe('create dish V2 validation and saving', () => {
         const dialog = await createDialog();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         const title = await within(dialog).findByText('Введите название блюда');
-        const category = within(dialog).getByText('Выберите хотя бы одну категорию.');
+        const category = within(dialog).getByText('Выберите хотя бы один тип блюда.');
         expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
         expect(titleInput().getAttribute('aria-invalid')).toBe('true');
         expect(titleInput().getAttribute('aria-describedby')).toContain(title.id);
@@ -856,9 +856,9 @@ describe('create dish V2 validation and saving', () => {
         await user.type(titleInput(), 'П');
         expect(within(dialog).queryByText('Введите название блюда')).toBeNull();
         expect(titleInput().getAttribute('aria-invalid')).toBe('false');
-        expect(within(dialog).getByText('Выберите хотя бы одну категорию.')).toBeTruthy();
+        expect(within(dialog).getByText('Выберите хотя бы один тип блюда.')).toBeTruthy();
         await chooseCategories(user, 'Десерт');
-        expect(within(dialog).queryByText('Выберите хотя бы одну категорию.')).toBeNull();
+        expect(within(dialog).queryByText('Выберите хотя бы один тип блюда.')).toBeNull();
         expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await waitFor(() => expect(document.activeElement).toBe(nameInput(1)));
@@ -1032,7 +1032,7 @@ describe('create dish V2 validation and saving', () => {
         await user.tab(); expect(document.activeElement).toBe(groupsTrigger());
         await user.tab(); expect(document.activeElement).toBe(categoryTrigger());
         await user.keyboard('{Enter}');
-        const first = await screen.findByRole('option', { name: 'Завтрак' });
+        const first = await screen.findByRole('option', { name: 'Основное блюдо' });
         await waitFor(() => expect(screen.getByRole('listbox').contains(document.activeElement)).toBe(true));
         first.focus();
         await user.keyboard('{End}{Enter}{Escape}');
@@ -1055,7 +1055,7 @@ describe('create dish V2 edit mode', () => {
         const dialog = await editDialog();
         await waitFor(() => expect(titleInput().value).toBe('Пирог'));
         expect(descriptionInput().value).toBe('Семейный рецепт');
-        expect(categoryTrigger().getAttribute('aria-label')).toBe('Категория, выбрано: 1');
+        expect(categoryTrigger().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
         expect(nameInputs()).toHaveLength(2);
         expect(nameInput(1).value).toBe('Мука');
         expect(quantityInput(1).value).toBe('250');
@@ -1117,7 +1117,7 @@ describe('issue #57 unchanged edit', () => {
     beforeEach(() => {
         // Issue #89 GC-03: the form menu offers the groups with their counts; the draft keeps plain group ids.
         service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1 }, { ...later, recipe_count: 0 }]);
-        service.getRecipe.mockResolvedValue(makeRecipe({ categories: [categories[0], categories[7]], groups: [favourite] }));
+        service.getRecipe.mockResolvedValue(makeRecipe({ categories: [categories[2], categories[5]], groups: [favourite] }));
     });
     async function openEditor() {
         open(editPath); const user = userEvent.setup();
@@ -1162,7 +1162,7 @@ describe('issue #57 unchanged edit', () => {
         await fillRow(user, 2, 'Соль', '1');
         await user.clear(nameInput(2)); await user.clear(quantityInput(2));
         await user.click(screen.getByRole('button', { name: 'Добавить ссылку' }));
-        await toggleOptions(user, categoryTrigger(), 'Завтрак', 'Завтрак');
+        await toggleOptions(user, categoryTrigger(), 'Салат', 'Салат');
         await toggleOptions(user, groupsTrigger(), 'Любимое', 'Любимое');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await expectClosedWithoutSaving(listReads);
@@ -1170,7 +1170,7 @@ describe('issue #57 unchanged edit', () => {
     it('closes without saving when categories are reselected in another order', async () => {
         const user = await openEditor();
         const listReads = service.listRecipes.mock.calls.length;
-        await toggleOptions(user, categoryTrigger(), 'Завтрак', 'Завтрак');
+        await toggleOptions(user, categoryTrigger(), 'Салат', 'Салат');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await expectClosedWithoutSaving(listReads);
     });
@@ -1184,7 +1184,7 @@ describe('issue #57 unchanged edit', () => {
     });
     const changes: [string, (user: User) => Promise<void>, object][] = [
         ['title', async user => { await user.type(titleInput(), ' с яблоками'); }, { title: 'Пирог с яблоками' }],
-        ['category', async user => { await toggleOptions(user, categoryTrigger(), 'Обед'); }, { category_ids: ['breakfast', 'dessert', 'lunch'] }],
+        ['category', async user => { await toggleOptions(user, categoryTrigger(), 'Гарнир'); }, { category_ids: ['salad', 'dessert', 'side-dish'] }],
         ['ingredient quantity', async user => { await user.clear(quantityInput(1)); await user.type(quantityInput(1), '300'); },
             { ingredients: [{ id: ingredientId, quantity: 300, unit: 'гр' }] }],
         ['link', async user => { await user.type(labelInput(), '!'); }, { links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки!' }] }],
@@ -2198,7 +2198,7 @@ describe('create dish V2 v4 v5 create action bar', () => {
         const dialog = await createDialog();
         await user.click(publishButton());
         expect(await within(dialog).findByText('Введите название блюда')).toBeTruthy();
-        expect(within(dialog).getByText('Выберите хотя бы одну категорию.')).toBeTruthy();
+        expect(within(dialog).getByText('Выберите хотя бы один тип блюда.')).toBeTruthy();
         expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
         expect(document.activeElement).toBe(titleInput());
         expect(service.createRecipe).not.toHaveBeenCalled();

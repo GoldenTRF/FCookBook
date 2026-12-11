@@ -183,7 +183,7 @@ describe('database verification', () => {
 
     it.each([
         { failure: 'none', status: 0, events: [
-            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'stop'
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types', 'stop'
         ] },
         { failure: 'create', status: 21, events: ['create'] },
         { failure: 'readiness', status: 1, events: ['create', 'ready', 'stop'] },
@@ -196,6 +196,9 @@ describe('database verification', () => {
         ] },
         { failure: 'group-management', status: 27, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'stop'
+        ] },
+        { failure: 'dish-types', status: 28, events: [
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types', 'stop'
         ] }
     ])('runs isolated suites and cleans up after $failure', ({ failure, status, events }) => {
         const run = steps('verify', 'database').find(step => step.id === 'verify-database')?.run;
@@ -272,6 +275,10 @@ case "$*" in
     'tests/recipes-db/run-group-management.mjs --container ${container}')
         echo group-management >> trace
         if [[ "$FAILURE" == group-management ]]; then exit 27; fi
+        ;;
+    'tests/recipes-db/run-dish-types.mjs --container ${container}')
+        echo dish-types >> trace
+        if [[ "$FAILURE" == dish-types ]]; then exit 28; fi
         ;;
     *) exit 99 ;;
 esac

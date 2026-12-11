@@ -45,10 +45,10 @@ function open(path = '/my-recipes', auth = creatorAuth()) {
 async function fillRequired(user: User) {
     await screen.findByRole('dialog', { name: 'Создать блюдо' });
     await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), 'Паста с томатами');
-    await user.click(screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ }));
-    await user.click(await screen.findByRole('option', { name: 'Первое' }));
+    await user.click(screen.getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
+    await user.click(await screen.findByRole('option', { name: 'Суп' }));
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Категории' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Типы блюд' })).toBeNull());
     await user.type(screen.getByRole('textbox', { name: 'Название ингредиента 1' }), 'Томаты');
     await user.type(screen.getByRole('textbox', { name: 'Количество 1' }), '2');
 }
@@ -322,7 +322,7 @@ describe('My Recipes groups filter (issue #91)', () => {
         // the list block plus the 4px gap and the 44px settings button, so the field itself stays a quarter wide.
         expect(classes(button.parentElement)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
         expect(classes(button.parentElement?.parentElement ?? null)).toEqual(expect.arrayContaining(['w-full', 'sm:w-[calc(25%+3rem)]']));
-        // Issue #93 AC-3: the groups field sits in the filter row after "Категории", directly under the section.
+        // Issue #93 AC-3: the groups field sits in the filter row after "Тип блюда", directly under the section.
         expect(button.parentElement?.parentElement?.parentElement?.parentElement?.tagName).toBe('SECTION');
         await user.click(button);
         const listbox = await screen.findByRole('listbox', { name: 'Группы' });
@@ -486,9 +486,9 @@ describe('My Recipes groups filter (issue #91)', () => {
         open(); const user = userEvent.setup();
         await findTrigger();
         main().getByRole('heading', { level: 1, name: 'Мои рецепты' }).focus();
-        // Issue #93 AC-3: the "Категории" trigger comes first, between the h1 and the groups trigger.
+        // Issue #93 AC-3: the "Тип блюда" trigger comes first, between the h1 and the groups trigger.
         await user.tab();
-        expect(document.activeElement).toBe(main().getByRole('button', { name: /^Категории, выбрано: \d+$/ }));
+        expect(document.activeElement).toBe(main().getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
         await user.tab();
         expect(document.activeElement).toBe(trigger());
         expect(trigger().getAttribute('aria-expanded')).toBe('false');
@@ -541,18 +541,18 @@ describe('My Recipes groups filter (issue #91)', () => {
     });
 });
 
-// Issue #93 (owner decisions 2026-12-10, AC-1..AC-6): the "Категории" filter on All Recipes and My Recipes reuses the
+// Issue #93 (owner decisions 2026-12-10, AC-1..AC-6): the "Тип блюда" filter (issue #78 UI-3, formerly "Категории") on All Recipes and My Recipes reuses the
 // groups filter (my-recipes-groups-filter UI-003..UI-015). Layout is asserted as class contracts (jsdom has no layout).
 describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
-    const [breakfast, lunch, dinner] = categories;
+    const [salad, sideDish, baking] = [categories[2], categories[3], categories[6]];
     const favourite: RecipeGroup = { id: 'group-favourite', name: 'Любимые' };
-    const porridge = makeRecipe({ id: 'porridge', title: 'Каша', categories: [breakfast] });
-    const borscht = makeRecipe({ id: 'borscht', title: 'Борщ', categories: [lunch, dinner] });
-    const omelette = makeRecipe({ id: 'omelette', title: 'Омлет', categories: [breakfast, dinner] });
+    const porridge = makeRecipe({ id: 'porridge', title: 'Каша', categories: [salad] });
+    const borscht = makeRecipe({ id: 'borscht', title: 'Борщ', categories: [sideDish, baking] });
+    const omelette = makeRecipe({ id: 'omelette', title: 'Омлет', categories: [salad, baking] });
     const minePorridge = makeMyRecipe({ ...porridge, created_by: creatorId, group_ids: [favourite.id] });
     const mineBorscht = makeMyRecipe({ ...borscht, created_by: creatorId, group_ids: [] });
     const mineOmelette = makeMyRecipe({ ...omelette, created_by: creatorId, group_ids: [favourite.id] });
-    const triggerName = /^Категории, выбрано: \d+$/;
+    const triggerName = /^Тип блюда, выбрано: \d+$/;
     const groupsName = /^Группы, выбрано: \d+$/;
     const store = (filter: ListFilterName, ids: string[], profileId = creatorId) => localStorage.setItem(listFilterKey(filter, profileId), JSON.stringify(ids));
     const stored = (filter: ListFilterName, profileId = creatorId): unknown => JSON.parse(localStorage.getItem(listFilterKey(filter, profileId)) ?? 'null');
@@ -563,10 +563,10 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
     const classes = (element: Element | null) => element?.getAttribute('class')?.split(/\s+/) ?? [];
     const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
     const option = (name: string) => screen.findByRole('option', { name });
-    async function toggle(user: User, list: 'Категории' | 'Группы', ...names: string[]) {
+    async function toggle(user: User, list: 'Тип блюда' | 'Группы', ...names: string[]) {
         if (!screen.queryByRole('listbox', { name: list })) {
             await user.keyboard('{Escape}');
-            await user.click(await main().findByRole('button', { name: list === 'Категории' ? triggerName : groupsName }));
+            await user.click(await main().findByRole('button', { name: list === 'Тип блюда' ? triggerName : groupsName }));
         }
         for (const name of names) await user.click(await option(name));
     }
@@ -576,15 +576,15 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         service.listGroups.mockResolvedValue([favourite]);
     });
 
-    it('AC-1 AC-3 shows only "Категории" on All Recipes with the tag icon, count 0, between h1 and grid at the groups width', async () => {
+    it('AC-1 AC-3 #78 UI-3 UI-5 shows only "Тип блюда" on All Recipes with the utensils icon, count 0, between h1 and grid at the groups width', async () => {
         open('/recipes');
         const button = await findTrigger();
-        expect(button.getAttribute('aria-label')).toBe('Категории, выбрано: 0');
-        expect(button.textContent).toBe('Категории0');
+        expect(button.getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(button.textContent).toBe('Тип блюда0');
         const icon = button.querySelector('svg');
         expect(icon?.getAttribute('aria-hidden')).toBe('true');
-        expect(classes(icon)).toEqual(expect.arrayContaining(['lucide-tag', 'size-3.5', 'shrink-0']));
-        const label = within(button).getByText('Категории');
+        expect(classes(icon)).toEqual(expect.arrayContaining(['lucide-utensils', 'size-3.5', 'shrink-0']));
+        const label = within(button).getByText('Тип блюда');
         expect(precedes(icon as Element, label)).toBe(true);
         expect(classes(label.parentElement)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1']));
         expect(classes(button)).toEqual(expect.arrayContaining(['w-full', 'justify-between', 'px-4', 'min-h-11', 'text-muted-foreground']));
@@ -600,16 +600,16 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
     it('AC-1 AC-2 lists the categories in order and filters All Recipes on each toggle (OR, each once, list order)', async () => {
         open('/recipes'); const user = userEvent.setup();
         await user.click(await findTrigger());
-        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
         expect(within(listbox).getAllByRole('option').map(item => item.textContent)).toEqual(categories.map(({ name }) => name));
         expect(classes(listbox.parentElement)).toContain('w-(--radix-popover-trigger-width)');
-        await user.click(within(listbox).getByRole('option', { name: 'Ужин' }));
+        await user.click(within(listbox).getByRole('option', { name: 'Выпечка' }));
         expect(titles()).toEqual(['Борщ', 'Омлет']);
-        await user.click(within(listbox).getByRole('option', { name: 'Завтрак' }));
+        await user.click(within(listbox).getByRole('option', { name: 'Салат' }));
         expect(titles()).toEqual(['Каша', 'Борщ', 'Омлет']);
-        expect(trigger().getAttribute('aria-label')).toBe('Категории, выбрано: 2');
-        await user.click(within(listbox).getByRole('option', { name: 'Ужин' }));
+        expect(trigger().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 2');
+        await user.click(within(listbox).getByRole('option', { name: 'Выпечка' }));
         expect(titles()).toEqual(['Каша', 'Омлет']);
         expect(listbox.isConnected).toBe(true);
         await user.keyboard('{Escape}');
@@ -619,7 +619,7 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
     it('AC-5 shows "Пока нет рецептов" without an add button under the visible filter when nothing matches', async () => {
         open('/recipes'); const user = userEvent.setup();
         await findTrigger();
-        await toggle(user, 'Категории', 'Десерт');
+        await toggle(user, 'Тип блюда', 'Десерт');
         const empty = main().getByText('Пока нет рецептов');
         expect(precedes(trigger(), empty)).toBe(true);
         expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
@@ -637,7 +637,7 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         const read = deferred<typeof categories>();
         service.listRecipes.mockReturnValue(recipes.promise);
         service.listCategories.mockReturnValue(read.promise);
-        store('all-recipes-categories', [breakfast.id]);
+        store('all-recipes-categories', [salad.id]);
         open('/recipes');
         expect(await screen.findByText('Загрузка рецептов…', { selector: '[role="status"]' })).toBeTruthy();
         expect(queryTrigger()).toBeNull();
@@ -646,7 +646,7 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         expect(queryTrigger()).toBeNull();
         expect(titles()).toEqual([]);
         await act(async () => read.resolve(categories));
-        expect(trigger().getAttribute('aria-label')).toBe('Категории, выбрано: 1');
+        expect(trigger().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
         expect(titles()).toEqual(['Каша', 'Омлет']);
     });
     it('AC-4 renders no filter on the list read error and shows it after a successful retry', async () => {
@@ -662,48 +662,48 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
     it('AC-1 AC-4 keeps the list unfiltered on a categories read error, shows the menu error and applies the stored selection after retry', async () => {
         const retry = deferred<typeof categories>();
         service.listCategories.mockRejectedValueOnce(new Error('private categories')).mockReturnValueOnce(retry.promise);
-        store('all-recipes-categories', [lunch.id]);
+        store('all-recipes-categories', [sideDish.id]);
         open('/recipes'); const user = userEvent.setup();
-        expect((await findTrigger()).getAttribute('aria-label')).toBe('Категории, выбрано: 0');
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
         expect(titles()).toEqual(['Каша', 'Борщ', 'Омлет']);
-        expect(stored('all-recipes-categories')).toEqual([lunch.id]);
+        expect(stored('all-recipes-categories')).toEqual([sideDish.id]);
         await user.click(trigger());
         expect((await screen.findByRole('alert')).textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
         expect(document.body.textContent).not.toContain('private categories');
         await user.click(screen.getByRole('button', { name: 'Повторить' }));
-        expect(await screen.findByText('Загрузка категорий…', { selector: '[role="status"]' })).toBeTruthy();
+        expect(await screen.findByText('Загрузка типов блюд…', { selector: '[role="status"]' })).toBeTruthy();
         expect(titles()).toEqual(['Каша', 'Борщ', 'Омлет']);
         await act(async () => retry.resolve(categories));
-        expect((await option('Обед')).getAttribute('aria-selected')).toBe('true');
-        expect(trigger().getAttribute('aria-label')).toBe('Категории, выбрано: 1');
+        expect((await option('Гарнир')).getAttribute('aria-selected')).toBe('true');
+        expect(trigger().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
         expect(titles()).toEqual(['Борщ']);
         expect(service.listCategories).toHaveBeenCalledTimes(2);
     });
     it('AC-6 stores the All Recipes selection per user and page, restores it and drops unknown IDs', async () => {
         const first = open('/recipes'); const user = userEvent.setup();
         await findTrigger();
-        await toggle(user, 'Категории', 'Обед');
-        expect(stored('all-recipes-categories')).toEqual([lunch.id]);
+        await toggle(user, 'Тип блюда', 'Гарнир');
+        expect(stored('all-recipes-categories')).toEqual([sideDish.id]);
         expect(stored('my-recipes-categories')).toBeNull();
         first.unmount();
-        store('all-recipes-categories', ['deleted-category', lunch.id]);
+        store('all-recipes-categories', ['deleted-category', sideDish.id]);
         open('/recipes');
-        expect((await findTrigger()).getAttribute('aria-label')).toBe('Категории, выбрано: 1');
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
         expect(titles()).toEqual(['Борщ']);
-        expect(stored('all-recipes-categories')).toEqual([lunch.id]);
+        expect(stored('all-recipes-categories')).toEqual([sideDish.id]);
     });
     it('AC-6 keeps another user\'s and the other page\'s category selection independent', async () => {
-        store('all-recipes-categories', [lunch.id]);
-        store('my-recipes-categories', [breakfast.id, dinner.id], 'next-user');
+        store('all-recipes-categories', [sideDish.id]);
+        store('my-recipes-categories', [salad.id, baking.id], 'next-user');
         const { rerenderAuth } = open('/recipes');
-        expect((await findTrigger()).getAttribute('aria-label')).toBe('Категории, выбрано: 1');
+        expect((await findTrigger()).getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
         rerenderAuth(memberAuth({ session: makeSession('next-user'), profile: makeProfile({ id: 'next-user' }) }));
-        await waitFor(() => expect(trigger().getAttribute('aria-label')).toBe('Категории, выбрано: 0'));
+        await waitFor(() => expect(trigger().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0'));
         expect(titles()).toEqual(['Каша', 'Борщ', 'Омлет']);
-        expect(stored('all-recipes-categories')).toEqual([lunch.id]);
+        expect(stored('all-recipes-categories')).toEqual([sideDish.id]);
         expect(stored('all-recipes-categories', 'next-user')).toBeNull();
     });
-    it('AC-3 shows "Категории" before "Группы" in one row on My Recipes, each a quarter wide from sm', async () => {
+    it('AC-3 shows "Тип блюда" before "Группы" in one row on My Recipes, each a quarter wide from sm', async () => {
         open();
         const categoriesButton = await findTrigger();
         const groupsButton = main().getByRole('button', { name: groupsName });
@@ -727,31 +727,31 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
     it('AC-2 combines categories (OR) and groups with AND on My Recipes', async () => {
         open(); const user = userEvent.setup();
         await findTrigger();
-        await toggle(user, 'Категории', 'Ужин');
+        await toggle(user, 'Тип блюда', 'Выпечка');
         expect(titles()).toEqual(['Борщ', 'Омлет']);
         await toggle(user, 'Группы', 'Любимые');
         expect(titles()).toEqual(['Омлет']);
-        await toggle(user, 'Категории', 'Ужин');
+        await toggle(user, 'Тип блюда', 'Выпечка');
         expect(titles()).toEqual(['Каша', 'Омлет']);
-        await toggle(user, 'Категории', 'Обед');
+        await toggle(user, 'Тип блюда', 'Гарнир');
         expect(titles()).toEqual([]);
         expect(main().getByText('У вас пока нет рецептов')).toBeTruthy();
         expect(main().getByRole('button', { name: 'Добавить рецепт' })).toBeTruthy();
-        expect(stored('my-recipes-categories')).toEqual([lunch.id]);
+        expect(stored('my-recipes-categories')).toEqual([sideDish.id]);
         expect(stored('my-recipes-groups')).toEqual([favourite.id]);
         expect(stored('all-recipes-categories')).toBeNull();
     });
     it('AC-4 keeps My Recipes loading until both the categories and the groups reads settle', async () => {
         const read = deferred<typeof categories>();
         service.listCategories.mockReturnValue(read.promise);
-        store('my-recipes-categories', [lunch.id]);
+        store('my-recipes-categories', [sideDish.id]);
         open();
         await waitFor(() => expect(service.listGroups).toHaveBeenCalledTimes(1));
         await act(async () => { await Promise.resolve(); });
         expect(screen.getByText('Загрузка рецептов…')).toBeTruthy();
         expect(queryTrigger()).toBeNull();
         await act(async () => read.resolve(categories));
-        expect(trigger().getAttribute('aria-label')).toBe('Категории, выбрано: 1');
+        expect(trigger().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
         expect(titles()).toEqual(['Борщ']);
     });
 });
@@ -801,7 +801,7 @@ describe('Recipe group management on My Recipes', () => {
         const group = field.parentElement as Element;
         expect(button.parentElement).toBe(group);
         expect(classes(group)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1', 'w-full', 'sm:w-[calc(25%+3rem)]']));
-        expect(group.parentElement).toBe(main().getByRole('button', { name: /^Категории, выбрано/ }).parentElement?.parentElement);
+        expect(group.parentElement).toBe(main().getByRole('button', { name: /^Тип блюда, выбрано/ }).parentElement?.parentElement);
         const user = userEvent.setup();
         groupsTrigger().focus();
         await user.tab();
@@ -867,13 +867,13 @@ describe('Recipe group management on My Recipes', () => {
 
 // docs/requirements.md "Group recipe counts in group selectors (issue #89)" GC-01, GC-02, GC-04 in the My Recipes filter.
 describe('group recipe counts in the My Recipes filter (issue #89)', () => {
-    const [breakfast, lunch] = categories;
+    const [salad, sideDish] = [categories[2], categories[3]];
     const favourite: RecipeGroup = { id: 'group-favourite', name: 'Любимые' };
     const later: RecipeGroup = { id: 'group-later', name: 'Попробую' };
     const unused: RecipeGroup = { id: 'group-unused', name: 'Пусто' };
-    const alpha = makeMyRecipe({ id: 'alpha', title: 'Альфа', created_by: creatorId, categories: [breakfast], group_ids: [favourite.id] });
-    const beta = makeMyRecipe({ id: 'beta', title: 'Бета', created_by: creatorId, categories: [lunch], group_ids: [later.id, favourite.id] });
-    const gamma = makeMyRecipe({ id: 'gamma', title: 'Гамма', created_by: creatorId, categories: [lunch], group_ids: [] });
+    const alpha = makeMyRecipe({ id: 'alpha', title: 'Альфа', created_by: creatorId, categories: [salad], group_ids: [favourite.id] });
+    const beta = makeMyRecipe({ id: 'beta', title: 'Бета', created_by: creatorId, categories: [sideDish], group_ids: [later.id, favourite.id] });
+    const gamma = makeMyRecipe({ id: 'gamma', title: 'Гамма', created_by: creatorId, categories: [sideDish], group_ids: [] });
     const groupsName = /^Группы, выбрано: \d+$/;
     const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
         .map(id => document.getElementById(id)?.textContent);
@@ -912,8 +912,8 @@ describe('group recipe counts in the My Recipes filter (issue #89)', () => {
     });
     it('GC-04 ignores the category filter and the group selection', async () => {
         open(); const user = userEvent.setup();
-        await user.click(await main().findByRole('button', { name: /^Категории, выбрано: \d+$/ }));
-        await user.click(await screen.findByRole('option', { name: breakfast.name }));
+        await user.click(await main().findByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
+        await user.click(await screen.findByRole('option', { name: salad.name }));
         await closeMenu(user);
         expect(main().queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent)).toEqual(['Альфа']);
         const listbox = await openGroups(user);
@@ -923,8 +923,8 @@ describe('group recipe counts in the My Recipes filter (issue #89)', () => {
     });
     it('GC-01 shows no count in the category filter options', async () => {
         open(); const user = userEvent.setup();
-        await user.click(await main().findByRole('button', { name: /^Категории, выбрано: \d+$/ }));
-        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        await user.click(await main().findByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
+        const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(({ name }) => name));
         for (const option of within(listbox).getAllByRole('option')) expect(option.hasAttribute('aria-describedby')).toBe(false);
     });
