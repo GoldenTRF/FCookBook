@@ -24,7 +24,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -993,7 +993,8 @@ describe('issue #57 unchanged edit', () => {
     const favourite = { id: '30000000-0000-4000-8000-000000000001', name: 'Любимое' };
     const later = { id: '30000000-0000-4000-8000-000000000002', name: 'На потом' };
     beforeEach(() => {
-        service.listGroups.mockResolvedValue([favourite, later]);
+        // Issue #89 GC-03: the form menu offers the groups with their counts; the draft keeps plain group ids.
+        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1 }, { ...later, recipe_count: 0 }]);
         service.getRecipe.mockResolvedValue(makeRecipe({ categories: [categories[0], categories[7]], groups: [favourite] }));
     });
     async function openEditor() {

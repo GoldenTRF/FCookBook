@@ -1,5 +1,5 @@
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
-import { CategoryFilterSelect, GroupSelect } from '@/components/recipes/RecipePickers';
+import { CategoryFilterSelect, GroupFilterSelect } from '@/components/recipes/RecipePickers';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,6 +18,7 @@ import { createdRecipeNotice, samePath } from '@/components/recipes/create-recip
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
 import { useListFilter } from './useListFilter';
+import { countRecipesByGroup } from './groupRecipeCounts';
 
 // `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the edit form
 // (<path>/:id/edit) over the recipe page; the create dialog belongs to the app shell (CreateRecipeProvider). `scope`
@@ -51,6 +52,8 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // Within one filter OR, between the filters AND (issue #93 AC-2).
     const byCategory = filterBySelectedIds<RecipeListItem>(listed, categoryFilter.selectedIds, recipe => recipe.categories.map(({ id }) => id));
     const recipes = isMyRecipeList(byCategory) ? filterBySelectedIds(byCategory, groupFilter.selectedIds, recipe => recipe.group_ids) : byCategory;
+    // Issue #89 GC-04: the group options count the whole listing, regardless of either filter, and follow each re-read.
+    const groupRecipeCounts = countRecipesByGroup(isMyRecipeList(listed) ? listed : []);
     // Lives here because all recipe routes render this component, so it survives the navigation that follows a success
     // (issue #53 T-12): to the list after create and delete, to the recipe page after an edit (recipe-page UI-008..UI-011).
     const [notice, setNotice] = useState<SuccessNotice | null>(null);
@@ -124,7 +127,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                     GM-09: after a change the page re-reads only its group list; the filter drops deleted groups. */}
                 {scope === 'mine' && <div className="flex w-full items-center gap-1 sm:w-[calc(25%+3rem)]">
                     <div className="min-w-0 flex-1">
-                        <GroupSelect groups={groupFilter.options} selected={groupFilter.selected} onToggle={groupFilter.toggle} emptyText="Групп пока нет" />
+                        <GroupFilterSelect groups={groupFilter.options} recipeCounts={groupRecipeCounts} selected={groupFilter.selected} onToggle={groupFilter.toggle} />
                     </div>
                     <RecipeGroupsDialog onChanged={groupFilter.options.retry} />
                 </div>}

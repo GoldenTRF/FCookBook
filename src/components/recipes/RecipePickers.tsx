@@ -8,7 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { cn } from '@/lib/utils';
 import { RECIPE_UNITS } from '@/lib/recipe-rules';
 import { recipeService } from '@/services/recipes';
-import type { Category, RecipeGroup } from '@/types/recipes';
+import type { Category, RecipeGroup, RecipeGroupSummary } from '@/types/recipes';
+import { formatRecipeCount } from './formatRecipeCount';
 import { ReadError } from './recipe-ui';
 
 // Trigger states (create-dish-v2-v2 UI-034, UI-035): token borders, a 1px ring border instead of the global outline on
@@ -20,12 +21,14 @@ const optionClass = 'flex min-h-11 w-full items-center rounded-[5px] text-sm/5 t
 interface NamedOption { id: string; name: string }
 interface MultiSelectProps<T extends NamedOption> {
     /** Visible trigger text; the accessible name is "<label>, выбрано: N". */
-    label: string; listLabel: string; selected: T[]; onToggle: (value: T) => void;
+    label: string; listLabel: string; selected: readonly NamedOption[]; onToggle: (value: T) => void;
     /** A read run each time the menu opens, or a read the caller already holds (my-recipes-groups-filter UI-008). */
     source: (() => Promise<T[]>) | RecipeRead<T[]>;
     loadingText: string; emptyText?: string; invalid?: boolean; describedBy?: string;
     /** Decorative icon before the label (my-recipes-groups-filter UI-006). */
     icon?: LucideIcon;
+    /** Recipe count shown at the right end of each option (issue #89 GC-01, GC-02); options without it show none. */
+    countOf?: (option: T) => number;
 }
 type MultiSelectOptionsProps<T extends NamedOption> = Omit<MultiSelectProps<T>, 'label' | 'invalid' | 'describedBy' | 'icon' | 'source'>;
 
@@ -45,17 +48,25 @@ export function CategorySelect({ selected, onToggle, error, errorId }: {
     </>;
 }
 /**
- * Optional group multiselect (recipe-groups UI-055 to UI-057, my-recipes-groups-filter UI-007): the category trigger and
- * menu with the folder icon, without required or error state. The form reads the groups when the menu opens; the My Recipes
- * filter passes the group read it already holds (my-recipes-groups-filter UI-008, UI-009).
+ * Optional group multiselect of the recipe form (recipe-groups UI-055 to UI-057): the category trigger and menu with the
+ * folder icon, without required or error state. It reads the groups with their stored recipe counts each time the menu
+ * opens (issue #89 GC-03); the form keeps plain groups, so a toggle passes the group without its count.
  */
-export function GroupSelect({ selected, onToggle, groups = recipeService.listGroups, emptyText = 'Групп пока нет. Создайте их в разделе «Мои рецепты».' }: {
-    selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void; groups?: RecipeRead<RecipeGroup[]> | (() => Promise<RecipeGroup[]>);
-    /** The form points to My Recipes, where groups are managed (GM-10); the My Recipes filter keeps its UI-009 text. */
-    emptyText?: string;
+export function GroupSelect({ selected, onToggle }: { selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void }) {
+    // The form points to My Recipes, where groups are managed (GM-10).
+    return <MultiSelect<RecipeGroupSummary> label="Группы" listLabel="Группы" icon={Folder} selected={selected}
+        onToggle={({ id, name }) => onToggle({ id, name })} source={recipeService.listGroupSummaries} countOf={group => group.recipe_count}
+        loadingText="Загрузка групп…" emptyText="Групп пока нет. Создайте их в разделе «Мои рецепты»." />;
+}
+/**
+ * Group filter of My Recipes (my-recipes-groups-filter UI-007 to UI-009): the form's group menu over the group read the
+ * page holds, with the recipe counts the page computes from its listing (issue #89 GC-04).
+ */
+export function GroupFilterSelect({ selected, onToggle, groups, recipeCounts }: {
+    selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void; groups: RecipeRead<RecipeGroup[]>; recipeCounts: ReadonlyMap<string, number>;
 }) {
     return <MultiSelect label="Группы" listLabel="Группы" icon={Folder} selected={selected} onToggle={onToggle} source={groups}
-        loadingText="Загрузка групп…" emptyText={emptyText} />;
+        countOf={group => recipeCounts.get(group.id) ?? 0} loadingText="Загрузка групп…" emptyText="Групп пока нет" />;
 }
 /** Category filter of the recipe lists (issue #93 AC-1): the form's category menu over the category read the page holds. */
 export function CategoryFilterSelect({ selected, onToggle, categories }: {
@@ -81,19 +92,25 @@ function MultiSelect<T extends NamedOption>({ label, selected, invalid, describe
 function ReadOptions<T extends NamedOption>({ read, ...options }: MultiSelectOptionsProps<T> & { read: () => Promise<T[]> }) {
     return <MultiSelectOptions data={useRecipeRead(read)} {...options} />;
 }
-function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, onToggle, loadingText, emptyText }: MultiSelectOptionsProps<T> & { data: RecipeRead<T[]> }) {
+function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, onToggle, loadingText, emptyText, countOf }: MultiSelectOptionsProps<T> & { data: RecipeRead<T[]> }) {
+    const countIdPrefix = useId();
     if (data.loading) return <p role="status" className="px-3 py-2 text-sm">{loadingText}</p>;
     if (data.error) return <div className="p-3"><ReadError retry={data.retry} /></div>;
     if (emptyText && data.value?.length === 0) return <p className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</p>;
     return <div onKeyDown={navigateRecipeOptions} role="listbox" aria-label={listLabel} aria-multiselectable="true" className="max-h-72 overflow-y-auto">
         {data.value?.map((option, index) => {
             const active = selected.some(item => item.id === option.id);
+            const count = countOf?.(option);
+            const countId = `${countIdPrefix}-${index}`;
             // Options load after the menu opens, so the first option takes focus once it exists (keyboard opening).
-            return <button type="button" role="option" aria-selected={active} key={option.id} onClick={() => onToggle(option)} autoFocus={index === 0}
-                className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', active && 'text-foreground')}>
+            return <button type="button" role="option" aria-selected={active} aria-describedby={count === undefined ? undefined : countId} key={option.id} onClick={() => onToggle(option)}
+                autoFocus={index === 0} className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', active && 'text-foreground')}>
                 <span aria-hidden="true" className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-full border',
                     active ? 'border-primary bg-primary' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
                 {option.name}
+                {/* GC-01, GC-02: the name stays the accessible name; the count is announced as the description in words. */}
+                {count !== undefined && <><span id={countId} hidden>{formatRecipeCount(count)}</span>
+                    <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-medium text-muted-foreground">{count}</span></>}
             </button>;
         })}
     </div>;
