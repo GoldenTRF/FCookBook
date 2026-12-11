@@ -123,9 +123,10 @@ export function UnitSelect({ value, stored, onChange, label }: { value: string; 
     const units: string[] = [...RECIPE_UNITS];
     if (stored && !units.includes(stored)) units.push(stored);
     // The accessible name stays "Единица измерения N" (UI-014); the current unit is announced as the description.
+    // Below 640px the trigger is 66px with 12px side padding so every offered unit fits untruncated (create-dish-v2-v6 UI-075).
     const valueId = useId();
     return <DropdownMenu>
-        <DropdownMenuTrigger aria-label={label} aria-describedby={valueId} className={cn(triggerClass, 'group w-[65px] shrink-0 justify-between gap-1 sm:w-[98px]')}>
+        <DropdownMenuTrigger aria-label={label} aria-describedby={valueId} className={cn(triggerClass, 'group w-[66px] shrink-0 justify-between gap-1 px-3 sm:w-[98px] sm:px-4')}>
             <span id={valueId} className="truncate">{value}</span>
             <ChevronDown aria-hidden="true" className="-mx-1 size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180" />
         </DropdownMenuTrigger>

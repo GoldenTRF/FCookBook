@@ -760,6 +760,32 @@ describe('create dish V2 ingredients', () => {
         expect(document.activeElement).toBe(nameInput(1));
         expect(screen.queryByRole('button', { name: /^Удалить ингредиент/ })).toBeNull();
     });
+    // create-dish-v2-v6 (issue #81): jsdom has no layout, so the widths are checked as the class contract; the measured
+    // widths of UI-075..UI-079 need a browser check.
+    it('v6 UI-075 UI-076 keeps the unit trigger 66px with 12px padding below 640px and 98px with 16px from 640px', async () => {
+        open(); await createDialog();
+        const classes = classList(unitTrigger(1));
+        expect(classes).toEqual(expect.arrayContaining(['w-[66px]', 'px-3', 'sm:w-[98px]', 'sm:px-4', 'shrink-0', 'py-[11px]']));
+        expect(classes).not.toContain('w-[65px]');
+        expect(classes).not.toContain('px-4');
+    });
+    it('v6 UI-077 UI-078 lets the remove button narrow to 24px before the name drops below 122px, desktop unchanged', async () => {
+        open(); const user = userEvent.setup();
+        await createDialog();
+        await fillRow(user, 1, 'Томаты', '2');
+        await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
+        const remove = screen.getByRole('button', { name: 'Удалить ингредиент «Томаты»' });
+        const removeClasses = classList(remove);
+        expect(removeClasses).toEqual(expect.arrayContaining(['h-11', 'w-11', 'min-w-6', 'shrink-[1000]', 'sm:shrink-0']));
+        expect(removeClasses).not.toContain('size-11');
+        expect(removeClasses).not.toContain('shrink-0');
+        expect(remove.querySelector('svg')?.getAttribute('class')?.split(/\s+/)).toContain('size-2.5');
+        const nameClasses = classList(nameInput(1));
+        expect(nameClasses).toEqual(expect.arrayContaining(['min-w-0', 'grow', 'basis-[122px]']));
+        expect(nameClasses).not.toContain('flex-1');
+        expect(nameClasses).not.toContain('shrink-0');
+        expect(classList(quantityInput(1))).toEqual(expect.arrayContaining(['w-[74px]', 'shrink-0', 'sm:w-[98px]']));
+    });
 });
 
 describe('create dish V2 links', () => {
