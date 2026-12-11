@@ -250,6 +250,7 @@ describe('recipe groups in the form', () => {
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(groupsTrigger().textContent).toBe('Группы2'));
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [week.id, favourite.id] })));
         expect(service.listGroups).not.toHaveBeenCalled();
@@ -263,10 +264,23 @@ describe('recipe groups in the form', () => {
         expect(queryGroupsTrigger()).toBeNull();
         const order = [descriptionInput(), within(dialog).getByText('Выберите категорию'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
         for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
         expect(service.updateRecipe.mock.calls[0][1].group_ids ?? null).toBeNull();
         expect(service.listGroups).not.toHaveBeenCalled();
+    });
+    it('UI-051 issue #57 closes an administrator\'s unchanged edit of another user\'s recipe without saving', async () => {
+        service.getRecipe.mockResolvedValue(makeRecipe({ created_by: 'member-1', groups: [] }));
+        open(editPath, adminAuth()); const user = userEvent.setup();
+        await editDialog();
+        await waitFor(() => expect(titleInput().value).toBe('Пирог'));
+        expect(queryGroupsTrigger()).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(screen.queryAllByRole('status').some(element => element.textContent === 'Успешно сохранено')).toBe(false);
     });
     it('UI-051 shows the groups block to an administrator editing the own recipe', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ created_by: 'admin-1' }));
@@ -362,6 +376,7 @@ describe('a deleted selected group on save (GM-11)', () => {
         service.updateRecipe.mockRejectedValue(new MockRecipeGroupUnavailableError('x'));
         open(editPath); const user = userEvent.setup();
         const dialog = await editDialog();
+        await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
         expect((await within(dialog).findByRole('alert')).textContent).toBe(message);
         expect(screen.getByRole('dialog', { name: 'Редактировать блюдо' })).toBe(dialog);

@@ -208,6 +208,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
         service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог', ingredients: [{ id: 'i2', name: 'Сахар', quantity: 1, unit: 'кг' }] }));
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
         const block = await page('Новый пирог');
@@ -249,6 +250,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>(); service.updateRecipe.mockReturnValue(pending.promise);
         const user = userEvent.setup();
         const { back } = await openEditFromPage(user);
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await screen.findByRole('button', { name: 'Сохранение…' });
         await back();
@@ -265,6 +267,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         service.getRecipe.mockResolvedValueOnce(makeRecipe()).mockResolvedValue(makeRecipe({ title: 'Новый пирог' }));
         const user = userEvent.setup();
         const { back } = await openEditFromPage(user);
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await screen.findByRole('button', { name: 'Сохранение…' });
         await back();
@@ -278,6 +281,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         service.updateRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private read')));
         const user = userEvent.setup();
         await openEditFromPage(user);
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
         expect(location()).toBe(`/recipes/${recipeId}`);
@@ -292,6 +296,7 @@ describe('recipe page navigation flows (recipe-page UI-008..UI-011)', () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
         expect(location()).toBe(`/recipes/${recipeId}`);

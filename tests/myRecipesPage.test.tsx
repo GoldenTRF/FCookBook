@@ -182,6 +182,7 @@ describe('My Recipes editor (issue #48)', () => {
     it('AC-6 saves an edit, shows "Успешно сохранено" and returns to /my-recipes/:id', async () => {
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
+        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
         expect(location()).toBe(`/my-recipes/${recipeId}`);

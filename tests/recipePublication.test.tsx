@@ -185,6 +185,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
             await choose(user, block, 'Опубликовать');
             await user.click(within(await openMenu(user, block)).getByRole('menuitem', { name: 'Изменить' }));
             await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
+            await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
             await user.click(screen.getByRole('button', { name: 'Сохранить' }));
             await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
             return { block, publish, save };

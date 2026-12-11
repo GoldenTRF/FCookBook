@@ -8,8 +8,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { RECIPE_DESCRIPTION_MAX_LENGTH, RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
 import { RecipeImageValidationError } from '@/lib/recipe-image-processing';
 import { RecipeGroupUnavailableError, recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
-import type { Category, Recipe, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
-import { describedBy, initialRecipeFormValues, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
+import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
+import { describedBy, initialRecipeFormValues, isSameRecipeDraft, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
 import { actionButtonClass, CancelButton, DiscardButton, EditorActions, EditorBody, PublishButton } from './recipe-editor-layout';
 import { CharacterCounter, FieldError, FieldHeading, FieldLabel, textFieldClass } from './recipe-field';
@@ -70,7 +70,9 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
             return;
         }
-        setErrors(noErrors); setPending(true);
+        setErrors(noErrors);
+        if (recipe && photo.kind === 'keep' && isUnchanged(result.draft)) { onCancel(); return; }
+        setPending(true);
         try {
             // Keeping the photo omits the change, as before photos existed.
             const photoArgs = photo.kind === 'keep' ? [] as const : [photo] as const;
@@ -98,6 +100,12 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 ? 'Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.'
                 : 'Не удалось сохранить рецепт. Попробуйте ещё раз.');
         } finally { if (active.current) setPending(false); else savingRef.current = false; }
+    }
+    // Issue #57: an edit that stores nothing new closes like «Отмена». Stored values that no longer validate (legacy data)
+    // count as changed, so the normal save runs.
+    function isUnchanged(draft: RecipeDraft) {
+        const stored = validateRecipeForm({ ...initial, groups: showGroups ? initial.groups : null });
+        return 'draft' in stored && isSameRecipeDraft(stored.draft, draft);
     }
     // GM-11: the deleted group is no longer listed, so it could not be unselected; keep only the groups that still exist
     // (with their current names), or none when the list cannot be read. The form stays pending meanwhile.
