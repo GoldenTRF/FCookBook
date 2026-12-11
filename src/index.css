@@ -14,6 +14,8 @@
   --primary: #66734F;
   --primary-hover: #586544;
   --primary-foreground: #FFFCF7;
+  /* Issue #85: selected dropdown option (Figma Dropdowns, --primary-hover-approved). */
+  --option-selected: #61BC49;
   --secondary: #EEE8DE;
   --secondary-foreground: #524B3E;
   --muted: #EEE8DE;
@@ -45,6 +47,8 @@
   --primary: #A5B58A;
   --primary-hover: #B5C598;
   --primary-foreground: #201E1A;
+  /* Issue #85: the design has no dark value yet; the dark --primary-hover stands in. */
+  --option-selected: #B5C598;
   --secondary: #363129;
   --secondary-foreground: #EDE5D9;
   --muted: #363129;
@@ -75,6 +79,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-option-selected: var(--option-selected);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
