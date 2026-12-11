@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import type { Ingredient, RecipeDraft, RecipeIngredientSelection } from '../types/recipes';
 
+/** Dish types (issue #78) in display order; the ids mirror `recipe_categories` and its `sort_order`. */
 export const RECIPE_CATEGORY_IDS = [
-    'breakfast', 'lunch', 'dinner', 'first-course', 'main-course',
-    'appetizer', 'snack', 'dessert', 'drink'
+    'main-course', 'first-course', 'salad', 'side-dish', 'appetizer', 'dessert', 'baking', 'drink'
 ] as const;
 
 /**

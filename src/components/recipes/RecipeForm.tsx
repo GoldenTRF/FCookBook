@@ -158,7 +158,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 <GroupSelect selected={groups} onToggle={toggleGroup} />
             </div>}
             <div role="group" aria-labelledby="recipe-categories-label" className="flex flex-col gap-2">
-                <FieldHeading id="recipe-categories-label" required>Выберите категорию</FieldHeading>
+                <FieldHeading id="recipe-categories-label" required>Выберите тип блюда</FieldHeading>
                 {errors.categories && <FieldError id="recipe-categories-error">{errors.categories}</FieldError>}
                 <CategorySelect selected={categories} onToggle={toggleCategory} error={errors.categories} errorId="recipe-categories-error" />
             </div>

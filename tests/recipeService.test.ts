@@ -115,7 +115,7 @@ describe('recipe browser service', () => {
         const error = new Error('denied'); sdk.rpc.mockResolvedValue({ data: null, error });
         await expect(recipeService.getRecipe(recipeId)).rejects.toBe(error);
     });
-    it('returns all nine categories in the approved display order', async () => {
+    it('returns all eight dish types in the approved display order', async () => {
         queryPages([page([...categories].reverse())]);
         expect(await recipeService.listCategories()).toEqual(categories);
         expect(sdk.from).toHaveBeenCalledWith('recipe_categories');

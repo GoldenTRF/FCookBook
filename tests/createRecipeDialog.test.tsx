@@ -51,10 +51,10 @@ function open(path: string) {
 async function fillRequired(user: User) {
     await createDialog();
     await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), 'Паста с томатами');
-    await user.click(screen.getByRole('button', { name: /^Категория, выбрано: \d+$/ }));
-    await user.click(await screen.findByRole('option', { name: 'Первое' }));
+    await user.click(screen.getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
+    await user.click(await screen.findByRole('option', { name: 'Суп' }));
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Категории' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Типы блюд' })).toBeNull());
     await user.type(screen.getByRole('textbox', { name: 'Название ингредиента 1' }), 'Томаты');
     await user.type(screen.getByRole('textbox', { name: 'Количество 1' }), '2');
 }

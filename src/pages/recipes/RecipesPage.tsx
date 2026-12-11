@@ -117,13 +117,13 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
         : <section className={showFilter ? 'space-y-8' : 'space-y-6'}>
             <h1 ref={heading} tabIndex={-1} className="font-serif outline-none text-3xl font-semibold">{list.title}</h1>
             {/* my-recipes-groups-filter UI-001, UI-002, issue #93 AC-3: each field full width and stacked below sm, a quarter
-                of the list block in one row from sm; Категории first. */}
+                of the list block in one row from sm; Тип блюда first. */}
             {showFilter && <div className="flex flex-col gap-4 sm:flex-row">
                 <div className="w-full sm:w-1/4">
                     <CategoryFilterSelect categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />
                 </div>
                 {/* GM-01: the icon-only «Настроить группы» sits 4px after «Группы» (owner change 2026-12-10). From sm the group
-                    is a quarter of the list block plus the gap and the 44px button, so the field stays as wide as «Категории».
+                    is a quarter of the list block plus the gap and the 44px button, so the field stays as wide as «Тип блюда».
                     GM-09: after a change the page re-reads only its group list; the filter drops deleted groups. */}
                 {scope === 'mine' && <div className="flex w-full items-center gap-1 sm:w-[calc(25%+3rem)]">
                     <div className="min-w-0 flex-1">

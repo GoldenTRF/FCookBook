@@ -53,7 +53,7 @@ const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: '
 const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Описание' });
 const groupsTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Группы, выбрано: \d+$/ });
 const queryGroupsTrigger = () => screen.queryByRole('button', { name: /^Группы, выбрано: \d+$/ });
-const categoryTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Категория, выбрано: \d+$/ });
+const categoryTrigger = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Тип блюда, выбрано: \d+$/ });
 const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
     .map(id => document.getElementById(id)?.textContent);
@@ -75,7 +75,7 @@ async function chooseGroups(user: User, ...names: string[]) {
 }
 async function fillRequired(user: User) {
     await user.type(titleInput(), 'Паста');
-    await chooseCategory(user, 'Первое');
+    await chooseCategory(user, 'Суп');
     await user.type(screen.getByRole('textbox', { name: 'Название ингредиента 1' }), 'Томаты');
     await user.type(screen.getByRole('textbox', { name: 'Количество 1' }), '2');
 }
@@ -97,11 +97,11 @@ describe('recipe groups in the form', () => {
         open(createEntry);
         const dialog = await createDialog();
         const groupsBlock = within(dialog).getByRole('group', { name: 'Положить в группу' });
-        const categoryBlock = within(dialog).getByRole('group', { name: 'Выберите категорию' });
+        const categoryBlock = within(dialog).getByRole('group', { name: 'Выберите тип блюда' });
         expect(within(groupsBlock).getByRole('button', { name: 'Группы, выбрано: 0' })).toBe(groupsTrigger());
-        expect(within(categoryBlock).getByRole('button', { name: 'Категория, выбрано: 0' })).toBe(categoryTrigger());
+        expect(within(categoryBlock).getByRole('button', { name: 'Тип блюда, выбрано: 0' })).toBe(categoryTrigger());
         const order = [descriptionInput(), within(dialog).getByText('Положить в группу'), groupsTrigger(),
-            within(dialog).getByText('Выберите категорию'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
+            within(dialog).getByText('Выберите тип блюда'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
         for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
         expect(groupsBlock.parentElement?.className).toContain('gap-4');
         expect(groupsBlock.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2']));
@@ -109,18 +109,18 @@ describe('recipe groups in the form', () => {
         expect(service.listGroupSummaries).not.toHaveBeenCalled();
         expect(service.listGroups).not.toHaveBeenCalled();
     });
-    it('UI-053 labels the category block with "Выберите категорию *" and places the error between heading and trigger', async () => {
+    it('UI-053 labels the category block with "Выберите тип блюда *" and places the error between heading and trigger', async () => {
         open(createEntry); const user = userEvent.setup();
         const dialog = await createDialog();
-        const heading = within(dialog).getByText('Выберите категорию');
+        const heading = within(dialog).getByText('Выберите тип блюда');
         const label = heading.parentElement as HTMLElement;
-        expect(label.textContent).toBe('Выберите категорию *');
+        expect(label.textContent).toBe('Выберите тип блюда *');
         expect(within(label).getByText('*').getAttribute('aria-hidden')).toBe('true');
         expect(label.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm/5', 'font-medium']));
         await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
-        const error = await within(dialog).findByText('Выберите хотя бы одну категорию.');
+        const error = await within(dialog).findByText('Выберите хотя бы один тип блюда.');
         expect(precedes(label, error) && precedes(error, categoryTrigger())).toBe(true);
-        expect(describedText(categoryTrigger())).toEqual(['Обязательное поле', 'Выберите хотя бы одну категорию.']);
+        expect(describedText(categoryTrigger())).toEqual(['Обязательное поле', 'Выберите хотя бы один тип блюда.']);
     });
     it('UI-054 UI-055 heads the groups block without a marker and shows the trigger like the category trigger', async () => {
         open(createEntry);
@@ -150,19 +150,19 @@ describe('recipe groups in the form', () => {
         expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 0');
     });
     // Issue #93 AC-7 (owner decision 2026-12-10, supersedes only "category has no icon" of my-recipes-groups-filter
-    // UI-006/UI-007): the category trigger shows the decorative tag icon; name, required and error state unchanged.
-    it('AC-7 shows the decorative tag icon before "Категория" with the groups icon layout', async () => {
+    // UI-006/UI-007): the category trigger shows the decorative icon (utensils since #78 UI-5); name, required and error state unchanged.
+    it('AC-7 #78 UI-5 shows the decorative utensils icon before "Тип блюда" with the groups icon layout', async () => {
         open(createEntry);
         await createDialog();
         const trigger = categoryTrigger();
         const icon = trigger.querySelector('svg');
         expect(icon?.getAttribute('aria-hidden')).toBe('true');
-        expect(icon?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['lucide-tag', 'size-3.5', 'shrink-0']));
-        const label = within(trigger).getByText('Категория');
+        expect(icon?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['lucide-utensils', 'size-3.5', 'shrink-0']));
+        const label = within(trigger).getByText('Тип блюда');
         expect(precedes(icon as Element, label)).toBe(true);
         expect(label.parentElement?.getAttribute('class')?.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1']));
-        expect(trigger.textContent).toBe('Категория0');
-        expect(trigger.getAttribute('aria-label')).toBe('Категория, выбрано: 0');
+        expect(trigger.textContent).toBe('Тип блюда0');
+        expect(trigger.getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
         expect(trigger.className).toBe(groupsTrigger().className);
         expect(groupsTrigger().querySelector('svg')?.getAttribute('class')).toContain('lucide-folder');
     });
@@ -267,7 +267,7 @@ describe('recipe groups in the form', () => {
         await waitFor(() => expect(titleInput().value).toBe('Пирог'));
         expect(within(dialog).queryByText('Положить в группу')).toBeNull();
         expect(queryGroupsTrigger()).toBeNull();
-        const order = [descriptionInput(), within(dialog).getByText('Выберите категорию'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
+        const order = [descriptionInput(), within(dialog).getByText('Выберите тип блюда'), categoryTrigger(), within(dialog).getByText('Ингредиенты')];
         for (let index = 1; index < order.length; index++) expect(precedes(order[index - 1], order[index])).toBe(true);
         await user.type(titleInput(), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
@@ -297,7 +297,7 @@ describe('recipe groups in the form', () => {
         open(createEntry); const user = userEvent.setup();
         const dialog = await createDialog();
         await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
-        await within(dialog).findByText('Выберите хотя бы одну категорию.');
+        await within(dialog).findByText('Выберите хотя бы один тип блюда.');
         const groupsBlock = within(dialog).getByRole('group', { name: 'Положить в группу' });
         expect(groupsBlock.textContent).toBe('Положить в группуГруппы0');
         expect(groupsTrigger().hasAttribute('aria-invalid')).toBe(false);
@@ -331,7 +331,7 @@ describe('recipe groups in the form', () => {
         await user.click(groupsTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Группы' });
         for (const element of [within(dialog).getByRole('group', { name: 'Положить в группу' }),
-            within(dialog).getByRole('group', { name: 'Выберите категорию' }), listbox.parentElement as HTMLElement]) {
+            within(dialog).getByRole('group', { name: 'Выберите тип блюда' }), listbox.parentElement as HTMLElement]) {
             expect(hasPaletteColor(element)).toBe(false);
         }
     });
@@ -398,7 +398,7 @@ describe('group recipe counts in the form (issue #89)', () => {
         open(createEntry); const user = userEvent.setup();
         await createDialog();
         await user.click(categoryTrigger());
-        const listbox = await screen.findByRole('listbox', { name: 'Категории' });
+        const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         for (const option of within(listbox).getAllByRole('option')) expect(option.hasAttribute('aria-describedby')).toBe(false);
         expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(({ name }) => name));
     });
@@ -463,17 +463,17 @@ describe('recipe groups in the detail', () => {
         open(`/recipes/${recipeId}`, auth);
         return screen.findByRole('article', { name: recipe.title });
     }
-    it('UI-061 UI-062 shows the own recipe groups as pills between Описание and Категории', async () => {
+    it('UI-061 UI-062 shows the own recipe groups as pills between Описание and Тип блюда', async () => {
         const dialog = await openDetail(makeRecipe({ groups: [week, favourite] }));
         const headings = within(dialog).getAllByRole('heading');
-        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
+        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
         expect(headings.slice(1).every(heading => heading.tagName === 'H2')).toBe(true); // recipe-page UI-012
         const section = within(dialog).getByRole('region', { name: 'Группы' });
         const items = within(within(section).getByRole('list')).getAllByRole('listitem');
         expect(items.map(item => item.textContent)).toEqual(['На неделю', 'Любимые']);
-        const categoryPill = within(within(dialog).getByRole('region', { name: 'Категории' })).getAllByRole('listitem')[0];
+        const categoryPill = within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getAllByRole('listitem')[0];
         for (const item of items) expect(item.className).toBe(categoryPill.className);
-        expect(within(section).getByRole('heading').className).toBe(within(within(dialog).getByRole('region', { name: 'Категории' })).getByRole('heading').className);
+        expect(within(section).getByRole('heading').className).toBe(within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getByRole('heading').className);
         expect(service.listGroups).not.toHaveBeenCalled();
     });
     it('UI-063 shows "Группы не выбраны" for the own recipe without groups', async () => {
@@ -489,7 +489,7 @@ describe('recipe groups in the detail', () => {
         ['an administrator', adminAuth]
     ])('UI-051 UI-061 hides the Группы section from %s viewing someone else\'s recipe', async (_label, auth) => {
         const dialog = await openDetail(makeRecipe({ created_by: 'member-1' }), auth());
-        expect(within(dialog).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Категории', 'Ингредиенты', 'Ссылки']);
+        expect(within(dialog).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
         expect(within(dialog).queryByRole('region', { name: 'Группы' })).toBeNull();
     });
 });

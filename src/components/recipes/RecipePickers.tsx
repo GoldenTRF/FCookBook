@@ -2,7 +2,7 @@ import { useRecipeRead, navigateRecipeOptions } from './recipe-state';
 import type { RecipeRead } from './recipe-state';
 import { useId } from 'react';
 import { DropdownMenu as DropdownMenuPrimitive, Popover } from 'radix-ui';
-import { ChevronDown, Folder, Tag } from 'lucide-react';
+import { ChevronDown, Folder, Utensils } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -44,8 +44,8 @@ export function CategorySelect({ selected, onToggle, error, errorId }: {
     return <>
         {/* aria-required is not allowed on a button (ARIA 1.2), so the required state is part of the description. */}
         <span id="recipe-categories-required" className="sr-only">Обязательное поле</span>
-        <MultiSelect label="Категория" listLabel="Категории" icon={Tag} selected={selected} onToggle={onToggle} source={recipeService.listCategories}
-            loadingText="Загрузка категорий…" invalid={Boolean(error)}
+        <MultiSelect label="Тип блюда" listLabel="Типы блюд" icon={Utensils} selected={selected} onToggle={onToggle} source={recipeService.listCategories}
+            loadingText="Загрузка типов блюд…" invalid={Boolean(error)}
             describedBy={error ? `recipe-categories-required ${errorId}` : 'recipe-categories-required'} />
     </>;
 }
@@ -74,8 +74,8 @@ export function GroupFilterSelect({ selected, onToggle, groups, recipeCounts }: 
 export function CategoryFilterSelect({ selected, onToggle, categories }: {
     selected: Category[]; onToggle: (value: Category) => void; categories: RecipeRead<Category[]>;
 }) {
-    return <MultiSelect label="Категории" listLabel="Категории" icon={Tag} selected={selected} onToggle={onToggle} source={categories}
-        loadingText="Загрузка категорий…" />;
+    return <MultiSelect label="Тип блюда" listLabel="Типы блюд" icon={Utensils} selected={selected} onToggle={onToggle} source={categories}
+        loadingText="Загрузка типов блюд…" />;
 }
 function MultiSelect<T extends NamedOption>({ label, selected, invalid, describedBy, icon: Icon, source, ...options }: MultiSelectProps<T>) {
     return <Popover.Root>

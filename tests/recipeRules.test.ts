@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     DEFAULT_RECIPE_UNIT, INGREDIENT_NAME_MAX_LENGTH, INGREDIENT_QUANTITY_MAX_LENGTH,
     ingredientNameSchema, isRecipeLinkUrl, LINK_LABEL_MAX_LENGTH, parseIngredientAmount, parseIngredientQuantity, RECIPE_DESCRIPTION_MAX_LENGTH,
-    RECIPE_TITLE_MAX_LENGTH, recipeDraftSchema, RECIPE_UNITS, toIngredientSelection
+    RECIPE_CATEGORY_IDS, RECIPE_TITLE_MAX_LENGTH, recipeDraftSchema, RECIPE_UNITS, toIngredientSelection
 } from '../src/lib/recipe-rules';
 import type { RecipeDraft } from '../src/types/recipes';
 import { categories, ingredientId, makeDraft } from './recipeFixtures';
@@ -59,6 +59,13 @@ describe('recipe domain contracts', () => {
     it('accepts all fixed categories and multiple unique selected ingredients without an arbitrary cap', () => {
         const value = draft({ category_ids: categories.map(c => c.id), ingredients: Array.from({ length: 120 }, (_, i) => ({ id: `20000000-0000-4000-8000-${String(i).padStart(12, '0')}`, ...amount })), links: Array.from({ length: 120 }, (_, i) => ({ url: `https://example.test/${i}`, label: '' })) });
         expect(recipeDraftSchema.parse(value)).toEqual(value);
+    });
+    it('lists the eight dish types of issue #78 in the approved display order', () => {
+        expect(RECIPE_CATEGORY_IDS).toEqual(['main-course', 'first-course', 'salad', 'side-dish', 'appetizer', 'dessert', 'baking', 'drink']);
+    });
+    it.each(['breakfast', 'lunch', 'dinner', 'snack'])('rejects the deleted category %s, alone or next to a dish type', id => {
+        expect(recipeDraftSchema.safeParse(draft({ category_ids: [id] })).success).toBe(false);
+        expect(recipeDraftSchema.safeParse(draft({ category_ids: ['salad', id] })).success).toBe(false);
     });
     it.each([
         { category_ids: [] }, { ingredients: [] }, { category_ids: ['dessert', 'dessert'] },

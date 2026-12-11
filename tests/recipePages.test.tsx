@@ -53,7 +53,7 @@ beforeEach(() => {
 
 describe('recipe list and detail', () => {
     it('shows the photo placeholder, categories and title and opens detail by keyboard', async () => {
-        service.listRecipes.mockResolvedValue([makeRecipe({ categories: [categories[0], categories[7]] })]);
+        service.listRecipes.mockResolvedValue([makeRecipe({ categories: [categories[2], categories[5]] })]);
         open(); const user = userEvent.setup();
         expect(await screen.findByRole('heading', { name: 'Все рецепты' })).toBeTruthy();
         const card = await screen.findByRole('link', { name: /Пирог/ });
@@ -61,7 +61,7 @@ describe('recipe list and detail', () => {
         expect(content.getByText('Placeholder')).toBeTruthy();
         expect(content.getByAltText('').getAttribute('src')).toBeTruthy();
         expect(content.getByRole('heading', { name: 'Пирог', level: 2 })).toBeTruthy();
-        expect(content.getByText('Завтрак')).toBeTruthy();
+        expect(content.getByText('Салат')).toBeTruthy();
         expect(content.getByText('Десерт')).toBeTruthy();
         expect(content.queryByText('Семейный рецепт')).toBeNull();
         expect(content.queryByText('Мука')).toBeNull();
@@ -262,13 +262,13 @@ describe('recipe detail V2', () => {
     it('UI-006 recipe-page UI-012 stack sections in order with h2 headings below the h1 title', async () => {
         const dialog = await openDetail();
         const headings = within(dialog).getAllByRole('heading');
-        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Категории', 'Ингредиенты', 'Ссылки']);
+        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
         expect(headings.map(heading => heading.tagName)).toEqual(['H1', 'H2', 'H2', 'H2', 'H2', 'H2']);
     });
     it('UI-008 shows categories as a list of pills, not removable chips', async () => {
-        const dialog = await openDetail(makeRecipe({ categories: [categories[0], categories[7]] }));
-        const list = within(within(dialog).getByRole('region', { name: 'Категории' })).getByRole('list');
-        expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Завтрак', 'Десерт']);
+        const dialog = await openDetail(makeRecipe({ categories: [categories[2], categories[5]] }));
+        const list = within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getByRole('list');
+        expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Салат', 'Десерт']);
     });
     it('UI-009 lists each ingredient as a row with its formatted amount', async () => {
         const dialog = await openDetail(makeRecipe({ ingredients: [
