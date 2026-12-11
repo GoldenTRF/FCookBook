@@ -131,7 +131,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="recipe-title" required
                     aside={<CharacterCounter id="recipe-title-counter" value={title} limit={RECIPE_TITLE_MAX_LENGTH} shown={focused === 'title'} />}>Название блюда</FieldLabel>
-                <Input id="recipe-title" value={title} placeholder="Например, паста с томатами" aria-required="true" autoFocus={Boolean(recipe)}
+                <Input id="recipe-title" value={title} placeholder="Например, паста с томатами" aria-required="true"
                     maxLength={RECIPE_TITLE_MAX_LENGTH} onFocus={() => setFocused('title')} onBlur={() => setFocused(null)}
                     onChange={event => { setTitle(event.target.value); setErrors(current => ({ ...current, title: undefined })); }}
                     aria-invalid={Boolean(errors.title)} className={textFieldClass}

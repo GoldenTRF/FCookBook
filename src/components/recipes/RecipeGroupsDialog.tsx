@@ -157,7 +157,7 @@ function GroupsDialogContent({ onChange }: { onChange: () => void }) {
             if (!busyRef.current) cancelRow();
         }}
         onInteractOutside={event => { if (busyRef.current) event.preventDefault(); }}
-        className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-3xl border bg-card p-5 text-card-foreground shadow-xl sm:p-6">
+        className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-3xl border bg-card p-5 text-card-foreground shadow-xl outline-none sm:p-6">
         <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="pt-1.5 font-serif text-2xl font-semibold">Мои группы</Dialog.Title>
             <Dialog.Close asChild>

@@ -154,6 +154,15 @@ describe('creating a group (GM-04, GM-05)', () => {
         expect(newField().disabled).toBe(true);
         expect(screen.getByText('Можно создать не больше 20 групп')).toBeTruthy();
     });
+    // ADR 0017 decision 2: a dialog container that takes focus never draws a ring.
+    it('ADR 0017 GM-04 moves focus to the dialog without a ring when the 20th group disables the field', async () => {
+        service.listGroupSummaries.mockResolvedValue(many(19));
+        const user = openPage();
+        const dialog = await openLoaded(user);
+        await create(user, 'Двадцатая');
+        await waitFor(() => expect(document.activeElement).toBe(dialog));
+        expect(dialog.className.split(/\s+/)).toContain('outline-none');
+    });
     it('GM-05 creates a group with the typed name, appends it with 0 recipes and keeps focus in the cleared field', async () => {
         const user = openPage();
         await openLoaded(user);

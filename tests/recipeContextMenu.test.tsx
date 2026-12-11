@@ -124,6 +124,8 @@ describe('menu items (UI-007..UI-010)', () => {
         expect(remove.getAttribute('data-type')).toBe('destructive');
         expect(classes(edit)).toEqual(expect.arrayContaining(['text-foreground', 'focus:text-foreground', 'focus:bg-background']));
         expect(classes(remove)).toEqual(expect.arrayContaining(['text-destructive', 'focus:text-destructive', 'focus:bg-background']));
+        // ADR 0017: menu items draw no focus ring (the shadcn item hides the outline); the highlight is the indicator.
+        for (const item of [edit, remove]) expect(classes(item)).toContain('outline-hidden');
         // The shadcn highlight colours must not apply; its `data-[variant=destructive]:` classes stay inert.
         for (const item of [edit, remove]) {
             expect(item.getAttribute('data-variant')).not.toBe('destructive');

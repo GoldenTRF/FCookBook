@@ -115,7 +115,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 succeed('Успешно удалено');
             })} />
         : <section className={showFilter ? 'space-y-8' : 'space-y-6'}>
-            <h1 ref={heading} tabIndex={-1} className="font-serif text-3xl font-semibold">{list.title}</h1>
+            <h1 ref={heading} tabIndex={-1} className="font-serif outline-none text-3xl font-semibold">{list.title}</h1>
             {/* my-recipes-groups-filter UI-001, UI-002, issue #93 AC-3: each field full width and stacked below sm, a quarter
                 of the list block in one row from sm; Категории first. */}
             {showFilter && <div className="flex flex-col gap-4 sm:flex-row">
