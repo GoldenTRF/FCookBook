@@ -307,6 +307,8 @@ describe('create dish V2 fields', () => {
 // Spec: docs/ui-specs/create-dish-v2-v2.md (frozen), UI-032..UI-035. jsdom computes neither :hover,
 // :focus-visible nor CSS variables, so the state mapping is asserted as the rendered class contract.
 const classList = (element: Element) => element.className.split(/\s+/);
+// Character counters stay mounted (issue #54) and are hidden while their field is not focused (UI-040, UI-041).
+const shownCounters = (container: HTMLElement) => within(container).queryAllByText(/символов/).filter(counter => !counter.closest('[hidden]'));
 const textFieldStateClasses = ['border-field-border', 'hover:border-field-border-hover', 'focus:border-field-border-active',
     'focus-visible:border-field-border-active', 'outline-none', 'focus-visible:[box-shadow:none]', 'aria-invalid:[box-shadow:none]',
     'aria-invalid:border-destructive', 'dark:aria-invalid:border-destructive', 'disabled:opacity-50'];
@@ -1037,21 +1039,47 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(classList(within(dialog).getByText('5 / 50 символов'))).toContain('text-muted-foreground');
         await tabToDescription(user);
         expect(document.activeElement).toBe(descriptionInput());
-        expect(within(dialog).queryByText('5 / 50 символов')).toBeNull();
+        expect(shownCounters(dialog).map(counter => counter.textContent)).toEqual(['0 / 1000 символов']);
         expect(titleInput().getAttribute('aria-describedby')).toBeNull();
         const descriptionCounter = within(dialog).getByText('0 / 1000 символов');
         expect(describedIds(descriptionInput())).toContain(descriptionCounter.id);
         await user.type(urlInput(), 'https://example.test');
-        expect(dialog.textContent).not.toMatch(/символов/);
+        expect(shownCounters(dialog)).toHaveLength(0);
         await user.click(within(dialog).getByRole('button', { name: 'Добавить ссылку' }));
         await user.click(labelInput(' 2'));
-        const labelCounter = within(dialog).getByText('0 / 30 символов');
+        const [labelCounter] = shownCounters(dialog);
+        expect(labelCounter.textContent).toBe('0 / 30 символов');
         expect(labelInput(' 2').closest('[data-slot="recipe-link-pair"]')?.contains(labelCounter)).toBe(true);
         expect(labelCounter.parentElement?.contains(labelInput(' 2').labels?.[0] ?? null)).toBe(true);
         expect(describedIds(labelInput(' 2'))).toContain(labelCounter.id);
-        expect(within(dialog).getAllByText(/символов/)).toHaveLength(1);
+        expect(shownCounters(dialog)).toHaveLength(1);
         expect(labelInput(' 1').getAttribute('aria-describedby')).toBeNull();
         expect(dialog.textContent).not.toMatch(/байт/);
+    });
+    // Issue #54: in a browser, clicking field B while counter field A is focused fires focusout on A while
+    // document.activeElement is body and runs microtasks before B receives focus. If the counter is removed from the DOM
+    // then, Radix FocusScope moves focus to the dialog and the browser drops the pending focus of B. `blur()` reproduces
+    // that phase: focus is on body when the counter field loses focus; focus must stay there (not on the dialog).
+    it.each([
+        ['title', () => titleInput()],
+        ['description', () => descriptionInput()],
+        ['ingredient name', () => nameInput(1)],
+        ['link label', () => labelInput()],
+    ])('issue #54 UI-040 UI-041 keeps the dialog from taking focus when the %s field loses focus', async (_field, field) => {
+        open(); const user = userEvent.setup();
+        const dialog = await createDialog();
+        await user.click(field());
+        expect(document.activeElement).toBe(field());
+        expect(shownCounters(dialog)).toHaveLength(1);
+        const removed: Node[] = [];
+        const observer = new MutationObserver(records => { for (const record of records) removed.push(...record.removedNodes); });
+        observer.observe(dialog, { childList: true, subtree: true });
+        act(() => { field().blur(); });
+        await act(async () => { await Promise.resolve(); });
+        observer.disconnect();
+        expect(document.activeElement).not.toBe(dialog);
+        expect(removed).toHaveLength(0);
+        expect(shownCounters(dialog)).toHaveLength(0);
     });
     it('UI-041 shows the focused ingredient name counter in the Ингредиенты label row', async () => {
         open(); const user = userEvent.setup();
@@ -1059,7 +1087,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         await fillRow(user, 1, 'Мука', '1');
         await user.click(within(dialog).getByRole('button', { name: 'Добавить ингредиент' }));
         await fillRow(user, 2, 'Томаты', '2');
-        expect(dialog.textContent).not.toMatch(/символов/);
+        expect(shownCounters(dialog)).toHaveLength(0);
         await user.click(nameInput(2));
         const counter = within(dialog).getByText('6 / 30 символов');
         expect(counter.parentElement?.contains(within(dialog).getByText('Ингредиенты'))).toBe(true);
@@ -1070,7 +1098,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         await user.click(nameInput(1));
         expect(within(dialog).getByText('4 / 30 символов')).toBeTruthy();
         await user.click(quantityInput(2));
-        expect(dialog.textContent).not.toMatch(/символов/);
+        expect(shownCounters(dialog)).toHaveLength(0);
         expect(nameInput(2).getAttribute('aria-describedby')).toBeNull();
     });
     it('UI-042 makes the description vertically resizable from a 118px minimum (class contract)', async () => {
@@ -1279,9 +1307,9 @@ describe('issue #55 Markdown controls', () => {
         expect(within(dialog).getByText('4 / 1000 символов')).toBeTruthy();
         await user.click(previewTab());
         expect(previewTab().getAttribute('aria-selected')).toBe('true');
-        expect(within(dialog).queryByText(/\/ 1000 символов/)).toBeNull();
+        expect(shownCounters(dialog)).toHaveLength(0);
         await user.click(textTab());
-        expect(within(dialog).queryByText(/\/ 1000 символов/)).toBeNull();
+        expect(shownCounters(dialog)).toHaveLength(0);
     });
     it('M-01 UI-040 hides the counter when only mousedown reaches the tab (browser commit order)', async () => {
         // In a browser React commits the mousedown tab switch before the default focus change. Radix's trigger focuses
@@ -1295,7 +1323,7 @@ describe('issue #55 Markdown controls', () => {
         fireEvent.mouseDown(previewTab());
         expect(document.activeElement).toBe(previewTab());
         expect(previewTab().getAttribute('aria-selected')).toBe('true');
-        expect(within(dialog).queryByText(/\/ 1000 символов/)).toBeNull();
+        expect(shownCounters(dialog)).toHaveLength(0);
     });
     it('M-03 M-11 shows the labelled formatting toolbar in order only on the Текст tab', async () => {
         open(); const user = userEvent.setup();

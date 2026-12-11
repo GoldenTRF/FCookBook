@@ -119,7 +119,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 onChange={change => { setPhoto(change); setPhotoError(''); }} />
             <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="recipe-title" required
-                    aside={focused === 'title' && <CharacterCounter id="recipe-title-counter" value={title} limit={RECIPE_TITLE_MAX_LENGTH} />}>Название блюда</FieldLabel>
+                    aside={<CharacterCounter id="recipe-title-counter" value={title} limit={RECIPE_TITLE_MAX_LENGTH} shown={focused === 'title'} />}>Название блюда</FieldLabel>
                 <Input id="recipe-title" value={title} placeholder="Например, паста с томатами" aria-required="true" autoFocus={Boolean(recipe)}
                     maxLength={RECIPE_TITLE_MAX_LENGTH} onFocus={() => setFocused('title')} onBlur={() => setFocused(null)}
                     onChange={event => { setTitle(event.target.value); setErrors(current => ({ ...current, title: undefined })); }}
@@ -128,8 +128,8 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 {errors.title && <FieldError id="recipe-title-error">{errors.title}</FieldError>}
             </div>
             <div className="flex flex-col gap-2">
-                <FieldLabel htmlFor="recipe-description" aside={focused === 'description'
-                    && <CharacterCounter id="recipe-description-counter" value={description} limit={RECIPE_DESCRIPTION_MAX_LENGTH} />}>Краткое описание</FieldLabel>
+                <FieldLabel htmlFor="recipe-description" aside={<CharacterCounter id="recipe-description-counter" value={description}
+                    limit={RECIPE_DESCRIPTION_MAX_LENGTH} shown={focused === 'description'} />}>Краткое описание</FieldLabel>
                 <MarkdownField id="recipe-description" value={description} placeholder="Расскажите о блюде" tab={descriptionTab} onTabChange={setDescriptionTab}
                     maxLength={RECIPE_DESCRIPTION_MAX_LENGTH} onFocus={() => setFocused('description')} onBlur={() => setFocused(null)}
                     onValueChange={value => { setDescription(value); setErrors(current => ({ ...current, description: undefined })); }}

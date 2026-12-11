@@ -74,7 +74,7 @@ export function RecipeIngredientFields({ rows, onRowsChange, onRowEdited, error,
     return <div role="group" aria-labelledby="recipe-ingredients-label" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
             <p id="recipe-ingredients-label" className="text-sm/5 font-medium"><span>Ингредиенты</span> <span aria-hidden="true">*</span></p>
-            {focusedRow && <CharacterCounter id={nameCounterId} value={focusedRow.name} limit={INGREDIENT_NAME_MAX_LENGTH} />}
+            <CharacterCounter id={nameCounterId} value={focusedRow?.name ?? ''} limit={INGREDIENT_NAME_MAX_LENGTH} shown={Boolean(focusedRow)} />
         </div>
         {error && <FieldError id="recipe-ingredients-error">{error}</FieldError>}
         <div className="flex flex-col gap-2">{rows.map((row, index) => {
