@@ -70,6 +70,9 @@ export function RecipeIngredientFields({ rows, onRowsChange, onRowEdited, error,
         event.preventDefault();
         add();
     }
+    // Shrinking order below 640px (create-dish-v2-v6 UI-078): the name starts from a 122px basis and only grows, the remove
+    // button (44px, at least 24px) has a 1000x shrink factor, so a narrowing row takes almost all of the deficit from the
+    // button (< 0.1px from the name) until it reaches 24px; then the name shrinks. Quantity and unit never shrink.
     const removable = rows.length > 1;
     return <div role="group" aria-labelledby="recipe-ingredients-label" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
@@ -88,7 +91,7 @@ export function RecipeIngredientFields({ rows, onRowsChange, onRowEdited, error,
                         aria-label={`Название ингредиента ${position}`} placeholder={wide ? 'Название ингредиента' : 'Название'} value={row.name}
                         maxLength={INGREDIENT_NAME_MAX_LENGTH} onFocus={() => setFocusedName(row.key)} onBlur={() => setFocusedName(null)}
                         onChange={event => update(row.key, { name: event.target.value })} onKeyDown={addOnEnter} aria-invalid={Boolean(rowError?.name)}
-                        aria-describedby={describedBy(rowError?.name && messages, focusedName === row.key && nameCounterId)} className={cn(textFieldClass, 'min-w-0 flex-1')} />
+                        aria-describedby={describedBy(rowError?.name && messages, focusedName === row.key && nameCounterId)} className={cn(textFieldClass, 'min-w-0 grow basis-[122px]')} />
                     <Input aria-label={`Количество ${position}`} inputMode="decimal" value={row.quantity} maxLength={INGREDIENT_QUANTITY_MAX_LENGTH}
                         onChange={event => applyQuantity(event.currentTarget, row, changeQuantityText(row.quantity, event.currentTarget.value))}
                         onPaste={event => pasteQuantity(event, row)} onKeyDown={addOnEnter}
@@ -98,7 +101,7 @@ export function RecipeIngredientFields({ rows, onRowsChange, onRowEdited, error,
                         onChange={unit => update(row.key, { unit })} />
                     {removable && <button type="button" onClick={() => remove(row.key)}
                         aria-label={row.name.trim() ? `Удалить ингредиент «${row.name.trim()}»` : `Удалить ингредиент ${position}`}
-                        className="inline-flex size-11 shrink-0 items-center justify-center rounded-[5px] text-foreground transition-colors hover:text-destructive disabled:opacity-50">
+                        className="inline-flex h-11 w-11 min-w-6 shrink-[1000] items-center justify-center rounded-[5px] text-foreground transition-colors hover:text-destructive disabled:opacity-50 sm:shrink-0">
                         <X aria-hidden="true" className="size-2.5" strokeWidth={3} />
                     </button>}
                 </div>

@@ -17,15 +17,21 @@ export function NamePills({ items, id }: { items: { id: string; name: string }[]
             className="max-w-full rounded-full bg-background px-3 py-1.5 text-[13px]/4 font-medium wrap-anywhere text-muted-foreground">{item.name}</li>)}
     </ul>;
 }
-function AmountText({ value }: { value: string }) {
-    return <span title={value} className="max-w-[50%] truncate text-right text-muted-foreground">{value}</span>;
+// A fixed 49px right-aligned value column; text wider than the column is cut and kept in `title`
+// (dish-detail-v3-ingredient-columns UI-020, UI-021, UI-024, UI-025).
+function ValueColumn({ slot, value }: { slot: 'ingredient-quantity' | 'ingredient-unit'; value: string }) {
+    return <span data-slot={slot} title={value || undefined} className="w-[49px] shrink-0 truncate text-right">{value}</span>;
 }
 export function IngredientRows({ ingredients }: { ingredients: RecipeIngredient[] }) {
     return <ul role="list" className="flex flex-col gap-2">
         {ingredients.map(ingredient => <li key={ingredient.id} className="flex gap-2 pl-3 text-sm/5">
             <span aria-hidden="true" className="flex h-5 w-[5px] shrink-0 items-center"><span className="size-[5px] rounded-full bg-muted-foreground" /></span>
-            <span className="min-w-0 flex-1 wrap-anywhere">{ingredient.name}</span>
-            <AmountText value={formatIngredientAmount(ingredient.quantity, ingredient.unit)} />
+            <span className="min-w-0 flex-1 wrap-anywhere">{ingredient.name}</span>{' '}
+            {/* The spaces between the flex items are not rendered; they keep the row text as separate words (UI-028). */}
+            <span className="flex shrink-0 gap-1 text-muted-foreground">
+                <ValueColumn slot="ingredient-quantity" value={formatIngredientAmount(ingredient.quantity, '')} />{' '}
+                <ValueColumn slot="ingredient-unit" value={ingredient.unit} />
+            </span>
         </li>)}
     </ul>;
 }
