@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { BrowserRouter, useNavigate } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
 import { getThumbUrl } from '../src/services/recipe-images';
@@ -654,7 +654,7 @@ describe('save notice with asynchronous history traversal (recipe-page-v2 UI-019
 // A browser applies every queued go(-1) in turn, while jsdom computes queued traversals from the same index and so may
 // merge them; the calls to history.go are therefore asserted at that boundary, besides the landing page.
 describe('repeated leave before the asynchronous history traversal lands (recipe-page-v2 UI-017, UI-019)', () => {
-    let go: ReturnType<typeof vi.spyOn<History, 'go'>>;
+    let go: MockInstance<History['go']>;
     beforeEach(() => { go = vi.spyOn(window.history, 'go'); });
     afterEach(() => { go.mockRestore(); });
     function openInBrowser() {
