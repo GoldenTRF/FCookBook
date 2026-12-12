@@ -36,4 +36,4 @@ Decision 6 could not be implemented as written: the file's Figma plan allows one
 - `design-only/disabled-foreground` keeps history screens' disabled color (the code uses opacity, OP-9); `design-only/brand-gradient-start`/`-end` keep the logo gradient.
 - Dark frames and both `Sidebar / Dark` components are fully bound to `Colors — Dark`.
 - Dark designs are made by copying the light frame and rebinding by name to `Colors — Dark` (rule in the `figma-design` skill). Moving to modes needs a plan upgrade and a new owner decision.
-- Open: the dark Login input fill is bound to `--input` (a border color in code) and its text contrast looks low; a separate design fix if the owner wants it.
+- Resolved 2026-12-12: the dark Login input fill was solid `--input` (a border color in code) with low text contrast. The six input fills in `Login / Desktop|Tablet|Mobile / Dark` now use `--input` at 30% opacity, matching the code (`dark:bg-input/30`); `figma_lint_design` `wcag-contrast` reports 0 findings in all three frames.
