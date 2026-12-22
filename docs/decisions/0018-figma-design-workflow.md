@@ -16,7 +16,7 @@ Up to v0.4.x the owner drew designs in Figma and `ui-spec-analyst` read them rea
 2. **Project skill `figma-design`** ([skill](../../.claude/skills/figma-design/SKILL.md)): file and page structure, naming, frame sizes, token binding, states a design must show, verification loop, report format.
 3. **Vendored external skills** from `southleft/figma-console-mcp`, commit `d06223f`, MIT, unmodified, with `PROVENANCE.md`: `generate-with-design-system`, `grade-generation`, `accessibility-review`, `design-tokens-sync`. Project rules win on conflict.
 4. **Design workflow** for a feature without a finished design: architect resolves behaviour with the owner and writes the brief → `figma-designer` builds and self-verifies (adherence audit, WCAG lint, screenshots, at most 3 rounds) → the architect starts an independent grader per `grade-generation`: a fresh `general-purpose` agent, briefed with the request and the root node only, read-only by instruction, a new instance per round, at most 3 rounds → the owner reviews and accepts the design in Figma → `ui-spec-analyst` writes the frozen spec → implementation as before. Fixes go to a fresh `figma-designer` instance with the grader's blocking findings only.
-5. **File organization.** One page per release (`0.5.0` first); one Section per feature; reusable components on `Design System`; `Application Screens` and `App Screens V2` stay as history, read-only to agents. Frames are named `<Screen> / <Device> / <Theme> / <State>` at 1792x910, 768x1024 and 390x844.
+5. **File organization.** One page per release (`0.5.0` first), plus an implementation page per release (see the amendment of 2026-12-22); one Section per feature; reusable components on `Design System`; `Application Screens` and `App Screens V2` stay as history, read-only to agents. Frames are named `<Screen> / <Device> / <Theme> / <State>` at 1792x910, 768x1024 and 390x844.
 6. **Token alignment first** (implemented with two collections, see the amendment below). The first v0.5.0 design task aligns the Figma variables with `src/index.css`: one color collection with Light and Dark modes and code names, without losing bindings in existing screens. It is a separate owner-authorized task with a dry run and usage counts before any rename or delete.
 
 ## Consequences
@@ -37,3 +37,14 @@ Decision 6 could not be implemented as written: the file's Figma plan allows one
 - Dark frames and both `Sidebar / Dark` components are fully bound to `Colors — Dark`.
 - Dark designs are made by copying the light frame and rebinding by name to `Colors — Dark` (rule in the `figma-design` skill). Moving to modes needs a plan upgrade and a new owner decision.
 - Resolved 2026-12-12: the dark Login input fill was solid `--input` (a border color in code) with low text contrast. The six input fills in `Login / Desktop|Tablet|Mobile / Dark` now use `--input` at 30% opacity, matching the code (`dark:bg-input/30`); `figma_lint_design` `wcag-contrast` reports 0 findings in all three frames.
+
+## Amendment 2026-12-22 (owner-approved): implementation page per release
+
+The release page mixed accepted mockups with variants, decision history, the palette and notes, which made it hard to find what to implement. The owner decided to keep accepted mockups on a separate page:
+
+- `<release> — Реализация` (for example `0.5.0 — Реализация`), placed right after the release page, holds only owner-accepted mockups. Sections are stacked top to bottom in implementation order and numbered `NN · <Русское название> (<Feature>)`; a table-of-contents frame at the top lists them. Step 0, the token update, has no section there; its source is the palette on the release page and the Figma variables.
+- `<release>` keeps reference material only: palette, architect notes, variant explorations, decision history and component state boards. Reusable components stay on `Design System`.
+- A section moves to the implementation page when the owner accepts it; rejected variants stay on the release page. Sections are moved, not copied, so there is one source per mockup. The architect sets or changes the order; the owner may reorder.
+- `ui-spec-analyst` takes the screens to specify from the implementation page and may read the release page for the decisions and captions behind them.
+
+State on 2026-12-22: 11 sections on `0.5.0 — Реализация` — 01 Sidebar, 02 Top Bar and mobile navigation, 03 shared dialogs, menus and notices, 04 All/My recipes, 05 Recipe page, 06 Groups dialog, 07 Create recipe wizard, 08 Account, 09 Login and registration V1, 10 Account status, 11 News.

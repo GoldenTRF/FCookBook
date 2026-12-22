@@ -29,7 +29,8 @@ On conflict, this skill, `AGENTS.md` and [ADR 0018](../../../docs/decisions/0018
 | --- | --- | --- |
 | `Design System` | Tokens, shared components, icons, typography. New reusable components go here, in the section of their area. | Only items the brief names |
 | `Application Screens`, `App Screens V2` | History of earlier releases; frozen specs point here. | Read-only |
-| `<release>` (for example `0.5.0`) | All screens of that release. Create the page if missing (check first, never duplicate). | Write |
+| `<release>` (for example `0.5.0`) | Work in progress and reference of that release: new sections, variants, decision history, palette, notes. Create the page if missing (check first, never duplicate). | Write |
+| `<release> — Реализация` | Owner-accepted mockups only, stacked top to bottom in implementation order (ADR 0018, amendment 2026-12-22). The architect moves sections here after acceptance. | Only items the brief names |
 
 On a release page: one Section per feature, named `<Feature> — <Русское название>` (for example `Random Recipe — Случайный рецепт`). Inside it, in this order from left to right: components local to the feature (if they are not reusable), then screen frames, then state frames. Leave 200 px between items, no overlaps; take a screenshot of the page before placing.
 
