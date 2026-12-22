@@ -29,6 +29,17 @@ Issue #70, a small UI task, used about 31% of the owner's 5-hour limit. Most of 
 10. **Data flow checked before the brief.** The architect checks the affected components for duplicate reads, stale state and races, and settles them with the owner before delegating.
 11. **Owner questions in one batch.** For Figma UI tasks the architect resolves all behavioural open questions with the owner before starting `ui-spec-analyst`, so the analyst runs once.
 
+## Amendment 2026-12-11 (owner-approved, issue #125)
+
+Transcripts of 2026-12-10 showed `react-developer` taking 12-19 minutes per tier M/L task (about 40-70 tool calls). About 60% of the time was model generation (up to about 155k output tokens on one tier M task) and about 40% broad test runs; a single focused Vitest file runs in about 5 s. On mixed tier L tasks the UI developer waited for the whole service implementation. Added rules:
+
+12. **Medium reasoning effort.** `react-developer` and `service-developer` run with `effort: medium` in their frontmatter. The model is unchanged (item 8).
+13. **Batched Red.** Tests for several related scenarios of one component or function may be written together and shown failing, each for its own expected reason, in one run before Green. Scenarios of different components are not batched; Red is still recorded per test.
+14. **Parallel contract.** On mixed tasks `service-developer` first hands over an inert contract (types and signatures with `not implemented` stubs); `react-developer` builds the UI against mocks of it while the service is implemented. Contract changes go through the architect.
+15. **Two UI developers on tier L only.** Allowed when the UI part has at least two independent components with disjoint files, tests and fixtures; shared points are changed by one agent or the architect afterwards. Tiers S and M keep one UI developer, because shared files and the cold start of each agent cancel the gain.
+
+Success criterion: a tier M `react-developer` run takes 10 minutes or less, measured from the agent transcript on the next comparable task.
+
 ## Consequences
 
 - Tier S tasks skip the separate reviewer. The architect remains accountable for checking the diff and the tests; mis-tiering is the main risk, mitigated by the "higher tier when in doubt" rule and owner override.
