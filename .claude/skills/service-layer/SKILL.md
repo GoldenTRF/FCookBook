@@ -19,9 +19,9 @@ Components never import `supabase` and never build queries. If the UI needs data
 
 ## Contract-first work with the React developer
 
-1. Define the TypeScript types and the service function signature first (inputs, success value, which errors can be thrown).
-2. Write service tests against the mocked SDK boundary (`vi.mock('../src/lib/supabase')`), see `tests/recipeService.test.ts`.
-3. Hand the signature to the architect, who gives it to the React developer. The UI developer must not need to know table names or RPC argument names.
+1. Define the TypeScript types and the service function signatures first (inputs, success value, which errors can be thrown), with stubs that throw `not implemented`. Hand this inert contract to the architect immediately, who gives it to the React developer; the UI is built against mocks of it in parallel. The UI developer must not need to know table names or RPC argument names.
+2. Then implement under TDD: write service tests against the mocked SDK boundary (`vi.mock('../src/lib/supabase')`), see `tests/recipeService.test.ts`.
+3. Do not change the handed-off contract silently. If it must change, stop and report the change to the architect first.
 
 ## Rules
 
