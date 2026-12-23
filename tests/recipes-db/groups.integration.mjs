@@ -22,7 +22,7 @@ const preMigrationTitle = 'Рецепт до групп';
 const favouritesOf = owners => `SELECT string_agg(owner_id || '=' || id, ',' ORDER BY owner_id) FROM public.recipe_groups
     WHERE name = 'Любимые'${owners ? ` AND position = 0 AND owner_id = ANY(ARRAY[${owners.map(literal).join(',')}]::uuid[])` : ''};`;
 const recipeDigest = `SELECT md5(string_agg(row, ';' ORDER BY row)) FROM (
-    SELECT (r.id, r.title, r.description, r.created_by, r.created_at, r.updated_at)::text FROM public.recipes r UNION ALL SELECT i::text FROM public.recipe_ingredients i
+    SELECT (r.id, r.title, r.description, r.created_by, r.created_at, r.updated_at)::text FROM public.recipes r UNION ALL SELECT (i.id, i.recipe_id, i.name, i.quantity, i.unit, i.ordinal)::text FROM public.recipe_ingredients i
     UNION ALL SELECT m::text FROM public.recipe_category_memberships m UNION ALL SELECT l::text FROM public.recipe_links l) AS data(row);`;
 const beforeChange = {};
 
@@ -141,14 +141,14 @@ test('the defaults change empties every group, keeps each "Любимые" row a
         WHERE owner_id = '${uid(2)}';`), 'Любимые@0,Попробую@1', 'a profile without "Любимые" gets both groups');
 });
 
-test('group rows enforce trimmed 1-30 character names unique per owner and unique non-negative positions', () => {
+test('group rows enforce trimmed 1-50 character names unique per owner and unique non-negative positions', () => {
     const insert = (user, name, position) => `INSERT INTO public.recipe_groups(owner_id, name, position) VALUES ('${uid(user)}', ${name}, ${position})`;
     isolated(`
-        ${insert(1, "repeat('Я', 30)", 10)}; ${insert(1, "repeat('🍰', 30)", 11)}; ${insert(1, "'A'", 12)};
+        ${insert(1, "repeat('Я', 50)", 10)}; ${insert(1, "repeat('🍰', 50)", 11)}; ${insert(1, "'A'", 12)};
         ${insert(2, "'A'", 12)};
         ${check(`(SELECT count(*) FROM public.recipe_groups WHERE owner_id='${uid(1)}') = 5`, 'boundary names accepted')}
-        ${expectState(insert(1, "repeat('Я', 31)", 20), '23514')}
-        ${expectState(insert(1, "repeat('a', 31)", 20), '23514')}
+        ${expectState(insert(1, "repeat('Я', 51)", 20), '23514')}
+        ${expectState(insert(1, "repeat('a', 51)", 20), '23514')}
         ${expectState(insert(1, "''", 20), '23514')}
         ${expectState(insert(1, "' x'", 20), '23514')}
         ${expectState(insert(1, "'x '", 20), '23514')}
