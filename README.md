@@ -4,7 +4,7 @@ A private collaborative cookbook for a controlled community of approved users. A
 
 ## Stack
 
-React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix, Lucide, React Hook Form and Zod. Supabase provides Auth, PostgreSQL, RLS and RPC. Cloudflare Workers serves static assets. Tests use Vitest, Testing Library and jsdom. Exact versions are in `package-lock.json`.
+React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix, Lucide, Fontsource (self-hosted Inter and Lora), React Hook Form and Zod. Supabase provides Auth, PostgreSQL, RLS and RPC. Cloudflare Workers serves static assets. Tests use Vitest, Testing Library and jsdom. Exact versions are in `package-lock.json`.
 
 ## Local setup
 
