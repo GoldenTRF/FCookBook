@@ -171,7 +171,7 @@ Policy and procedures are in the [release process](release-process.md), the [Git
 
 ## Theme and UI
 
-The semantic Warm/Cozy tokens live in `src/index.css`. ThemeProvider stores the choice in `fcookbook-theme`, follows the OS setting only in system mode and tolerates storage failures. Cyrillic-capable system fonts are used, so no external font provider is needed. WCAG 2.2 AA is the target; the checks done so far do not establish full compliance.
+The semantic Warm/Cozy tokens live in `src/index.css`. ThemeProvider stores the choice in `fcookbook-theme`, follows the OS setting only in system mode and tolerates storage failures. Text uses Inter and headings use Lora, self-hosted from the Fontsource variable packages with the system stacks as fallbacks; no external font provider is used ([ADR 0021](decisions/0021-self-hosted-inter-and-lora.md)). WCAG 2.2 AA is the target; the checks done so far do not establish full compliance.
 
 ## Tests
 
