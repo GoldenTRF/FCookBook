@@ -31,9 +31,9 @@ Release readiness still includes appropriate authorization, migrations, validati
 - Russian UI; English identifiers/documentation/tasks/commits.
 - Warm/Cozy: warm neutrals, olive/terracotta accents, calm composition, spacing, restrained rounding/borders, semantic tokens. Accessible variants may differ from reference hex values.
 - Persistent light/dark/system theme, OS synchronization in system mode.
-- Issue #9: display the loaded application's build version as `vX.Y.Z` below the account row on desktop and mobile, below the login button, and below sign-out on the account status page. Keep the version left aligned in muted text. Read it from the build's `package.json` so an already open application reports the version it loaded.
+- Issue #9: display the loaded application's build version as `vX.Y.Z` below the account controls in the mobile drawer, below the login button, and below sign-out on the account status page. Keep the version left aligned in muted text. On desktop it appears as «Версия X.Y.Z» at the end of the account menu (issue #132). Read it from the build's `package.json` so an already open application reports the version it loaded.
 - Mobile/desktop equal priority; persistent desktop sidebar, accessible mobile drawer, keyboard/focus/labels, clear loading/errors.
-- The desktop sidebar shows the username, icon-only theme control, and icon-only sign-out in one row. The mobile header exposes the hamburger as its only button. Its drawer lists pages, followed by the labeled theme and sign-out buttons on separate rows.
+- The desktop sidebar ends with the account button, which opens the account menu with the theme choice, sign-out and the version (issue #132, `docs/ui-specs/sidebar-desktop.md`). The mobile header exposes the hamburger as its only button. Its drawer lists pages, followed by the labeled theme and sign-out buttons on separate rows.
 - WCAG 2.2 AA where practical, with no unverified compliance claim.
 - Safe internal return navigation, direct URL reload and browser history. Explicit placeholders until features are approved; no fabricated content.
 

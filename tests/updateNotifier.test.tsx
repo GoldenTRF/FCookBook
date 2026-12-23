@@ -77,8 +77,9 @@ describe('News indicator', () => {
         expect(acknowledge).not.toHaveBeenCalled();
         expect(document.body.textContent).not.toContain('private-details');
     });
-    // UN-03, UN-04: a decorative 10px destructive circle pushed to the item's right end, 16px from its right edge.
-    it.each([['desktop', 'Основная навигация'], ['mobile', 'Мобильная навигация']])('UN-03 UN-04 renders the %s sidebar dot at the item end', async (layout, name) => {
+    // UN-03, UN-04: a decorative 10px destructive circle pushed to the item's right end, 16px from its right edge. The desktop
+    // panel's 8px dot (sidebar-desktop UI-024) is covered below and in navigation.test.tsx.
+    it.each([['mobile', 'Мобильная навигация']])('UN-03 UN-04 renders the %s sidebar dot at the item end', async (layout, name) => {
         const user = userEvent.setup();
         readAcknowledged.mockResolvedValue(olderVersion);
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
@@ -89,6 +90,18 @@ describe('News indicator', () => {
         const dot = dotIn(news);
         expect(dot?.getAttribute('aria-hidden')).toBe('true');
         expect(classes(dot)).toEqual(expect.arrayContaining(['size-2.5', 'shrink-0', 'rounded-full', 'bg-destructive', 'ml-auto', 'mr-1']));
+    });
+    // sidebar-desktop UI-024 (supersedes UN-04 on desktop): an 8px in-flow dot, the item's last element, 12px from its right edge.
+    it('UI-024 renders the desktop sidebar dot at the item end', async () => {
+        readAcknowledged.mockResolvedValue(olderVersion);
+        renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
+        const news = await desktopNav().findByRole('link', { name: 'Новости, есть новости' });
+        expect(classes(news)).toContain('px-3');
+        const dot = dotIn(news);
+        expect(news.lastElementChild).toBe(dot);
+        expect(dot?.getAttribute('aria-hidden')).toBe('true');
+        expect(classes(dot)).toEqual(expect.arrayContaining(['size-2', 'shrink-0', 'rounded-full', 'bg-destructive', 'ml-auto']));
+        expect(classes(dot)).not.toContain('mr-1');
     });
     // UN-05: the menu button dot is centred on the button's top-right corner.
     it('UN-05 centres the menu button dot on its top-right corner', async () => {

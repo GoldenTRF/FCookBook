@@ -35,6 +35,8 @@
   --ring: #21852B;
   --icon: #857B6D;
   --overlay: rgb(47 42 34 / 0.4);
+  /* Account menu shadow (sidebar-desktop UI-050); use `shadow-(--shadow-menu)`: `cn` does not merge a `shadow-menu` name over shadcn's `shadow-md`. */
+  --shadow-menu: 0 20px 64px rgb(47 42 34 / 0.18);
   --sidebar: #F4EEE3;
   --sidebar-foreground: #4F483E;
   --sidebar-hover: #ECE4D5;
@@ -71,6 +73,7 @@
   --ring: #7BC076;
   --icon: #A89D8C;
   --overlay: rgb(0 0 0 / 0.5);
+  --shadow-menu: 0 20px 64px rgb(0 0 0 / 0.5);
   --sidebar: #24211D;
   --sidebar-foreground: #F2ECE2;
   --sidebar-hover: #3A352E;

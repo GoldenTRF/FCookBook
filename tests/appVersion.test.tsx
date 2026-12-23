@@ -28,14 +28,15 @@ describe('application build version (#9)', () => {
         renderWithAuth(<LoginPage />);
         expectVersionBelow(screen.getByRole('button', { name: 'Войти' }));
     });
-    it.each([false, true])('shows the bundled version below the desktop account row (admin: %s)', admin => {
+    // sidebar-desktop UI-043: on desktop the version is the last row of the account menu, not a row in the panel.
+    it.each([false, true])('shows the bundled version as the last row of the desktop account menu (admin: %s)', async admin => {
         renderWithAuth(<AppShell admin={admin} />, memberAuth({ isAdmin: admin }));
-        const logout = screen.getByRole('button', { name: 'Выйти' });
-        const accountRow = logout.parentElement!.parentElement!;
-        expect(within(accountRow).getByText('member_1')).toBeTruthy();
-        const version = screen.getByText('v7.8.9');
-        expect(accountRow.nextElementSibling).toBe(version);
-        expectVersionStyle(version);
+        expect(within(screen.getByRole('complementary')).queryByText(/7\.8\.9/)).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Меню аккаунта, member_1' }));
+        const menu = await screen.findByRole('menu');
+        const version = within(menu).getByText('Версия 7.8.9');
+        expect(menu.lastElementChild).toBe(version);
+        expect(version.classList.contains('text-muted-foreground')).toBe(true);
     });
     it.each([false, true])('shows the bundled version at the bottom below the mobile account row (admin: %s)', async admin => {
         renderWithAuth(<AppShell admin={admin} />, memberAuth({ isAdmin: admin }));

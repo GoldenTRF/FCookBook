@@ -11,6 +11,9 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { AppLogo } from './AppLogo';
 import { AppVersion } from './AppVersion';
+import { DesktopSidebar } from './DesktopSidebar';
+import { NewsIndicator } from './NewsIndicator';
+import { isCurrentNavPath, withNewsIndicator } from './navigation';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SignOutButton } from './SignOutButton';
 
@@ -23,13 +26,6 @@ const appLinks = [
     { to: '/random', label: 'Случайный рецепт', icon: Shuffle, disabled: true }
 ];
 const newsLink = '/news';
-const newsIndicatorClass = 'size-2.5 shrink-0 rounded-full bg-destructive';
-const withNewsIndicator = (name: string) => `${name}, есть новости`;
-
-// Decorative dot for unread News (issue #19); the state reaches assistive technology through its owner's name.
-function NewsIndicator({ className }: { className?: string }) {
-    return <span data-slot="news-indicator" aria-hidden="true" className={cn(newsIndicatorClass, className)} />;
-}
 
 const adminLinks = [
     { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
@@ -47,8 +43,9 @@ function AccountName({ username }: { username?: string }) {
 // An item without `to` is the create-recipe action.
 interface NavItem { to?: string; label: string; icon: LucideIcon; disabled?: boolean }
 
-function Sidebar({ admin, onNavigate, onAddRecipe, mobile = false }: {
-    admin: boolean; onNavigate?: () => void; onAddRecipe: (item: HTMLElement) => void; mobile?: boolean;
+// The ☰ sheet below `lg` (sidebar-desktop UI-054 keeps it unchanged); the desktop panel is DesktopSidebar.
+function MobileSidebar({ admin, onNavigate, onAddRecipe }: {
+    admin: boolean; onNavigate: () => void; onAddRecipe: (item: HTMLElement) => void;
 }) {
     const { profile, isAdmin } = useAuth();
     const { pathname } = useLocation();
@@ -59,7 +56,7 @@ function Sidebar({ admin, onNavigate, onAddRecipe, mobile = false }: {
         <div className="p-6"><AppLogo onNavigate={onNavigate} /></div>
         <p className="px-6 pb-3 text-xs font-medium tracking-widest text-muted-foreground">{admin ? 'АДМИНИСТРИРОВАНИЕ' : 'МОЯ КНИГА РЕЦЕПТОВ'}</p>
         <div className="min-h-0 flex-1 overflow-y-auto px-3">
-            <nav aria-label={mobile ? 'Мобильная навигация' : 'Основная навигация'} className="space-y-1">
+            <nav aria-label="Мобильная навигация" className="space-y-1">
                 {links.map(({ to, label, icon: Icon, disabled }) => {
                     const className = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors';
                     const content = <><Icon aria-hidden="true" className="size-5 shrink-0" />{label}</>;
@@ -74,7 +71,7 @@ function Sidebar({ admin, onNavigate, onAddRecipe, mobile = false }: {
                             {content}
                         </button>;
                     }
-                    const active = to === '/recipes' || to === '/my-recipes' ? (pathname === to || pathname.startsWith(`${to}/`)) : pathname === to;
+                    const active = isCurrentNavPath(pathname, to);
                     const unread = hasNews && to === newsLink;
                     return <Link key={to} to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined}
                         aria-label={unread ? withNewsIndicator(label) : undefined}
@@ -85,22 +82,17 @@ function Sidebar({ admin, onNavigate, onAddRecipe, mobile = false }: {
                     </Link>;
                 })}
             </nav>
-            {mobile && <div className="mt-1 space-y-2">
+            <div className="mt-1 space-y-2">
                 <ThemeSwitcher labelled />
                 <SignOutButton showVersion={false} />
-            </div>}
+            </div>
         </div>
         <div className="space-y-4 p-5">
             <Separator />
-            {mobile ? <div className="space-y-2">
+            <div className="space-y-2">
                 <AccountName username={profile?.username} />
                 <AppVersion />
-            </div> : <div className="space-y-2">
-                <SignOutButton renderInline={logout => <div className="flex items-center gap-3">
-                    <AccountName username={profile?.username} />
-                    <div className="flex shrink-0 gap-2"><ThemeSwitcher />{logout}</div>
-                </div>} />
-            </div>}
+            </div>
         </div>
     </div>;
 }
@@ -122,9 +114,9 @@ function ShellFrame({ admin }: { admin: boolean }) {
         setOpen(false);
         openCreateRecipe(menuTrigger.current);
     };
-    return <div className="min-h-svh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+    return <div className="min-h-svh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
-        <aside className="sticky top-0 hidden h-svh border-r lg:block"><Sidebar admin={admin} onAddRecipe={openCreateRecipe} /></aside>
+        <aside className="sticky top-0 hidden h-svh lg:block"><DesktopSidebar admin={admin} onAddRecipe={openCreateRecipe} /></aside>
         <div className="min-w-0">
             {/* Its height (69px) is assumed by the recipe page block below `sm` (RecipeDetail.tsx, recipe-page UI-003). */}
             <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-3 lg:hidden">
@@ -141,7 +133,7 @@ function ShellFrame({ admin }: { admin: boolean }) {
                         event.preventDefault();
                     }}>
                         <SheetHeader className="sr-only"><SheetTitle>Навигация</SheetTitle><SheetDescription>Разделы семейной книги рецептов</SheetDescription></SheetHeader>
-                        <Sidebar admin={admin} mobile onNavigate={() => setOpen(false)} onAddRecipe={addFromMenu} />
+                        <MobileSidebar admin={admin} onNavigate={() => setOpen(false)} onAddRecipe={addFromMenu} />
                     </SheetContent>
                 </Sheet>
             </header>

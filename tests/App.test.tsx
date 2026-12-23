@@ -143,7 +143,9 @@ describe('production authentication integration', () => {
         mocks.service.signOut.mockResolvedValue(undefined);
         start('/recipes');
         await screen.findByRole('heading', { name: 'Все рецепты' });
-        await userEvent.click(screen.getByRole('button', { name: 'Выйти' }));
+        // sidebar-desktop UI-045: on desktop, sign out is the «Выйти» item of the account menu.
+        await userEvent.click(screen.getByRole('button', { name: 'Меню аккаунта, member_1' }));
+        await userEvent.click(await screen.findByRole('menuitem', { name: 'Выйти' }));
         expect(await screen.findByRole('heading', { name: 'Вход' })).toBeTruthy();
         expect(mocks.service.signOut).toHaveBeenCalledTimes(1);
     });

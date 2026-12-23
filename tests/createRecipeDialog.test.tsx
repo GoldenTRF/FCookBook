@@ -28,7 +28,8 @@ const created = makeMyRecipe({ id: 'created-1', title: 'Паста с томат
 const location = () => screen.getByTestId('location').textContent;
 const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
 const desktopNav = () => within(screen.getByRole('navigation', { name: 'Основная навигация', hidden: true }));
-const sidebarAdd = () => desktopNav().getByRole('button', { name: 'Добавить рецепт', hidden: true });
+// sidebar-desktop UI-003, UI-008: the primary action sits in the desktop panel above the navigation.
+const sidebarAdd = () => within(screen.getByRole('complementary', { hidden: true })).getByRole('button', { name: 'Добавить рецепт', hidden: true });
 const successTexts = /^(Успешно|Рецепт сохранён)/;
 const toasts = () => screen.queryAllByRole('status').filter(region => successTexts.test(region.textContent ?? ''));
 
