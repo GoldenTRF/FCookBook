@@ -56,7 +56,7 @@ React Hook Form with `zodResolver`. The Zod schema lives in `src/lib` (see `auth
 
 ## 6. Accessibility (WCAG 2.2 AA target)
 
-Semantic elements first (`button`, `a`, `ul`, `h1..h3` in order), then ARIA. Everything works by keyboard with a visible focus ring. Icon-only buttons have `aria-label`. Dialogs and menus use Radix, which supplies focus management. Do not rebuild them. Status changes use `role="alert"` or `role="status"`. Disabled navigation items are skipped in tab order, as the existing shell does. Never rely on color alone.
+Semantic elements first (`button`, `a`, `ul`, `h1..h3` in order), then ARIA. Everything works by keyboard with a visible focus ring. When a call site replaces the shared `Button` ring with an outline, add `focus-visible:outline-solid`: the base `outline-none` sets `--tw-outline-style: none`, so `focus-visible:outline-2` alone draws nothing in Tailwind v4 (precedent `recipe-editor-layout.tsx`); the test asserts that class. Icon-only buttons have `aria-label`. Dialogs and menus use Radix, which supplies focus management. Do not rebuild them. Status changes use `role="alert"` or `role="status"`. Disabled navigation items are skipped in tab order, as the existing shell does. Never rely on color alone.
 
 ## 7. Language and content
 
