@@ -180,3 +180,15 @@ node tests/recipes-db/run-dish-types.mjs --container fcookbook-recipes-test-dish
 ```
 
 Expect 11 passing checks. CI runs it after the group management suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261211100000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.
+
+## Recipe redesign schema
+
+Migration `20261223100000_recipe_redesign_schema` (issue #130) adds the 0.5.0 database objects without any function, policy or existing grant change and without rewriting data. `recipes` gets nullable `cooking_time_minutes integer`, `servings integer` and `difficulty public.recipe_difficulty` (enum `easy`, `medium`, `hard`). `recipe_ingredients` gets `note text NOT NULL DEFAULT ''` (0-50 characters), `is_optional` and `is_to_taste` (`boolean NOT NULL DEFAULT false`) and `group_id` (`ON DELETE CASCADE`, indexed); `quantity` and `unit` become nullable, and `recipe_ingredients_to_taste_check` requires both to be `NULL` when `is_to_taste`. New tables `recipe_ingredient_groups` (name 0-50), `recipe_steps` (title 0-50, body 0-150) and `recipe_favorites` (primary key `user_id, recipe_id`, index on `recipe_id`) cascade from their recipe (favourites also from the profile), have RLS enabled without policies, and all privileges are revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`, including those hosted Supabase default privileges grant to new tables. Text limits are replaced under their existing names: `recipes_title_check` 1-100 -> 1-50, `recipe_ingredients_name_check` and `recipe_groups_name_check` 1-30 -> 1-50; all keep the `recipe_trim` rule and count characters. `save_recipe`, `create_recipe_group`, `rename_recipe_group` and the client keep 30 and 50, so the previous frontend keeps working.
+
+Before applying it to staging or production the owner runs the read-only check `SELECT count(*) FROM public.recipes WHERE char_length(title) > 50;`; the migration validates the tightened title check and fails on such rows, which are never rewritten. If the count is not `0`, the migration is not applied until the owner decides.
+
+```sh
+node tests/recipes-db/run-recipe-schema.mjs --container fcookbook-recipes-test-recipe-schema
+```
+
+Expect 16 passing checks. The suite applies the migration on top of existing recipes and ingredients and simulates the Supabase default privileges first. CI runs it after the dish types suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261223100000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.
