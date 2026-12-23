@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { AppVersion } from './AppVersion';
 import { useSignOut } from './useSignOut';
 
-export function SignOutButton({ showVersion = true }: { showVersion?: boolean }) {
+export function SignOutButton() {
     const { pending, signOut } = useSignOut();
     const [error, setError] = useState<string | null>(null);
     async function logout() {
@@ -15,7 +15,7 @@ export function SignOutButton({ showVersion = true }: { showVersion?: boolean })
         <Button variant="outline" className="w-full" disabled={pending} onClick={() => void logout()}>
             <LogOut aria-hidden="true" />{pending ? 'Выходим…' : 'Выйти'}
         </Button>
-        {showVersion && <AppVersion />}
+        <AppVersion />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>;
 }

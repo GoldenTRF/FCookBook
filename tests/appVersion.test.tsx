@@ -6,6 +6,7 @@ import { AccountStatusPage } from '@/pages/auth/AccountStatusPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setViewport } from './viewport';
 
 // A different build version catches hardcoded UI values without fetching server metadata.
 vi.mock('../package.json', () => ({ version: '7.8.9' }));
@@ -38,15 +39,12 @@ describe('application build version (#9)', () => {
         expect(menu.lastElementChild).toBe(version);
         expect(version.classList.contains('text-muted-foreground')).toBe(true);
     });
-    it.each([false, true])('shows the bundled version at the bottom below the mobile account row (admin: %s)', async admin => {
+    // mobile-top-bar-sheet UI-037, UI-043: the version moved from the ☰ sheet to /account (account-page UI-023).
+    it.each([[390, false], [834, false], [834, true]])('shows no version in the %s px ☰ sheet (admin: %s)', async (width, admin) => {
+        setViewport(width);
         renderWithAuth(<AppShell admin={admin} />, memberAuth({ isAdmin: admin }));
         await userEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
-        const drawer = within(screen.getByRole('dialog', { name: 'Навигация' }));
-        const accountRow = drawer.getByText('member_1').parentElement!;
-        const version = drawer.getByText('v7.8.9');
-        expect(accountRow.nextElementSibling).toBe(version);
-        expect(version.nextElementSibling).toBeNull();
-        expectVersionStyle(version);
+        expect(within(screen.getByRole('dialog', { name: 'Навигация' })).queryByText(/7\.8\.9/)).toBeNull();
     });
     it('shows the bundled version below logout for an unapproved account', () => {
         renderWithAuth(<AccountStatusPage />, memberAuth({

@@ -1,0 +1,147 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppLayout } from '@/layouts/AppLayout';
+import { AdminLayout } from '@/layouts/AdminLayout';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { resizeViewport, setViewport } from './viewport';
+
+// docs/ui-specs/mobile-bottom-bar.md UI-001..UI-020. jsdom has no layout, so geometry and colours are asserted as class
+// contracts.
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
+vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []) } }));
+
+function Shell({ admin = false }: { admin?: boolean }) {
+    return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
+        {['/recipes', '/my-recipes', '/news', '/account', '/recipes/:id', '/recipes/:id/edit', '/my-recipes/:id', '/my-recipes/:id/edit', '/random',
+            '/admin', '/admin/users'].map(path => <Route key={path} path={path} element={<h1>Страница</h1>} />)}
+    </Route></Routes>;
+}
+
+const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
+const bottomBar = () => screen.getByRole('navigation', { name: 'Нижняя навигация' });
+const queryBottomBar = () => screen.queryByRole('navigation', { name: 'Нижняя навигация' });
+const inBottomBar = () => within(bottomBar());
+const adminPath = (path: string) => path.startsWith('/admin');
+
+function renderShell(path: string, width = 390) {
+    setViewport(width);
+    const admin = adminPath(path);
+    return renderWithAuth(<Shell admin={admin} />, memberAuth({ isAdmin: admin }), path);
+}
+
+beforeEach(() => localStorage.clear());
+
+describe('phone bottom bar (mobile-bottom-bar)', () => {
+    it.each([320, 375, 390])('UI-001 shows the bar at %s px', width => {
+        renderShell('/recipes', width);
+        expect(bottomBar()).toBeTruthy();
+    });
+    it.each([768, 834, 1024])('UI-001 renders no bar at %s px', width => {
+        renderShell('/recipes', width);
+        expect(queryBottomBar()).toBeNull();
+    });
+    it('UI-001 removes and restores the bar when resized across 768 px', () => {
+        renderShell('/recipes', 390);
+        resizeViewport(834);
+        expect(queryBottomBar()).toBeNull();
+        resizeViewport(390);
+        expect(bottomBar()).toBeTruthy();
+    });
+    it.each(['/recipes', '/my-recipes', '/news', '/account'])('UI-002 shows the bar on %s', path => {
+        renderShell(path);
+        expect(bottomBar()).toBeTruthy();
+    });
+    it.each(['/recipes/abc', '/recipes/abc/edit', '/my-recipes/abc', '/my-recipes/abc/edit', '/random', '/admin', '/admin/users'])(
+        'UI-002 hides the bar on %s', path => {
+            renderShell(path);
+            expect(queryBottomBar()).toBeNull();
+        });
+    it('UI-003 UI-004 UI-005 fixes a borderless --popover bar to the bottom with the upward shadow and a safe-area strip', () => {
+        renderShell('/recipes');
+        const bar = bottomBar();
+        expect(classes(bar)).toEqual(expect.arrayContaining(['fixed', 'inset-x-0', 'bottom-0', 'z-30', 'bg-popover', 'shadow-(--shadow-bar-up)',
+            'pb-[env(safe-area-inset-bottom)]']));
+        expect(classes(bar).some(name => /^border/.test(name))).toBe(false);
+        expect(classes(bar.firstElementChild)).toEqual(expect.arrayContaining(['flex', 'h-14', 'items-center', 'gap-3', 'p-1']));
+    });
+    it('UI-006 UI-016 orders «Все рецепты», the centre button and «Мои рецепты» with equal-width tabs, and tabs them in order', async () => {
+        const user = userEvent.setup();
+        renderShell('/recipes');
+        const controls = [...bottomBar().querySelectorAll('a, button')];
+        const expected = [inBottomBar().getByRole('link', { name: 'Все рецепты' }), inBottomBar().getByRole('button', { name: 'Добавить рецепт' }),
+            inBottomBar().getByRole('link', { name: 'Мои рецепты' })];
+        expect(controls).toEqual(expected);
+        for (const tab of [expected[0], expected[2]]) expect(classes(tab)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
+        expected[0].focus();
+        await user.tab();
+        expect(document.activeElement).toBe(expected[1]);
+        await user.tab();
+        expect(document.activeElement).toBe(expected[2]);
+    });
+    it.each([['Все рецепты', '/recipes', 'compass'], ['Мои рецепты', '/my-recipes', 'book-open']])(
+        'UI-007 UI-008 UI-012 UI-020 makes «%s» an icon-only 48px link to %s with an inner focus ring', (name, href, icon) => {
+            renderShell('/news');
+            const tab = inBottomBar().getByRole('link', { name });
+            expect(tab.getAttribute('href')).toBe(href);
+            expect(tab.getAttribute('aria-label')).toBe(name);
+            expect(tab.textContent).toBe('');
+            expect(classes(tab)).toEqual(expect.arrayContaining(['flex', 'h-12', 'items-center', 'justify-center', 'rounded-[8px]', 'outline-none',
+                'focus-visible:ring-2', 'focus-visible:ring-inset', 'focus-visible:ring-ring']));
+            const svgs = tab.querySelectorAll('svg');
+            expect(svgs).toHaveLength(1);
+            expect(svgs[0].getAttribute('aria-hidden')).toBe('true');
+            expect(classes(svgs[0])).toEqual(expect.arrayContaining([`lucide-${icon}`, 'size-7']));
+        });
+    it('UI-009 leaves inactive tabs without a fill or hover state, icon in --sidebar-foreground', () => {
+        renderShell('/news');
+        const tab = inBottomBar().getByRole('link', { name: 'Все рецепты' });
+        expect(classes(tab)).toContain('text-sidebar-foreground');
+        expect(classes(tab).some(name => name.startsWith('bg-') || name.startsWith('hover:') || name.startsWith('active:'))).toBe(false);
+    });
+    it.each([['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои рецепты'], ['/news', null], ['/account', null]])(
+        'UI-010 UI-011 marks the active tab on %s', (path, expected) => {
+            renderShell(path);
+            const current = inBottomBar().queryAllByRole('link', { current: 'page' });
+            expect(current.map(link => link.getAttribute('aria-label'))).toEqual(expected ? [expected] : []);
+            if (current[0]) expect(classes(current[0])).toEqual(expect.arrayContaining(['bg-sidebar-active-item', 'text-primary']));
+        });
+    it('UI-013 UI-014 UI-020 raises a 52px primary square in a transparent 60px tap area with an outer focus ring', () => {
+        renderShell('/recipes');
+        const add = inBottomBar().getByRole('button', { name: 'Добавить рецепт' });
+        expect(classes(add)).toEqual(expect.arrayContaining(['group/bottom-add', 'size-15', 'shrink-0', 'self-start', '-mt-[18px]', 'rounded-[9px]',
+            'outline-none', 'focus-visible:ring-2', 'focus-visible:ring-inset', 'focus-visible:ring-ring']));
+        expect(classes(add).some(name => name.startsWith('bg-'))).toBe(false);
+        const square = add.firstElementChild;
+        expect(classes(square)).toEqual(expect.arrayContaining(['size-13', 'rounded-(--radius-control)', 'bg-primary', 'text-primary-foreground',
+            'group-hover/bottom-add:bg-primary-hover', 'group-active/bottom-add:bg-primary-hover']));
+        expect(classes(square?.querySelector('svg.lucide-plus'))).toContain('size-6');
+    });
+    it('UI-015 opens the create dialog from the centre button and returns focus to it', async () => {
+        const user = userEvent.setup();
+        renderShell('/recipes');
+        const add = inBottomBar().getByRole('button', { name: 'Добавить рецепт' });
+        expect(add.tagName).toBe('BUTTON');
+        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        await user.click(add);
+        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(dialog.isConnected).toBe(false));
+        await waitFor(() => expect(document.activeElement).toBe(add));
+    });
+    it('UI-017 reserves the bar clearance at the bottom of pages with the bar only', () => {
+        const clearance = ['pb-[calc(86px+env(safe-area-inset-bottom))]', 'sm:pb-[calc(86px+env(safe-area-inset-bottom))]'];
+        const { unmount } = renderShell('/news');
+        expect(classes(screen.getByRole('main'))).toEqual(expect.arrayContaining(clearance));
+        unmount();
+        renderShell('/recipes/abc');
+        const main = classes(screen.getByRole('main'));
+        expect(main.some(name => name.includes('safe-area'))).toBe(false);
+        expect(main).toEqual(expect.arrayContaining(['p-5', 'sm:p-8']));
+    });
+    it('UI-018 uses no raw colour literals', () => {
+        renderShell('/recipes');
+        expect(bottomBar().outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+    });
+});

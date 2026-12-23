@@ -6,6 +6,7 @@ import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
 import { categories, makeMyRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setViewport } from './viewport';
 import { deferred } from './authFixtures';
 
 // Owner decisions 2026-12-10 (AC-1..AC-5, no Figma spec): «Добавить рецепт» opens one shared create dialog over the
@@ -111,7 +112,9 @@ describe('create dialog from the sidebar (AC-1, AC-2)', () => {
         await waitFor(() => expect(document.activeElement).toBe(sidebarAdd()));
         expect(service.createRecipe).not.toHaveBeenCalled();
     });
-    it('AC-1 AC-2 opens from the mobile menu and returns focus to the menu button on cancel', async () => {
+    // mobile-top-bar-sheet UI-040: the create action is in the tablet sheet.
+    it('AC-1 AC-2 opens from the tablet menu and returns focus to the menu button on cancel', async () => {
+        setViewport(834);
         open('/news'); const user = userEvent.setup();
         const trigger = screen.getByRole('button', { name: 'Открыть меню' });
         await user.click(trigger);

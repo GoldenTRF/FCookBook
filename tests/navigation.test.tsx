@@ -7,8 +7,8 @@ import { AdminLayout } from '@/layouts/AdminLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
 import { NewsIndicatorContext } from '@/contexts/NewsIndicatorContext';
-import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setViewport } from './viewport';
 
 // The create dialog opened from the navigation reads categories and groups.
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
@@ -39,40 +39,22 @@ describe('application navigation', () => {
         expect(screen.queryByRole('link', { name: 'Администрирование' })).toBeNull();
         expect(screen.getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBe('page');
     });
-    it.each([
-        ['mobile', 'Мобильная навигация']
-    ])('keeps unavailable items disabled in %s navigation', async (layout, name) => {
+    // mobile-top-bar-sheet UI-041: the tablet sheet keeps «Случайный рецепт» disabled; its keyboard order is UI-047.
+    it('keeps unavailable items disabled in the tablet sheet', async () => {
         const user = userEvent.setup();
+        setViewport(834);
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
-        if (layout === 'mobile') {
-            await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
-        }
-        const nav = within(screen.getByRole('navigation', { name }));
+        await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const nav = within(screen.getByRole('navigation', { name: 'Мобильная навигация' }));
         const disabledLinks = nav.getAllByRole('link').filter(link => link.getAttribute('aria-disabled') === 'true');
-        expect(disabledLinks.map(link => link.textContent)).toEqual(['Случайный рецепт']);
+        expect(disabledLinks.map(link => link.getAttribute('aria-label'))).toEqual(['Случайный рецепт, скоро']);
         for (const link of disabledLinks) {
             expect(link.getAttribute('href')).toBeNull();
             expect(link.getAttribute('aria-current')).toBeNull();
             await user.click(link);
             expect(screen.getByTestId('location').textContent).toBe('/recipes');
         }
-        if (layout === 'mobile') {
-            expect(screen.getByRole('dialog', { name: 'Навигация' })).toBeTruthy();
-        }
-
-        nav.getByRole('link', { name: 'Все рецепты' }).focus();
-        await user.tab({ shift: true });
-        expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Новости' }));
-        await user.tab({ shift: true });
-        expect(document.activeElement?.getAttribute('href')).toBe('/');
-        expect(document.activeElement?.textContent).toContain('FCookBook');
-        nav.getByRole('link', { name: 'Все рецепты' }).focus();
-        await user.tab();
-        expect(document.activeElement).toBe(nav.getByRole('link', { name: 'Мои рецепты' }));
-        await user.tab();
-        expect(document.activeElement).toBe(nav.getByRole('button', { name: 'Добавить рецепт' }));
-        await user.tab();
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Выбрать тему' }));
+        expect(screen.getByRole('dialog', { name: 'Навигация' })).toBeTruthy();
     });
     // UI-002 (news-v2), UN-09: News is an enabled link to /news and is active only on /news.
     it.each([
@@ -80,6 +62,7 @@ describe('application navigation', () => {
         ['mobile', 'Мобильная навигация']
     ])('UN-09 UI-002 offers News as an enabled link that is active on /news in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
+        if (layout === 'mobile') setViewport(834);
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
         if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
         let news = within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Новости' });
@@ -118,6 +101,7 @@ describe('application navigation', () => {
         ['mobile', 'Мобильная навигация']
     ])('AC-1 offers My Recipes as a keyboard-reachable link in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
+        setViewport(834);
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
         if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
         const nav = within(screen.getByRole('navigation', { name }));
@@ -125,7 +109,7 @@ describe('application navigation', () => {
         expect(myRecipes.querySelector('svg.lucide-book-open')).not.toBeNull();
         expect(myRecipes.getAttribute('href')).toBe('/my-recipes');
         expect(myRecipes.hasAttribute('aria-disabled')).toBe(false);
-        expect(nav.getAllByRole('link').map(link => link.textContent).slice(0, 3)).toEqual(['Новости', 'Все рецепты', 'Мои рецепты']);
+        expect(nav.getAllByRole('link').map(link => link.textContent).slice(0, 2)).toEqual(['Все рецепты', 'Мои рецепты']);
 
         nav.getByRole('link', { name: 'Все рецепты' }).focus();
         await user.tab();
@@ -135,6 +119,7 @@ describe('application navigation', () => {
         expect(screen.getByTestId('location').textContent).toBe('/my-recipes');
     });
     it('AC-1 navigates to My Recipes and closes the mobile drawer on click', async () => {
+        setViewport(834);
         renderWithAuth(<Shell />, memberAuth(), '/recipes');
         const trigger = screen.getByRole('button', { name: 'Открыть меню' });
         await userEvent.click(trigger);
@@ -166,20 +151,17 @@ describe('application navigation', () => {
         expect(within(screen.getByRole('complementary')).getByRole('button', { name: 'Добавить рецепт' }).hasAttribute('aria-current')).toBe(false);
         expect(navigation.getAllByRole('link', { current: 'page' })).toHaveLength(1);
     });
-    it.each([
-        ['mobile', 'Мобильная навигация']
-    ])('opens the recipe editor from %s navigation for approved admins', async (layout, name) => {
+    // mobile-top-bar-sheet UI-038, UI-040, UI-047: «Добавить рецепт» heads the tablet sheet, after ✕.
+    it('opens the recipe editor from the tablet sheet for approved admins', async () => {
         const user = userEvent.setup();
+        setViewport(834);
         renderWithAuth(<Shell />, memberAuth({ isAdmin: true }), '/recipes');
-        if (layout === 'mobile') {
-            await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
-        }
-
-        const nav = within(screen.getByRole('navigation', { name }));
-        const createRecipe = nav.getByRole('button', { name: 'Добавить рецепт' });
+        await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const sheet = within(screen.getByRole('dialog', { name: 'Навигация' }));
+        const createRecipe = sheet.getByRole('button', { name: 'Добавить рецепт' });
         expect(createRecipe.getAttribute('aria-haspopup')).toBe('dialog');
         expect(createRecipe.getAttribute('aria-disabled')).toBeNull();
-        nav.getByRole('link', { name: 'Мои рецепты' }).focus();
+        sheet.getByRole('button', { name: 'Закрыть меню' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(createRecipe);
         await user.keyboard('{Enter}');
@@ -205,87 +187,21 @@ describe('application navigation', () => {
         expect(screen.getAllByRole('navigation')).toHaveLength(1);
     });
 
-    it('places labelled mobile actions directly after the navigation links and supports keyboard theme selection', async () => {
-        const user = userEvent.setup();
-        renderWithAuth(<Shell />, memberAuth(), '/recipes');
-        const hamburger = screen.getByRole('button', { name: 'Открыть меню' });
-        expect(within(hamburger.closest('header')!).getAllByRole('button')).toEqual([hamburger]);
-        await user.click(hamburger);
-
-        const drawer = within(screen.getByRole('dialog', { name: 'Навигация' }));
-        const nav = drawer.getByRole('navigation', { name: 'Мобильная навигация' });
-        const theme = drawer.getByRole('button', { name: 'Выбрать тему' });
-        const logout = drawer.getByRole('button', { name: 'Выйти' });
-        expect(nav.nextElementSibling?.contains(theme)).toBe(true);
-        expect(within(nav.nextElementSibling as HTMLElement).getAllByRole('button')).toEqual([theme, logout]);
-        expect(theme.textContent).toBe('Выбрать тему');
-        expect(logout.textContent).toBe('Выйти');
-        expect(logout.getAttribute('data-variant')).toBe('outline');
-        expect(logout.querySelector('svg.lucide-log-out')).toBeTruthy();
-        expect(theme.classList.contains('w-full')).toBe(true);
-        expect(logout.classList.contains('w-full')).toBe(true);
-        expect(drawer.getByText('member_1')).toBeTruthy();
-
-        drawer.getByRole('button', { name: 'Добавить рецепт' }).focus();
-        await user.tab();
-        expect(document.activeElement).toBe(theme);
-        await user.keyboard('{Enter}');
-        const light = screen.getByRole('menuitemradio', { name: 'Светлая' });
-        const dark = screen.getByRole('menuitemradio', { name: 'Тёмная' });
-        await waitFor(() => expect(document.activeElement).toBe(light));
-        await user.keyboard('{ArrowDown}');
-        expect(document.activeElement).toBe(dark);
-        await user.keyboard('{Enter}');
-        expect(localStorage.getItem('fcookbook-theme')).toBe('dark');
-        expect(document.documentElement.classList.contains('dark')).toBe(true);
-        await waitFor(() => expect(document.activeElement).toBe(theme));
-        await user.tab();
-        expect(document.activeElement).toBe(logout);
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(document.activeElement).toBe(hamburger);
-    });
-
-    it.each(['mobile'])('disables %s logout while pending and safely reports a failure', async layout => {
-        const user = userEvent.setup();
-        const request = deferred<void>();
-        const auth = memberAuth({ signOut: vi.fn().mockReturnValueOnce(request.promise).mockResolvedValue(undefined) });
-        renderWithAuth(<Shell />, auth);
-        const mobile = layout === 'mobile';
-        if (mobile) await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
-        const layoutScope = mobile ? within(screen.getByRole('dialog', { name: 'Навигация' })) : screen;
-        const theme = layoutScope.getByRole('button', { name: 'Выбрать тему' });
-        await user.click(layoutScope.getByRole('button', { name: 'Выйти' }));
-        const pending = layoutScope.getByRole<HTMLButtonElement>('button', { name: 'Выходим…' });
-        expect(pending.disabled).toBe(true);
-        expect(pending.textContent).toBe(mobile ? 'Выходим…' : '');
-        expect(auth.signOut).toHaveBeenCalledTimes(1);
-        request.reject(new Error('raw-secret-detail'));
-        const alert = await layoutScope.findByRole('alert');
-        expect(alert.textContent).toBe('Не удалось выполнить действие. Попробуйте позже.');
-        if (!mobile) {
-            const row = theme.parentElement!.parentElement!;
-            expect(alert.parentElement).toBe(row.parentElement);
-            expect(row.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        }
-        expect(document.body.textContent).not.toContain('raw-secret-detail');
-        await user.click(layoutScope.getByRole('button', { name: 'Выйти' }));
-        expect(auth.signOut).toHaveBeenCalledTimes(2);
-        expect(layoutScope.queryByRole('alert')).toBeNull();
-    });
     it('opens a labelled mobile drawer, moves focus and closes after route selection', async () => {
+        setViewport(834);
         renderWithAuth(<Shell />, memberAuth());
         const trigger = screen.getByRole('button', { name: 'Открыть меню' });
         await userEvent.click(trigger);
         const dialog = screen.getByRole('dialog', { name: 'Навигация' });
         await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-        expect(within(dialog).getByRole('button', { name: 'Закрыть' })).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Закрыть меню' })).toBeTruthy();
         await userEvent.click(within(dialog).getByRole('link', { name: 'Все рецепты' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(document.activeElement).toBe(trigger);
     });
     it('closes the drawer with Escape and restores focus', async () => {
+        setViewport(390);
         renderWithAuth(<Shell />, memberAuth());
         const trigger = screen.getByRole('button', { name: 'Открыть меню' });
         await userEvent.click(trigger);
@@ -469,17 +385,13 @@ describe('desktop sidebar (sidebar-desktop)', () => {
             expect(document.activeElement).toBe(element);
         }
     });
-    it('UI-054 keeps the mobile drawer on its current navigation', async () => {
-        const user = userEvent.setup();
+    // UI-054 is superseded by mobile-top-bar-sheet.md: below `lg` the desktop panel and account menu are not rendered.
+    it('UI-054 renders no desktop panel or account menu below 1024 px', () => {
+        setViewport(834);
         renderShell('/recipes');
-        await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
-        const drawer = within(screen.getByRole('dialog', { name: 'Навигация' }));
-        const nav = drawer.getByRole('navigation', { name: 'Мобильная навигация' });
-        expect(within(nav).getAllByRole('link').map(link => link.textContent))
-            .toEqual(['Новости', 'Все рецепты', 'Мои рецепты', 'Случайный рецепт']);
-        expect(drawer.getByText('МОЯ КНИГА РЕЦЕПТОВ')).toBeTruthy();
-        expect(drawer.queryByRole('button', { name: /^Меню аккаунта/ })).toBeNull();
-        expect(drawer.getByRole('button', { name: 'Выбрать тему' })).toBeTruthy();
+        expect(screen.queryByRole('complementary')).toBeNull();
+        expect(screen.queryByRole('navigation', { name: 'Основная навигация' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Меню аккаунта/ })).toBeNull();
     });
 });
 

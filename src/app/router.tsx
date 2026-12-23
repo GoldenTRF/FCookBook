@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useMatch } from 'react-router';
 import { GuestRoute, AuthenticatedRoute, ApprovedRoute, AdminRoute } from '@/routes/auth-guards';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -14,6 +14,8 @@ import { RecipesPage } from '@/pages/recipes/RecipesPage';
 import { createRecipeRequest } from '@/components/recipes/create-recipe-navigation';
 import { NewsPage } from '@/pages/news/NewsPage';
 import { newsReleases } from '@/content/news';
+import { AccountPage } from '@/pages/account/AccountPage';
+import { useViewport } from '@/hooks/useViewport';
 
 const memberPages = [
     { path: '/random', title: 'Случайный рецепт', description: 'Место для вдохновения, когда хочется приготовить что-то новое.' }
@@ -26,6 +28,17 @@ function CreateRecipeRedirect() {
     return <Navigate to="/my-recipes" replace state={createRecipeRequest} />;
 }
 
+const accountPath = '/account';
+
+// account-page UI-002: /account exists below 1024 px only; from 1024 px it is the full-screen 404 of unknown addresses,
+// also when the window is widened while it is open. One layout for all member pages, so moving between them and
+// /account keeps the shell mounted.
+function MemberLayout() {
+    const desktop = useViewport() === 'desktop';
+    const onAccount = useMatch(accountPath) !== null;
+    return desktop && onAccount ? <AuthLayout><NotFoundPage /></AuthLayout> : <AppLayout />;
+}
+
 export function AppRoutes() {
     return <Routes>
         <Route element={<GuestRoute />}><Route element={<AuthLayout />}>
@@ -35,8 +48,9 @@ export function AppRoutes() {
         <Route element={<AuthenticatedRoute />}>
             <Route element={<AuthLayout />}><Route path="/account/status" element={<AccountStatusPage />} /></Route>
             <Route element={<ApprovedRoute />}><Route element={<UpdateNotifierLayout />}>
-                <Route element={<AppLayout />}>
+                <Route element={<MemberLayout />}>
                     <Route path="/" element={<Navigate to="/recipes" replace />} />
+                    <Route path={accountPath} element={<AccountPage />} />
                     <Route path="/news" element={<NewsPage releases={newsReleases} />} />
                     {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/recipes" element={<RecipesPage />} />

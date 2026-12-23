@@ -6,6 +6,7 @@ import { getAcknowledgedVersion, acknowledgeVersion, fetchDeployedVersion } from
 import { version as bundleVersion } from '../package.json';
 import { deferred, makeProfile, makeSession } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setViewport } from './viewport';
 
 vi.mock('../src/services/update-notifications', () => ({
     getAcknowledgedVersion: vi.fn(), acknowledgeVersion: vi.fn(), fetchDeployedVersion: vi.fn()
@@ -43,13 +44,12 @@ beforeEach(() => {
 
 describe('News indicator', () => {
     // UN-01: an account that last acknowledged an older release sees the indicator on News and on the menu button.
-    it('UN-01 UN-05 shows the indicator when the acknowledged version is older than the bundle', async () => {
+    // The desktop panel and the phone ☰ button render at different widths (issue #133); each is checked at its own.
+    it('UN-01 shows the indicator when the acknowledged version is older than the bundle', async () => {
         readAcknowledged.mockResolvedValue(olderVersion);
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
         const news = await desktopNav().findByRole('link', { name: 'Новости, есть новости' });
         expect(dotIn(news)).not.toBeNull();
-        const menu = screen.getByRole('button', { name: 'Открыть меню, есть новости' });
-        expect(dotIn(menu)).not.toBeNull();
         expect(acknowledge).not.toHaveBeenCalled();
     });
     // UN-01: no stored row means a new account: acknowledge the bundle at once and show nothing.
@@ -58,7 +58,6 @@ describe('News indicator', () => {
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
         await waitFor(() => expect(acknowledge).toHaveBeenCalledWith(bundleVersion));
         expect(desktopNav().getByRole('link', { name: 'Новости' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Открыть меню' })).toBeTruthy();
         expect(document.querySelector('[data-slot="news-indicator"]')).toBeNull();
     });
     // UN-01: equal or newer acknowledgements, and read failures, show nothing and keep the app usable.
@@ -73,23 +72,24 @@ describe('News indicator', () => {
         await act(async () => { await Promise.resolve(); });
         expect(await screen.findByText('Пирог')).toBeTruthy();
         expect(document.querySelector('[data-slot="news-indicator"]')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Открыть меню' })).toBeTruthy();
+        expect(desktopNav().getByRole('link', { name: 'Новости' })).toBeTruthy();
         expect(acknowledge).not.toHaveBeenCalled();
         expect(document.body.textContent).not.toContain('private-details');
     });
-    // UN-03, UN-04: a decorative 10px destructive circle pushed to the item's right end, 16px from its right edge. The desktop
-    // panel's 8px dot (sidebar-desktop UI-024) is covered below and in navigation.test.tsx.
-    it.each([['mobile', 'Мобильная навигация']])('UN-03 UN-04 renders the %s sidebar dot at the item end', async (layout, name) => {
+    // mobile-top-bar-sheet UI-032 (supersedes UN-03, UN-04 in the ☰ sheet): the 8px in-flow dot of sidebar-desktop UI-024.
+    it('UN-03 UI-032 renders the ☰ sheet dot at the item end', async () => {
         const user = userEvent.setup();
         readAcknowledged.mockResolvedValue(olderVersion);
+        setViewport(390);
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
-        await desktopNav().findByRole('link', { name: 'Новости, есть новости' });
-        if (layout === 'mobile') await user.click(screen.getByRole('button', { name: 'Открыть меню, есть новости' }));
-        const news = within(screen.getByRole('navigation', { name })).getByRole('link', { name: 'Новости, есть новости' });
+        await user.click(await screen.findByRole('button', { name: 'Открыть меню, есть новости' }));
+        const news = within(screen.getByRole('navigation', { name: 'Мобильная навигация' })).getByRole('link', { name: 'Новости, есть новости' });
         expect(classes(news)).toContain('px-3');
         const dot = dotIn(news);
+        expect(news.lastElementChild).toBe(dot);
         expect(dot?.getAttribute('aria-hidden')).toBe('true');
-        expect(classes(dot)).toEqual(expect.arrayContaining(['size-2.5', 'shrink-0', 'rounded-full', 'bg-destructive', 'ml-auto', 'mr-1']));
+        expect(classes(dot)).toEqual(expect.arrayContaining(['size-2', 'shrink-0', 'rounded-full', 'bg-destructive', 'ml-auto']));
+        expect(classes(dot)).not.toContain('mr-1');
     });
     // sidebar-desktop UI-024 (supersedes UN-04 on desktop): an 8px in-flow dot, the item's last element, 12px from its right edge.
     it('UI-024 renders the desktop sidebar dot at the item end', async () => {
@@ -103,19 +103,21 @@ describe('News indicator', () => {
         expect(classes(dot)).toEqual(expect.arrayContaining(['size-2', 'shrink-0', 'rounded-full', 'bg-destructive', 'ml-auto']));
         expect(classes(dot)).not.toContain('mr-1');
     });
-    // UN-05: the menu button dot is centred on the button's top-right corner.
-    it('UN-05 centres the menu button dot on its top-right corner', async () => {
+    // mobile-top-bar-sheet UI-016, UI-017 (supersede the UN-05 geometry): the 10px dot at (23, 4) inside the ☰ face.
+    it('UN-01 UN-05 UI-017 names ☰ and draws its dot on a phone when the acknowledged version is older', async () => {
         readAcknowledged.mockResolvedValue(olderVersion);
+        setViewport(390);
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes');
         const menu = await screen.findByRole('button', { name: 'Открыть меню, есть новости' });
-        expect(classes(menu)).toContain('relative');
         const dot = dotIn(menu);
         expect(dot?.getAttribute('aria-hidden')).toBe('true');
-        expect(classes(dot)).toEqual(expect.arrayContaining(['absolute', '-top-[5px]', '-right-[5px]', 'size-2.5', 'rounded-full', 'bg-destructive']));
+        expect(classes(dot)).toEqual(expect.arrayContaining(['absolute', 'top-[4px]', 'left-[23px]', 'size-2.5', 'rounded-full', 'bg-destructive']));
+        expect(acknowledge).not.toHaveBeenCalled();
     });
     // UN-05: the admin shell has no News item, so its menu button never shows the dot.
     it('UN-05 shows no dot in the administration shell', async () => {
         readAcknowledged.mockResolvedValue(olderVersion);
+        setViewport(390);
         renderWithAuth(<AppRoutes />, memberAuth({ isAdmin: true, profile: makeProfile({ role: 'admin' }) }), '/admin');
         await waitFor(() => expect(readAcknowledged).toHaveBeenCalled());
         await act(async () => { await Promise.resolve(); });
@@ -135,7 +137,7 @@ describe('News indicator', () => {
         await user.click(desktopNav().getByRole('link', { name: 'Все рецепты' }));
         expect(location()).toBe('/recipes');
         expect(document.querySelector('[data-slot="news-indicator"]')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Открыть меню' })).toBeTruthy();
+        expect(desktopNav().getByRole('link', { name: 'Новости' })).toBeTruthy();
     });
     // UN-02: a failed write still hides the indicator locally for this session.
     it('UN-02 keeps the indicator hidden when the acknowledgement write fails', async () => {
@@ -171,7 +173,7 @@ describe('News indicator', () => {
         await waitFor(() => expect(readAcknowledged).toHaveBeenCalledTimes(2));
         await act(async () => { first.resolve(olderVersion); await first.promise; });
         expect(document.querySelector('[data-slot="news-indicator"]')).toBeNull();
-        expect(screen.getByRole('button', { name: 'Открыть меню' })).toBeTruthy();
+        expect(desktopNav().getByRole('link', { name: 'Новости' })).toBeTruthy();
         expect(acknowledge).not.toHaveBeenCalled();
     });
 });

@@ -9,6 +9,8 @@ import {
     DropdownMenuSeparator, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { ErrorToast, type SuccessNotice } from '@/components/recipes/SuccessToast';
+import { AccountIdentity } from './AccountIdentity';
+import { accountButtonClass } from './account-identity';
 import { isTheme, themeOptions } from './theme-options';
 import { useSignOut } from './useSignOut';
 import { version } from '../../../package.json';
@@ -48,14 +50,8 @@ export function AccountMenu() {
         <DropdownMenu open={open} onOpenChange={next => { if (!pending) setOpen(next); }}>
             <DropdownMenuTrigger asChild>
                 <button type="button" aria-label={`Меню аккаунта, ${username}`}
-                    className="flex h-13 w-full min-w-0 items-center gap-2.5 rounded-(--radius-control) p-2 text-left outline-none hover:bg-sidebar-hover active:bg-sidebar-hover data-[state=open]:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                    <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-active-item text-sm font-medium text-foreground">
-                        {Array.from(username)[0]?.toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-foreground">{username}</span>
-                        {isAdmin && <span className="block truncate text-xs text-muted-foreground">Администратор</span>}
-                    </span>
+                    className={cn(accountButtonClass, 'hover:bg-sidebar-hover active:bg-sidebar-hover data-[state=open]:bg-sidebar-hover')}>
+                    <AccountIdentity username={username} isAdmin={isAdmin} />
                     <ChevronsUpDown aria-hidden="true" className="size-5 shrink-0 text-icon" />
                 </button>
             </DropdownMenuTrigger>
