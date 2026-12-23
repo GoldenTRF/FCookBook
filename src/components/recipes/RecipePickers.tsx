@@ -12,9 +12,9 @@ import type { Category, RecipeGroup, RecipeGroupSummary } from '@/types/recipes'
 import { formatRecipeCount } from './formatRecipeCount';
 import { ReadError } from './recipe-ui';
 
-// Trigger states (create-dish-v2-v2 UI-034, UI-035): token borders, a 1px ring border instead of the global outline on
-// keyboard focus, and the active border while the menu is open.
-const triggerClass = 'flex min-h-11 items-center rounded-[5px] border border-field-border bg-card px-4 py-[11px] text-xs font-medium text-muted-foreground transition-colors outline-none hover:border-field-border-hover focus-visible:border-ring focus-visible:text-foreground data-[state=open]:border-field-border-active disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive';
+// Trigger states (create-dish-v2-v2 UI-034, UI-035; colours per issue #128): --input at rest, --muted-foreground on hover,
+// a 1px ring border instead of the global outline on keyboard focus and while the menu is open.
+const triggerClass = 'flex min-h-11 items-center rounded-[5px] border border-input bg-card px-4 py-[11px] text-xs font-medium text-muted-foreground transition-colors outline-none hover:border-muted-foreground focus-visible:border-ring focus-visible:text-foreground data-[state=open]:border-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive';
 const menuClass = 'rounded-[5px] border bg-popover px-0.5 py-1 text-popover-foreground shadow-xl';
 // Options draw no focus ring: the fill and text highlight is the indicator for pointer and keyboard (ADR 0017). `outline-hidden`
 // keeps a transparent outline that forced-colors mode still shows, as in the shadcn menu items.
@@ -108,7 +108,7 @@ function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, 
             return <button type="button" role="option" aria-selected={active} aria-describedby={count === undefined ? undefined : countId} key={option.id} onClick={() => onToggle(option)}
                 autoFocus={index === 0} className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', active && 'text-foreground')}>
                 <span aria-hidden="true" className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-full border',
-                    active ? 'border-option-selected bg-option-selected' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
+                    active ? 'border-primary bg-primary' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
                 {option.name}
                 {/* GC-01, GC-02: the name stays the accessible name; the count is announced as the description in words. */}
                 {count !== undefined && <><span id={countId} hidden>{formatRecipeCount(count)}</span>
@@ -132,10 +132,10 @@ export function UnitSelect({ value, stored, onChange, label }: { value: string; 
         </DropdownMenuTrigger>
         <DropdownMenuContent className={cn(menuClass, 'min-w-0 ring-0')}>
             <DropdownMenuPrimitive.RadioGroup value={value} onValueChange={onChange}>
-                {/* Issue #85: the selected unit keeps the option-selected green, also while hovered or highlighted (stacked
-                    variants outrank the plain hover text); the hover fill is the ordinary item's. */}
+                {/* The selected unit has the --primary text (issue #128 supersedes the #85 colour) and the darker --primary-hover text while
+                    hovered or highlighted, for 4.5:1 on the --background hover fill (stacked variants outrank the plain hover text). */}
                 {units.map(unit => <DropdownMenuPrimitive.RadioItem key={unit} value={unit}
-                    className={cn(optionClass, 'cursor-default justify-center px-2 select-none data-[highlighted]:bg-background data-[highlighted]:text-foreground data-[state=checked]:text-option-selected data-[state=checked]:data-[highlighted]:text-option-selected data-[state=checked]:hover:text-option-selected')}>
+                    className={cn(optionClass, 'cursor-default justify-center px-2 select-none data-[highlighted]:bg-background data-[highlighted]:text-foreground data-[state=checked]:text-primary data-[state=checked]:data-[highlighted]:text-primary-hover data-[state=checked]:hover:text-primary-hover')}>
                     {unit}
                 </DropdownMenuPrimitive.RadioItem>)}
             </DropdownMenuPrimitive.RadioGroup>

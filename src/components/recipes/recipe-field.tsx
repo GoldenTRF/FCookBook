@@ -3,17 +3,17 @@ import { Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Create Dish V2 field look (UI-007): radius 5, card fill, 16px side padding, 16px text on mobile and 14px from `sm`.
-// Field states (create-dish-v2-v2 UI-032, UI-033): token borders for rest, hover and focus; focus has no ring, halo or
-// outline; the destructive border wins over hover and focus. `ring-0` replaces the Input halo classes through `cn`, and
+// Field states (create-dish-v2-v2 UI-032, UI-033; colours per issue #128): --input at rest, --muted-foreground on hover,
+// --ring on focus; focus has no ring, halo or outline; the destructive border wins over hover and focus. `ring-0` replaces the Input halo classes through `cn`, and
 // `[box-shadow:none]` makes the computed shadow `none` rather than a zero-width ring.
-export const fieldClass = 'rounded-[5px] border-field-border bg-card px-4 py-2.5 outline-none sm:text-sm hover:border-field-border-hover focus:border-field-border-active focus-visible:border-field-border-active focus-visible:ring-0 focus-visible:[box-shadow:none] aria-invalid:border-destructive aria-invalid:ring-0 aria-invalid:[box-shadow:none] dark:bg-card dark:aria-invalid:border-destructive disabled:bg-card dark:disabled:bg-card';
+export const fieldClass = 'rounded-[5px] border-input bg-card px-4 py-2.5 outline-none sm:text-sm hover:border-muted-foreground focus:border-ring focus-visible:border-ring focus-visible:ring-0 focus-visible:[box-shadow:none] aria-invalid:border-destructive aria-invalid:ring-0 aria-invalid:[box-shadow:none] dark:bg-card dark:aria-invalid:border-destructive disabled:bg-card dark:disabled:bg-card';
 // Single-line text fields (create-dish-v2-v3 UI-044): fixed height from Input, ellipsis while blurred, native scrolling while focused.
 export const textFieldClass = `${fieldClass} truncate focus:text-clip`;
 // Description frame (issue #55, M-09): one bordered field around the tabs, the toolbar and the textarea or preview. It
 // takes over the UI-032 states of the former textarea; `data-invalid` comes after hover and `has-*` in the variant order,
 // so the destructive border wins over hover and focus. It dims only while the form is saving, on either tab (M-13): when
 // the textarea or the tabs are disabled. A generic `:disabled` would also match the preview's disabled task checkboxes.
-export const markdownFieldClass = 'flex min-w-0 flex-col rounded-[5px] border border-field-border bg-card transition-colors hover:border-field-border-hover has-[textarea:focus]:border-field-border-active data-invalid:border-destructive has-[textarea:disabled]:opacity-50 has-[[role=tab]:disabled]:opacity-50';
+export const markdownFieldClass = 'flex min-w-0 flex-col rounded-[5px] border border-input bg-card transition-colors hover:border-muted-foreground has-[textarea:focus]:border-ring data-invalid:border-destructive has-[textarea:disabled]:opacity-50 has-[[role=tab]:disabled]:opacity-50';
 // Description textarea inside that frame (UI-042): starts at and never shrinks below 118px, resizes vertically only.
 export const textareaClass = 'block h-[118px] min-h-[118px] w-full min-w-0 resize-y rounded-b-[5px] bg-transparent px-4 py-2.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm disabled:cursor-not-allowed';
 

@@ -87,7 +87,7 @@ export function MarkdownField({ id, value, onValueChange, maxLength, tab, onTabC
     }
     return <Tabs.Root value={tab} onValueChange={next => onTabChange(next === 'preview' ? 'preview' : 'text')}
         data-slot="markdown-field" data-invalid={invalid || undefined} className={markdownFieldClass}>
-        <div className="flex min-w-0 flex-col gap-1 border-b border-field-border p-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-1 border-b border-border p-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <Tabs.List className="flex items-center gap-1">
                 <Tabs.Trigger value="text" className={tabClass}>Текст</Tabs.Trigger>
                 <Tabs.Trigger value="preview" className={tabClass}>Просмотр</Tabs.Trigger>

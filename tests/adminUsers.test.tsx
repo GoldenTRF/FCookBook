@@ -221,6 +221,21 @@ describe('administration users', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
+    // Issue #128 (owner decision 2026-12-22): white text on dark --destructive is 2.43:1; the filled states use
+    // --primary-foreground, which meets 4.5:1 on --destructive in both themes (tests/designTokens.test.ts). The confirm
+    // button hover uses the ADR 0020 --destructive-hover token instead of an opacity modifier.
+    it('issue #128 uses primary-foreground text on the destructive fill of the trigger hover and the confirm button', async () => {
+        renderWithAuth(<AppRoutes />, administrator, '/admin/users');
+        const trigger = await screen.findByRole('button', { name: 'Delete approved_member' });
+        const triggerClasses = trigger.className.split(/\s+/);
+        expect(triggerClasses).toEqual(expect.arrayContaining(['hover:bg-destructive', 'hover:text-primary-foreground']));
+        await userEvent.click(trigger);
+        const confirmClasses = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }).className.split(/\s+/);
+        expect(confirmClasses).toEqual(expect.arrayContaining(['bg-destructive', 'text-primary-foreground', 'hover:bg-destructive-hover']));
+        expect(confirmClasses).not.toContain('hover:bg-destructive/90');
+        expect([...triggerClasses, ...confirmClasses].filter(name => name.includes('text-white'))).toEqual([]);
+    });
+
     it('waits for confirmed deletion, prevents repeated submits and reloads the server list', async () => {
         const request = deferred<void>();
         deletion.deleteUser.mockReturnValue(request.promise);

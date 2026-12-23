@@ -341,17 +341,18 @@ describe('create dish V2 fields', () => {
     });
 });
 
-// Spec: docs/ui-specs/create-dish-v2-v2.md (frozen), UI-032..UI-035. jsdom computes neither :hover,
-// :focus-visible nor CSS variables, so the state mapping is asserted as the rendered class contract.
+// Spec: docs/ui-specs/create-dish-v2-v2.md (frozen), UI-032..UI-035; border colours per issue #128 (owner decision
+// 2026-12-22): --input at rest, --muted-foreground on hover, --ring on focus and while open, --destructive on error.
+// jsdom computes neither :hover, :focus-visible nor CSS variables, so the state mapping is asserted as the rendered class contract.
 const classList = (element: Element) => element.className.split(/\s+/);
 // Character counters stay mounted (issue #54) and are hidden while their field is not focused (UI-040, UI-041).
 const shownCounters = (container: HTMLElement) => within(container).queryAllByText(/символов/).filter(counter => !counter.closest('[hidden]'));
-const textFieldStateClasses = ['border-field-border', 'hover:border-field-border-hover', 'focus:border-field-border-active',
-    'focus-visible:border-field-border-active', 'outline-none', 'focus-visible:[box-shadow:none]', 'aria-invalid:[box-shadow:none]',
+const textFieldStateClasses = ['border-input', 'hover:border-muted-foreground', 'focus:border-ring',
+    'focus-visible:border-ring', 'outline-none', 'focus-visible:[box-shadow:none]', 'aria-invalid:[box-shadow:none]',
     'aria-invalid:border-destructive', 'dark:aria-invalid:border-destructive', 'disabled:opacity-50'];
-const removedFieldClasses = ['border-input', 'focus-visible:border-ring', 'focus-visible:ring-3', 'aria-invalid:ring-3', 'dark:aria-invalid:border-destructive/50', 'dark:disabled:bg-input/80'];
-const triggerStateClasses = ['border-field-border', 'hover:border-field-border-hover', 'focus-visible:border-ring', 'outline-none',
-    'data-[state=open]:border-field-border-active', 'aria-invalid:border-destructive', 'disabled:opacity-50', 'disabled:pointer-events-none'];
+const removedFieldClasses = ['focus-visible:ring-3', 'aria-invalid:ring-3', 'dark:aria-invalid:border-destructive/50', 'dark:disabled:bg-input/80'];
+const triggerStateClasses = ['border-input', 'hover:border-muted-foreground', 'focus-visible:border-ring', 'outline-none',
+    'data-[state=open]:border-ring', 'aria-invalid:border-destructive', 'disabled:opacity-50', 'disabled:pointer-events-none'];
 function expectTextFieldStates(field: Element) {
     expect(classList(field)).toEqual(expect.arrayContaining(textFieldStateClasses));
     for (const removed of removedFieldClasses) expect(classList(field)).not.toContain(removed);
@@ -359,8 +360,8 @@ function expectTextFieldStates(field: Element) {
 }
 // Issue #55 M-09 (corrected UI-032 for the description): the frame carries the rest, hover, focus, invalid and
 // disabled states of the former textarea; the borderless textarea still has no outline, ring or halo.
-const descriptionFrameStateClasses = ['border', 'border-field-border', 'hover:border-field-border-hover',
-    'has-[textarea:focus]:border-field-border-active', 'data-invalid:border-destructive', 'has-[textarea:disabled]:opacity-50',
+const descriptionFrameStateClasses = ['border', 'border-input', 'hover:border-muted-foreground',
+    'has-[textarea:focus]:border-ring', 'data-invalid:border-destructive', 'has-[textarea:disabled]:opacity-50',
     'has-[[role=tab]:disabled]:opacity-50'];
 function expectDescriptionStates() {
     const frame = descriptionFrame();
@@ -374,7 +375,6 @@ function expectDescriptionStates() {
 }
 function expectTriggerStates(trigger: Element) {
     expect(classList(trigger)).toEqual(expect.arrayContaining(triggerStateClasses));
-    expect(classList(trigger)).not.toContain('border-input');
     expect(classList(trigger).filter(name => /(^|:)ring-/.test(name))).toEqual([]);
     expect(trigger.className).not.toContain('#');
 }
@@ -385,6 +385,8 @@ describe('create dish V2 field states', () => {
         for (const field of [titleInput(), screen.getByRole('textbox', { name: 'Ссылка на рецепт' }),
             screen.getByRole('textbox', { name: 'Название ссылки' })]) expectTextFieldStates(field);
         expectDescriptionStates();
+        // Issue #128: the removed field-border and option-selected tokens are no longer referenced anywhere in the form.
+        expect(document.body.innerHTML).not.toMatch(/field-border|option-selected/);
     });
     it('UI-032 UI-033 invalid fields keep the destructive border contract', async () => {
         open(); const user = userEvent.setup();
@@ -423,7 +425,7 @@ describe('create dish V2 field states', () => {
         await screen.findByRole('menuitemradio', { name: 'гр' });
         expect(trigger.getAttribute('data-state')).toBe('open');
     });
-    it('issue #85 unit option: selected text is the option-selected green, also while hovered over the hover fill', async () => {
+    it('issue #128 unit option: selected text is the primary green, the darker primary-hover green while hovered over the hover fill', async () => {
         open(); const user = userEvent.setup();
         await createDialog();
         unitTrigger(1).focus();
@@ -431,12 +433,15 @@ describe('create dish V2 field states', () => {
         const selected = await screen.findByRole('menuitemradio', { name: 'шт' });
         const other = screen.getByRole('menuitemradio', { name: 'гр' });
         expect(selected.getAttribute('aria-checked')).toBe('true');
-        // Selected: option-selected text. Selected + hover: the same text (a stacked variant outranks the plain hover text)
-        // over the ordinary item hover fill.
+        // Selected: primary text. Selected + hover/highlight: primary-hover text (owner decision 2026-12-22: --primary on
+        // --background is 4.30:1, --primary-hover 5.65:1; a stacked variant outranks the plain hover text) over the
+        // ordinary item hover fill.
         expect(classList(selected)).toEqual(expect.arrayContaining([
-            'data-[state=checked]:text-option-selected', 'data-[state=checked]:data-[highlighted]:text-option-selected',
-            'data-[state=checked]:hover:text-option-selected', 'data-[highlighted]:bg-background', 'hover:bg-background']));
-        expect(classList(selected).filter(name => /text-primary/.test(name))).toEqual([]);
+            'data-[state=checked]:text-primary', 'data-[state=checked]:data-[highlighted]:text-primary-hover',
+            'data-[state=checked]:hover:text-primary-hover', 'data-[highlighted]:bg-background', 'hover:bg-background']));
+        expect(classList(selected)).not.toContain('data-[state=checked]:data-[highlighted]:text-primary');
+        expect(classList(selected)).not.toContain('data-[state=checked]:hover:text-primary');
+        expect(classList(selected).filter(name => name.includes('option-selected'))).toEqual([]);
         expect(classList(other)).toEqual(classList(selected));
         // ADR 0017: no focus ring on unit options; the highlight above is the indicator.
         expect(removesFocusOutline(selected)).toBe(true);
@@ -476,17 +481,18 @@ describe('create dish V2 categories', () => {
         expect(within(listbox).getByRole('option', { name: 'Суп' }).getAttribute('aria-selected')).toBe('false');
         expect(screen.getByRole('button', { name: 'Тип блюда, выбрано: 1' })).toBeTruthy();
     });
-    it('issue #85 selected option radio uses the option-selected color', async () => {
+    it('issue #128 selected option radio uses the primary fill with a primary-foreground dot', async () => {
         open(); const user = userEvent.setup();
         await createDialog();
         await user.click(categoryTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         await user.click(within(listbox).getByRole('option', { name: 'Основное блюдо' }));
         const radio = (name: string) => within(listbox).getByRole('option', { name }).querySelector('[aria-hidden="true"]')!;
-        expect(classList(radio('Основное блюдо'))).toEqual(expect.arrayContaining(['border-option-selected', 'bg-option-selected']));
-        expect(classList(radio('Основное блюдо')).filter(name => /(border|bg)-primary$/.test(name))).toEqual([]);
+        expect(classList(radio('Основное блюдо'))).toEqual(expect.arrayContaining(['border-primary', 'bg-primary']));
+        expect(classList(radio('Основное блюдо')).filter(name => name.includes('option-selected'))).toEqual([]);
+        expect(classList(radio('Основное блюдо').firstElementChild as Element)).toContain('bg-primary-foreground');
         expect(classList(radio('Суп'))).toContain('border-current');
-        expect(classList(radio('Суп')).filter(name => name.includes('option-selected'))).toEqual([]);
+        expect(classList(radio('Суп')).filter(name => /(border|bg)-primary$/.test(name))).toEqual([]);
     });
     it('UI-012 supports arrows and Space, and Escape closes the menu back to the trigger', async () => {
         open(); const user = userEvent.setup();

@@ -9,7 +9,7 @@ export function DeleteUserButton({ username, disabled, onDelete }: { username: s
     return <AlertDialog.Root open={open} onOpenChange={setOpen}>
         <AlertDialog.Trigger asChild>
             <Button variant="ghost" size="icon" aria-label={`Delete ${username}`} disabled={disabled}
-                className="border-destructive bg-transparent text-destructive hover:border-destructive hover:bg-destructive hover:text-white dark:hover:bg-destructive dark:hover:text-white">
+                className="border-destructive bg-transparent text-destructive hover:border-destructive hover:bg-destructive hover:text-primary-foreground dark:hover:bg-destructive dark:hover:text-primary-foreground">
                 <Trash2 aria-hidden="true" />
             </Button>
         </AlertDialog.Trigger>
@@ -21,7 +21,7 @@ export function DeleteUserButton({ username, disabled, onDelete }: { username: s
                 {error && <p role="alert" className="text-sm text-destructive">Не удалось удалить пользователя. Попробуйте ещё раз.</p>}
                 <div className="flex justify-end gap-3">
                     <AlertDialog.Cancel asChild><Button variant="outline" disabled={disabled}>Отмена</Button></AlertDialog.Cancel>
-                    <Button disabled={disabled} className="bg-destructive text-white hover:bg-destructive/90" onClick={async () => {
+                    <Button disabled={disabled} className="bg-destructive text-primary-foreground hover:bg-destructive-hover" onClick={async () => {
                         setError(false);
                         try { await onDelete(); setOpen(false); }
                         catch { setError(true); }
