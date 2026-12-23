@@ -12,6 +12,7 @@ import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { AuthContext } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeProvider';
 import { chooseRecipeAction, recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
+import { setViewport } from './viewport';
 
 // Spec: docs/ui-specs/recipe-page.md (frozen, issue #70): the recipe detail is a page block, not a dialog.
 // Flows run through the real application routes and shell. jsdom has no layout, so UI-002, UI-003 and UI-007
@@ -427,6 +428,33 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
         const list = classes(await page('Пирог'));
         expect(list.some(name => name.startsWith('min-h-[calc(100svh'))).toBe(true);
         expect(list).toContain('sm:min-h-0');
+    });
+    // mobile-top-bar-sheet UI-020: the block fills the viewport under the 56px phone top bar.
+    it('UI-003 UI-020 fills the viewport under the 56px top bar at 390 px', async () => {
+        setViewport(390);
+        open(`/recipes/${recipeId}`);
+        const block = await page('Пирог');
+        expect(screen.getByRole('banner').nextElementSibling?.contains(block)).toBe(true);
+        expect(classes(screen.getByRole('banner'))).toContain('h-14');
+        expect(classes(block)).toEqual(expect.arrayContaining(['-m-5', 'min-h-[calc(100svh-56px)]', 'sm:m-0', 'sm:min-h-0']));
+        expect(classes(block).some(name => name.includes('69px'))).toBe(false);
+    });
+    // mobile-top-bar-sheet UI-012: after the recipe loads and its h1 passes under the bar, the bar shows the recipe name.
+    it('UI-012 shows the recipe name in the phone top bar once it has loaded and scrolled under the bar', async () => {
+        const request = deferred<ReturnType<typeof makeRecipe>>();
+        service.getRecipe.mockReturnValueOnce(request.promise);
+        setViewport(390);
+        open(`/recipes/${recipeId}`);
+        await act(async () => { request.resolve(makeRecipe()); await request.promise; });
+        const heading = await screen.findByRole('heading', { level: 1, name: 'Пирог' });
+        vi.spyOn(heading, 'getBoundingClientRect').mockReturnValue({ bottom: 20, top: -20, height: 40 } as DOMRect);
+        Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
+        try {
+            act(() => { fireEvent.scroll(window); });
+            expect(within(screen.getByRole('banner')).getByText('Пирог')).toBeTruthy();
+        } finally {
+            Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+        }
     });
     // recipe-context-menu UI-015 removes the sticky action bar of UI-007; the block ends with the content body.
     it('UI-007 has no inner scroll area and no action bar (recipe-context-menu UI-015)', async () => {

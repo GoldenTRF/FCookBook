@@ -58,6 +58,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | Guest | `/login`, `/register` | Forms |
 | Authenticated | `/account/status` | Pending, rejected or blocked state; profile recovery; refresh and logout |
 | Approved | `/news`, `/random` | News and the Random Recipe placeholder |
+| Approved | `/account` | Account page below `lg` (issue #133, `docs/ui-specs/account-page.md`): profile, theme, sign-out, version. While the viewport is 1024 px or wider it renders the full-screen Not found page; unrelated to `/account/status` |
 | Approved | `/` | Redirects to `/recipes`, the home page since issue #19 |
 | Approved | `/recipes`, `/recipes/:id` | Shared list; `/recipes/:id` is the recipe page, shown instead of the list (issue #70, `docs/ui-specs/recipe-page.md`) |
 | Approved | `/recipes/:id/edit` | Editing requires the creator or an approved admin; the edit dialog opens over the recipe page. Creation has no route of its own: the create dialog opens over the current page (see **Добавить рецепт** below) |
@@ -78,7 +79,7 @@ Return-destination validation accepts known internal paths, including query and 
 
 Hosting provides the SPA fallback through `wrangler.json`.
 
-The member navigation appears in the desktop sidebar (`lg` and wider, `DesktopSidebar`, spec `docs/ui-specs/sidebar-desktop.md`, issue #132) and in the mobile drawer (a Radix Sheet). On desktop, «Добавить рецепт» is a primary button above the navigation; the navigation has the group «Рецепты» (Все рецепты, Мои рецепты, Случайный рецепт) at the top and «Новости» and «Администрирование» pinned to the bottom. The items are:
+The member navigation appears in the desktop sidebar (`lg` and wider, `DesktopSidebar`, spec `docs/ui-specs/sidebar-desktop.md`, issue #132) and below `lg` in the top bar, the ☰ sheet and the phone bottom bar (issue #133, specs `docs/ui-specs/mobile-top-bar-sheet.md` and `docs/ui-specs/mobile-bottom-bar.md`). `useViewport` picks phone (< 768 px), tablet (768–1023 px) or desktop, and the shell renders only that layout. On phones the sheet opens from the right with «Новости», «Администрирование» and the account link; «Все рецепты», «Мои рецепты» and «Добавить рецепт» are in the bottom bar, shown on `/recipes`, `/my-recipes`, `/news` and `/account`. On tablets the sheet opens from the left with the desktop panel's contents, and the top bar has «+» (except in the admin area). The sticky 56 px top bar replaces the logo with the page `h1` text once the heading scrolls under it. On desktop, «Добавить рецепт» is a primary button above the navigation; the navigation has the group «Рецепты» (Все рецепты, Мои рецепты, Случайный рецепт) at the top and «Новости» and «Администрирование» pinned to the bottom. The items are:
 
 - **Новости** (`/news`): active. A red dot marks it, and the mobile menu button, while the account has not seen News for the current version (issue #19).
 - **Все рецепты** (`/recipes`): active. It is the home page: `/` and the default destination after login redirect here.
@@ -87,7 +88,7 @@ The member navigation appears in the desktop sidebar (`lg` and wider, `DesktopSi
 - **Случайный рецепт** (`/random`): disabled.
 - **Администрирование**: shown to approved administrators.
 
-Disabled items are marked `aria-disabled` and skipped in the tab order. On desktop, the account button (avatar, username, «Администратор» for administrators) opens the account menu (`AccountMenu`): the theme radio group «Тема» (the menu stays open on choice), «Выйти» (while signing out the item reads «Выходим…» and the menu cannot close; a failure closes it and shows an error toast) and «Версия <version>». On mobile, the labelled theme and sign-out buttons scroll with the navigation, and the footer shows the username. `AppVersion` shows the version bundled from `package.json`. It appears below the account controls in the mobile drawer, below the login button and on the account status page; the desktop menu shows the same value as «Версия <version>».
+Disabled items are marked `aria-disabled` and skipped in the tab order. On desktop, the account button (avatar, username, «Администратор» for administrators) opens the account menu (`AccountMenu`): the theme radio group «Тема» (the menu stays open on choice), «Выйти» (while signing out the item reads «Выходим…» and the menu cannot close; a failure closes it and shows an error toast) and «Версия <version>». Below `lg`, the sheet's account button is a link to `/account`, which holds the theme radio group, «Выйти» (`Destructive Outline` button; «Выходим…» while pending, an inline `role="alert"` error on failure) and «Версия <version>». `AppVersion` shows the version bundled from `package.json`. It appears below the login button, on the account status page and on `/account`; the desktop menu shows the same value as «Версия <version>».
 
 ## Recipes
 

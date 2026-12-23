@@ -102,3 +102,16 @@ describe('menu shadow token', () => {
             expect(declaration(themeBlock(selector), 'shadow-menu')).toBe(value);
         });
 });
+
+// mobile-top-bar-sheet UI-019 and mobile-bottom-bar UI-019 (issue #133): bar shadows are theme tokens, applied as
+// `shadow-(--shadow-bar)` and `shadow-(--shadow-bar-up)` like `--shadow-menu`.
+describe('bar shadow tokens', () => {
+    it.each([
+        ['light', 'shadow-bar', ':root', '0 1px 3px rgb(47 42 34 / 0.08), 0 4px 12px rgb(47 42 34 / 0.06)'],
+        ['dark', 'shadow-bar', '.dark', '0 1px 3px rgb(0 0 0 / 0.4), 0 4px 12px rgb(0 0 0 / 0.3)'],
+        ['light', 'shadow-bar-up', ':root', '0 -1px 3px rgb(47 42 34 / 0.12), 0 -4px 12px rgb(47 42 34 / 0.10)'],
+        ['dark', 'shadow-bar-up', '.dark', '0 -1px 3px rgb(0 0 0 / 0.5), 0 -4px 12px rgb(0 0 0 / 0.4)']
+    ] as const)('UI-019 defines the %s theme --%s', (_mode, name, selector, value) => {
+        expect(declaration(themeBlock(selector), name)).toBe(value);
+    });
+});
