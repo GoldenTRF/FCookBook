@@ -18,7 +18,7 @@ Free-plan limits as understood on 2026-12-10. Check them on the providers' prici
 3. **One photo per recipe.** The thumbnail is shown on the recipe cards in "Все рецепты" and "Мои рецепты" in place of the placeholder, and the full image on the recipe page (amendment below).
 4. **Two path columns**, `image_thumb_path` and `image_full_path`, each holding a complete object name.
 5. **A minimal UI.** There is no Figma design. The create/edit form gets a simple photo field (choose, replace, remove), and the cards show the thumbnail. The UI will be redesigned later, so there is no UI specification and it does not need polish.
-6. **No default image.** The migration leaves both columns empty, and new recipes have no photo until one is uploaded. A card shows the local placeholder (`src/assets/recipe-placeholder.jpg` with its overlay) when a recipe has no photo, or when signing or loading the image fails.
+6. **No default image.** The migration leaves both columns empty, and new recipes have no photo until one is uploaded. A card shows the 0.5.0 photo placeholder (a `--muted` area with the `utensils` icon, no image file; `docs/ui-specs/recipe-card-0-5-0.md` UI-005, issue #138) when a recipe has no photo, or when signing or loading the image fails. The earlier `src/assets/recipe-placeholder.jpg` with its «Placeholder» overlay was removed in #138.
 
 ## Design
 

@@ -184,7 +184,7 @@ describe('database verification', () => {
     it.each([
         { failure: 'none', status: 0, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
-            'recipe-schema', 'stop'
+            'recipe-schema', 'ingredient-count', 'stop'
         ] },
         { failure: 'create', status: 21, events: ['create'] },
         { failure: 'readiness', status: 1, events: ['create', 'ready', 'stop'] },
@@ -204,6 +204,10 @@ describe('database verification', () => {
         { failure: 'recipe-schema', status: 29, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
             'recipe-schema', 'stop'
+        ] },
+        { failure: 'ingredient-count', status: 30, events: [
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
+            'recipe-schema', 'ingredient-count', 'stop'
         ] }
     ])('runs isolated suites and cleans up after $failure', ({ failure, status, events }) => {
         const run = steps('verify', 'database').find(step => step.id === 'verify-database')?.run;
@@ -289,6 +293,10 @@ case "$*" in
         echo recipe-schema >> trace
         if [[ "$FAILURE" == recipe-schema ]]; then exit 29; fi
         ;;
+    'tests/recipes-db/run-ingredient-count.mjs --container ${container}')
+        echo ingredient-count >> trace
+        if [[ "$FAILURE" == ingredient-count ]]; then exit 30; fi
+        ;;
     *) exit 99 ;;
 esac
 `, { mode: 0o700 });
@@ -306,7 +314,8 @@ esac
         } finally {
             rmSync(directory, { recursive: true, force: true });
         }
-    });
+        // Spawns the real bash runner with ~15 fixture processes: ~1.4 s isolated, >5 s under full-suite load.
+    }, 30_000);
 });
 
 describe('CI entry workflow', () => {

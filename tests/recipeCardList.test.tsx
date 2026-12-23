@@ -1,0 +1,161 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '@/app/router';
+import { recipeService } from '../src/services/recipes';
+import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
+import { makeProfile } from './authFixtures';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { recipeActionsTrigger } from './recipeActions';
+
+// Spec: docs/ui-specs/recipe-card-0-5-0.md (frozen, issue #138): the card on «Все рецепты» and «Мои рецепты», through the
+// real application routes. jsdom has no layout, so the grid (UI-001) is a class contract.
+vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
+vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
+    RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
+    listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn()
+} }));
+vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn().mockResolvedValue(null) }));
+const service = vi.mocked(recipeService);
+type User = ReturnType<typeof userEvent.setup>;
+
+const scopes = ['/recipes', '/my-recipes'] as const;
+const location = () => screen.getByTestId('location').textContent;
+const main = () => within(screen.getByRole('main', { hidden: true }));
+const classes = (element: Element | null) => element?.getAttribute('class')?.split(/\s+/) ?? [];
+const open = (path: string, auth = memberAuth()) => renderWithAuth(<AppRoutes />, auth, path);
+const cardLink = (name = 'Пирог') => main().findByRole('link', { name });
+const actionsOf = (name = 'Пирог') => screen.getByRole('button', { name: `Действия: ${name}`, hidden: true });
+const toast = (message: string) => waitFor(() => expect(screen.getAllByRole('status').some(region => region.textContent === message)).toBe(true));
+const listReads = (list: string) => list === '/recipes' ? service.listRecipes : service.listRecipesByCreator;
+async function chooseCardAction(user: User, item: string, name = 'Пирог') {
+    await user.click(actionsOf(name));
+    await user.click(await screen.findByRole('menuitem', { name: item }));
+}
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    service.listRecipes.mockResolvedValue([makeRecipe()]);
+    service.listRecipesByCreator.mockResolvedValue([makeMyRecipe()]);
+    service.getRecipe.mockResolvedValue(makeRecipe());
+    service.listCategories.mockResolvedValue(categories);
+    service.listGroups.mockResolvedValue([]);
+});
+
+describe('recipe card grid (UI-001)', () => {
+    it.each(scopes)('UI-001 lays the %s cards out in 1, 2 (from 768px) and 3 (from 1280px) equal columns with 16/24px gaps', async list => {
+        open(list);
+        const card = (await cardLink()).parentElement;
+        const grid = card?.parentElement ?? null;
+        expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'gap-4', 'md:grid-cols-2', 'md:gap-6', 'xl:grid-cols-3']));
+        expect(classes(grid).some(name => name.startsWith('@min-'))).toBe(false);
+    });
+});
+
+describe('own-recipe actions (UI-019, UI-023)', () => {
+    it('UI-019 shows ⋯ only on the current user\'s recipes, also for administrators', async () => {
+        service.listRecipes.mockResolvedValue([makeRecipe(), makeRecipe({ id: 'other-recipe', title: 'Чужой суп', created_by: 'other' }),
+            makeRecipe({ id: 'orphan-recipe', title: 'Сирота', created_by: null })]);
+        open('/recipes', memberAuth({ profile: makeProfile({ role: 'admin' }), isAdmin: true }));
+        await cardLink('Чужой суп');
+        expect(actionsOf()).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Действия: Чужой суп' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Действия: Сирота' })).toBeNull();
+    });
+    it('UI-023 lists the card items on «Мои рецепты»', async () => {
+        open('/my-recipes'); const user = userEvent.setup();
+        await cardLink();
+        await user.click(actionsOf());
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поделиться', 'Изменить', 'Группы…', 'Скрыть']);
+    });
+});
+
+describe('publish/hide from the card (UI-032)', () => {
+    it.each(scopes)('UI-032 hides a %s recipe in place with «Рецепт скрыт», focus on ⋯ and no list re-read', async list => {
+        service.setRecipePublished.mockResolvedValue(false);
+        open(list); const user = userEvent.setup();
+        const link = await cardLink();
+        expect(within(link).queryByText('Скрыт')).toBeNull();
+        await chooseCardAction(user, 'Скрыть');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Скрыть' }));
+        await toast('Рецепт скрыт');
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(within(await cardLink()).getByText('Скрыт')).toBeTruthy();
+        expect(document.activeElement).toBe(actionsOf());
+        expect(location()).toBe(list);
+        expect(listReads(list)).toHaveBeenCalledTimes(1);
+        await user.click(actionsOf());
+        expect((await screen.findAllByRole('menuitem')).at(-1)?.textContent).toBe('Опубликовать');
+    });
+    it('UI-032 publishes a hidden recipe in place with «Рецепт опубликован»', async () => {
+        service.listRecipesByCreator.mockResolvedValue([makeMyRecipe({ is_published: false })]);
+        service.setRecipePublished.mockResolvedValue(true);
+        open('/my-recipes'); const user = userEvent.setup();
+        expect(within(await cardLink()).getByText('Скрыт')).toBeTruthy();
+        await chooseCardAction(user, 'Опубликовать');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Опубликовать' }));
+        await toast('Рецепт опубликован');
+        expect(within(await cardLink()).queryByText('Скрыт')).toBeNull();
+        expect(service.setRecipePublished).toHaveBeenCalledExactlyOnceWith(recipeId, true);
+    });
+    it('UI-032 keeps the card in step with a publish on the recipe page after a hide from the card', async () => {
+        service.setRecipePublished.mockImplementation(async (_id, published) => published);
+        service.getRecipe.mockResolvedValue(makeRecipe({ is_published: false }));
+        open('/my-recipes'); const user = userEvent.setup();
+        await cardLink();
+        await chooseCardAction(user, 'Скрыть');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Скрыть' }));
+        await toast('Рецепт скрыт');
+        await user.click(await cardLink());
+        const page = await screen.findByRole('article', { name: 'Пирог' });
+        await user.click(recipeActionsTrigger(page));
+        await user.click(await screen.findByRole('menuitem', { name: 'Опубликовать' }));
+        await toast('Рецепт опубликован');
+        await user.click(within(page).getByRole('button', { name: 'Назад' }));
+        await waitFor(() => expect(location()).toBe('/my-recipes'));
+        expect(within(await cardLink()).queryByText('Скрыт')).toBeNull();
+        await user.click(actionsOf());
+        expect((await screen.findAllByRole('menuitem')).at(-1)?.textContent).toBe('Скрыть');
+    });
+});
+
+describe('«Изменить» from the card (UI-027)', () => {
+    async function openEditor(user: User, list: string) {
+        open(list);
+        await cardLink();
+        await chooseCardAction(user, 'Изменить');
+        expect(location()).toBe(`${list}/${recipeId}/edit`);
+        const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
+        await waitFor(() => expect(title.value).toBe('Пирог'));
+        return title;
+    }
+    it.each(scopes.flatMap(list => (['cancel', 'escape'] as const).map(method => [list, method] as const)))(
+        'UI-027 closes the %s editor by %s back to the list with focus on the card ⋯', async (list, method) => {
+            const user = userEvent.setup();
+            await openEditor(user, list);
+            if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
+            else await user.keyboard('{Escape}');
+            await waitFor(() => expect(location()).toBe(list));
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(screen.queryByRole('article')).toBeNull();
+            await waitFor(() => expect(document.activeElement).toBe(actionsOf()));
+        });
+    it.each(scopes)('UI-027 saves the %s editor back to the list with the notice, the updated card and focus on its ⋯', async list => {
+        const user = userEvent.setup();
+        const title = await openEditor(user, list);
+        const saved = makeMyRecipe({ title: 'Новый пирог' });
+        service.updateRecipe.mockResolvedValue(saved);
+        listReads(list).mockResolvedValue([saved]);
+        await user.clear(title);
+        await user.type(title, 'Новый пирог');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await toast('Успешно сохранено');
+        await waitFor(() => expect(location()).toBe(list));
+        expect(await cardLink('Новый пирог')).toBeTruthy();
+        await waitFor(() => expect(document.activeElement).toBe(actionsOf('Новый пирог')));
+    });
+});

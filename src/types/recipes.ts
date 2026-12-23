@@ -9,11 +9,25 @@ export interface RecipeSummary extends RecipeImagePaths {
     is_published: boolean;
 }
 export interface Category { id: string; name: string }
-export interface RecipeListItem extends RecipeSummary {
+/** Fields shared by the list items and the recipe detail. */
+export interface RecipeBase extends RecipeSummary {
     categories: Category[];
     /** A signed URL of the thumbnail, valid for about an hour; null without a photo or when signing failed. */
     thumb_url: string | null;
 }
+export type RecipeDifficulty = 'easy' | 'medium' | 'hard';
+/** Card facts of a listed recipe (issue #138). Recipes saved before 0.5.0 have null time, servings and difficulty. */
+export interface RecipeCardFacts {
+    /** Cooking time in whole minutes (positive); null when not set. The editor stores 120 for «120+», shown as-is. */
+    cooking_time_minutes: number | null;
+    /** Number of servings (positive); null when not set. */
+    servings: number | null;
+    /** null when not set. */
+    difficulty: RecipeDifficulty | null;
+    /** Number of the recipe's ingredients, an integer >= 0; always present. */
+    ingredient_count: number;
+}
+export interface RecipeListItem extends RecipeBase, RecipeCardFacts {}
 /** A recipe of the "My recipes" listing with the IDs of the caller's groups that contain it (unique, unordered). */
 export interface MyRecipeListItem extends RecipeListItem { group_ids: string[] }
 export interface Ingredient { id: string; name: string }
@@ -26,7 +40,7 @@ export type RecipeIngredientSelection = ({ id: string } | { name: string }) & Re
 export interface RecipeGroup { id: string; name: string }
 /** A group of the current user with the number of its recipes the user can read (group management dialog). */
 export type RecipeGroupSummary = RecipeGroup & { recipe_count: number };
-export interface Recipe extends RecipeListItem {
+export interface Recipe extends RecipeBase {
     ingredients: RecipeIngredient[]; links: RecipeLink[];
     /** The current user's groups that contain the recipe, by group position; empty for everyone else. */
     groups: RecipeGroup[];

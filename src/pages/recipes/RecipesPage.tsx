@@ -6,6 +6,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCreateRecipe } from '@/hooks/useCreateRecipe';
 import { recipeService } from '@/services/recipes';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
+import { recipeCardActionsId } from '@/components/recipes/recipe-card-ids';
+import type { RecipeCardActionHandlers } from '@/components/recipes/RecipeCardActions';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { RecipeGroupsDialog } from '@/components/recipes/RecipeGroupsDialog';
 import { recipeScopes } from '@/components/recipes/recipe-scope';
@@ -15,7 +17,7 @@ import { ReadError } from '@/components/recipes/recipe-ui';
 import { SuccessToast } from '@/components/recipes/SuccessToast';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import { createdRecipeNotice, samePath } from '@/components/recipes/create-recipe-navigation';
-import { useLeaveRecipeEntry } from '@/components/recipes/recipe-history';
+import { isOpenedFrom, recipeEntryState, useLeaveRecipeEntry } from '@/components/recipes/recipe-history';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
 import { useListFilter } from './useListFilter';
@@ -50,7 +52,11 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // retry of either keeps the list as it is (my-recipes-groups-filter UI-009, UI-012; issue #93 AC-4).
     const loading = data.loading || !categoryFilter.options.settled || (scope === 'mine' && !groupFilter.options.settled);
     const showFilter = !loading && !data.error;
-    const listed = data.value ?? [];
+    // A publication change from a card patches its status here, without a re-read (recipe-card-0-5-0 UI-032); the patches
+    // belong to one list read, so the next read drops them.
+    const [published, setPublished] = useState<{ list: typeof data.value; byId: Record<string, boolean> }>({ list: undefined, byId: {} });
+    const patches = published.list === data.value ? published.byId : {};
+    const listed = (data.value ?? []).map(recipe => recipe.id in patches ? { ...recipe, is_published: patches[recipe.id] } : recipe);
     // Within one filter OR, between the filters AND (issue #93 AC-2).
     const byCategory = filterBySelectedIds<RecipeListItem>(listed, categoryFilter.selectedIds, recipe => recipe.categories.map(({ id }) => id));
     const recipes = isMyRecipeList(byCategory) ? filterBySelectedIds(byCategory, groupFilter.selectedIds, recipe => recipe.group_ids) : byCategory;
@@ -88,18 +94,39 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     }, [created, location, navigate]);
     const container = useRef<HTMLDivElement | null>(null);
     const heading = useRef<HTMLHeadingElement | null>(null);
-    // Recipe id of the card that opened the recipe page, and whether that page was shown (recipe-page UI-012).
-    const openedFrom = useRef<string | null>(null);
+    // The card that opened the recipe page (its link) or the edit form (its ⋯), and whether that page was shown
+    // (recipe-page UI-012, recipe-card-0-5-0 UI-027).
+    const openedFrom = useRef<{ id: string; target: 'link' | 'actions' } | null>(null);
     const pageShown = useRef(false);
     useEffect(() => {
         if (id || editor) { pageShown.current = Boolean(id); return; }
-        if (!pageShown.current) return;
+        // A list re-read (after a save or delete) is awaited, so the card it shows can take focus.
+        if (!pageShown.current || loading) return;
         pageShown.current = false;
-        // Back on the list: focus the originating card, or the list h1 when that card is not rendered.
-        const card = openedFrom.current ? container.current?.querySelector<HTMLElement>(`a[href="${list.path}/${openedFrom.current}"]`) : null;
+        // Back on the list: focus the originating card link or ⋯, or the list h1 when that card is not rendered.
+        const origin = openedFrom.current;
+        const selector = origin && (origin.target === 'actions' ? `[id="${recipeCardActionsId(origin.id)}"]` : `a[href="${list.path}/${origin.id}"]`);
+        const card = selector ? container.current?.querySelector<HTMLElement>(selector) : null;
         openedFrom.current = null;
         (card ?? heading.current)?.focus();
-    }, [id, editor, list.path]);
+    }, [id, editor, list.path, loading]);
+    // The edit form opened from a card returns to the list, otherwise to the recipe page (recipe-card-0-5-0 UI-027).
+    const editorOrigin = isOpenedFrom(location.state, 'list') ? 'list' : 'page';
+    const editorExit = (recipeId: string) => editorOrigin === 'list' ? list.path : `${list.path}/${recipeId}`;
+    // recipe-card-0-5-0 UI-019: the card ⋯ only on the current user's own recipes (administrators included).
+    // Shared by the card and the recipe page, so a change on either one shows on the card (UI-032).
+    const patchPublished = (recipeId: string, value: boolean) =>
+        setPublished(current => ({ list: data.value, byId: { ...(current.list === data.value ? current.byId : {}), [recipeId]: value } }));
+    const ownActions = (recipe: RecipeListItem): RecipeCardActionHandlers | undefined => recipe.created_by === null || recipe.created_by !== profile?.id ? undefined : {
+        onEdit: () => {
+            openedFrom.current = { id: recipe.id, target: 'actions' };
+            void navigate(`${list.path}/${recipe.id}/edit`, { state: recipeEntryState('list') });
+        },
+        onPublished: value => {
+            patchPublished(recipe.id, value);
+            notify(value ? 'Рецепт опубликован' : 'Рецепт скрыт');
+        }
+    };
     useEffect(() => {
         const element = container.current;
         if (!element) return;
@@ -115,10 +142,10 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     }, []);
     return <><div ref={container}>
         {id ? <RecipeDetail key={id} id={id} editing={editor} scope={scope}
-            onBack={() => leave('list', list.path)} onCloseEditor={() => leave('page', `${list.path}/${id}`)}
-            onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', 'page', `${list.path}/${id}`)}
+            onBack={() => leave('list', list.path)} onCloseEditor={() => leave(editorOrigin, editorExit(id))}
+            onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', editorOrigin, editorExit(id))}
             // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
-            onPublished={published => notify(published ? 'Рецепт опубликован' : 'Рецепт отозван')}
+            onPublished={published => { patchPublished(id, published); notify(published ? 'Рецепт опубликован' : 'Рецепт отозван'); }}
             onDeleted={() => startTransition(() => {
                 // The list re-reads once; the page reads by recipe id only, so the deleted recipe is never re-read.
                 setRevision(value => value + 1);
@@ -145,11 +172,10 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : recipes.length === 0 ? <div className="space-y-4">
                 <p className="text-muted-foreground">{list.empty}</p>
                 {scope === 'mine' && <AddRecipeButton />}
-            </div> : <div className="@container">
-                <div className="grid gap-4 @min-[42rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[64rem]:gap-6">
-                    {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope}
-                        onClick={() => { openedFrom.current = recipe.id; }} />)}
-                </div>
+            </div> : <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
+                {/* recipe-card-0-5-0 UI-001: one column, two from 768px, three from 1280px (viewport breakpoints). */}
+                {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope} actions={ownActions(recipe)}
+                    onClick={() => { openedFrom.current = { id: recipe.id, target: 'link' }; }} />)}
             </div>}
         </section>}
     </div>

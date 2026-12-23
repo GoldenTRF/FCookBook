@@ -1,25 +1,75 @@
 import { useState } from 'react';
 import type { MouseEventHandler } from 'react';
 import { Link } from 'react-router';
-import placeholderPhoto from '@/assets/recipe-placeholder.jpg';
 import { getThumbUrl } from '@/services/recipe-images';
+import { cn } from '@/lib/utils';
 import type { RecipeListItem } from '@/types/recipes';
-import { NamePills } from './recipe-ui';
 import { recipeScopes } from './recipe-scope';
 import type { RecipeScope } from './recipe-scope';
 import { recipeEntryState } from './recipe-history';
+import { CardCategories, CardMeta, FavouriteButton, HiddenBadge, PhotoPlaceholder } from './recipe-card-parts';
+import { RecipeCardActions } from './RecipeCardActions';
+import type { RecipeCardActionHandlers } from './RecipeCardActions';
+import { recipeCardActionsId } from './recipe-card-ids';
 
-export function RecipeCard({ recipe, onClick, scope = 'all' }: { recipe: RecipeListItem; onClick: MouseEventHandler<HTMLAnchorElement>; scope?: RecipeScope }) {
+// docs/ui-specs/recipe-card-0-5-0.md. The card is the query container of its own parts (UI-012) and the hover/focus
+// group of ♥ (UI-017). The keyboard ring is drawn by the card around the link (UI-021): the clipped card would cut a
+// ring drawn by the link. Hover is limited to hover devices by Tailwind's `hover:` variant (UI-020).
+const cardClass = 'group/card @container relative min-w-0 overflow-hidden rounded-[8px] bg-card text-card-foreground transition-shadow '
+    + 'hover:shadow-(--shadow-card-hover) dark:hover:shadow-(--shadow-bar) '
+    + 'has-[>a:focus-visible]:outline-2 has-[>a:focus-visible]:outline-solid has-[>a:focus-visible]:outline-offset-2 has-[>a:focus-visible]:outline-ring';
+
+interface RecipeCardProps {
+    recipe: RecipeListItem;
+    onClick: MouseEventHandler<HTMLAnchorElement>;
+    scope?: RecipeScope;
+    /** Only on the current user's own recipes (UI-019); without it the card has no ⋯. */
+    actions?: RecipeCardActionHandlers;
+}
+
+export function RecipeCard({ recipe, onClick, scope = 'all', actions }: RecipeCardProps) {
+    const [menuOpen, setMenuOpen] = useState(false);
     const titleId = `recipe-card-${recipe.id}-title`;
     const categoryListId = recipe.categories.length ? `recipe-card-${recipe.id}-categories` : undefined;
-    // ADR 0015: the signed thumbnail, or the local placeholder without a photo. Lazy cards may load after their URL
-    // expired, so the first load error signs the path again once; a second error, no URL or the same URL shows the
-    // placeholder. The state belongs to one list URL: a new URL (a re-signed list) starts over, a late result is ignored.
+    const photoUrl = useCardPhoto(recipe);
+    // ♥ and ⋯ are buttons over the card after the link, never inside it (UI-003): Tab goes link, ♥, ⋯.
+    return <div className={cardClass}>
+        {/* The pushed recipe page entry is marked as opened from the list (recipe-page-v2 UI-017). */}
+        <Link to={`${recipeScopes[scope].path}/${recipe.id}`} state={recipeEntryState('list')} onClick={onClick} aria-labelledby={titleId}
+            aria-describedby={categoryListId} className="block outline-none">
+            <div className="relative">
+                {photoUrl.url ? <div className="aspect-[4/3] bg-muted">
+                    <img src={photoUrl.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={photoUrl.onError} />
+                </div> : <PhotoPlaceholder />}
+                {!recipe.is_published && <HiddenBadge />}
+            </div>
+            <div data-slot="recipe-card-body" className="flex flex-col gap-2 pt-3 px-4 pb-4">
+                <h2 id={titleId} className={cn('line-clamp-2 text-lg font-semibold leading-6 text-card-foreground wrap-anywhere', actions && 'pr-9')}>{recipe.title}</h2>
+                <CardMeta facts={recipe} />
+                {categoryListId && <CardCategories id={categoryListId} categories={recipe.categories} />}
+            </div>
+        </Link>
+        <FavouriteButton title={recipe.title} menuOpen={menuOpen} />
+        {/* At the right end of the title row (UI-008): below the 4:3 photo (75% of the card width), the 28px button centred on
+            the first 24px title line that starts after the body's 12px top padding. */}
+        {actions && <div className="absolute top-[calc(75cqw+10px)] right-4">
+            <RecipeCardActions {...actions} recipeId={recipe.id} title={recipe.title} published={recipe.is_published} triggerId={recipeCardActionsId(recipe.id)}
+                onOpenChange={setMenuOpen} />
+        </div>}
+    </div>;
+}
+
+/**
+ * ADR 0015: the signed thumbnail, or null for the placeholder without a photo. Lazy cards may load after their URL
+ * expired, so the first load error signs the path again once; a second error, no URL or the same URL shows the
+ * placeholder. The state belongs to one list URL: a new URL (a re-signed list) starts over, a late result is ignored.
+ */
+function useCardPhoto(recipe: RecipeListItem) {
     const [retry, setRetry] = useState<{ listUrl: string; url: string | null; failed: boolean } | null>(null);
     const current = retry && retry.listUrl === recipe.thumb_url ? retry : null;
-    const photoUrl = current?.failed ? null : current?.url ?? recipe.thumb_url;
+    const url = current?.failed ? null : current?.url ?? recipe.thumb_url;
 
-    function handlePhotoError() {
+    function onError() {
         const listUrl = recipe.thumb_url;
         if (!listUrl || current?.failed) return;
         if (current) {
@@ -28,25 +78,10 @@ export function RecipeCard({ recipe, onClick, scope = 'all' }: { recipe: RecipeL
             return;
         }
         setRetry({ listUrl, url: null, failed: false });
-        void getThumbUrl(recipe.image_thumb_path, { refresh: true }).then(url => {
+        void getThumbUrl(recipe.image_thumb_path, { refresh: true }).then(fresh => {
             setRetry(previous => previous?.listUrl !== listUrl || previous.url || previous.failed ? previous
-                : url && url !== listUrl ? { listUrl, url, failed: false } : { listUrl, url: null, failed: true });
+                : fresh && fresh !== listUrl ? { listUrl, url: fresh, failed: false } : { listUrl, url: null, failed: true });
         });
     }
-
-    // The pushed recipe page entry is marked as opened from the list (recipe-page-v2 UI-017).
-    return <Link to={`${recipeScopes[scope].path}/${recipe.id}`} state={recipeEntryState('list')} onClick={onClick} aria-labelledby={titleId} aria-describedby={categoryListId}
-        className="group block min-w-0 overflow-hidden rounded-xl border bg-card text-card-foreground hover:border-primary hover:shadow-sm focus-visible:border-primary focus-visible:shadow-sm">
-        <div aria-hidden="true" className="relative h-[214px] bg-muted">
-            <img src={photoUrl ?? placeholderPhoto} alt="" loading="lazy" decoding="async" className="size-full object-cover"
-                onError={photoUrl ? handlePhotoError : undefined} />
-            {!photoUrl && <div className="absolute inset-0 grid place-items-center bg-black/70 text-white">
-                <span className="rounded-md border border-current px-3 py-1.5 text-sm font-medium">Placeholder</span>
-            </div>}
-        </div>
-        <div className="flex flex-col gap-3 p-4">
-            {categoryListId && <NamePills id={categoryListId} items={recipe.categories} />}
-            <h2 id={titleId} className="text-[22px]/[27px] font-bold wrap-anywhere transition-colors group-focus-visible:text-primary">{recipe.title}</h2>
-        </div>
-    </Link>;
+    return { url, onError };
 }

@@ -40,6 +40,8 @@
   /* Phone and tablet bar shadows (mobile-top-bar-sheet UI-019, mobile-bottom-bar UI-019); use `shadow-(--shadow-bar)` like `--shadow-menu`. */
   --shadow-bar: 0 1px 3px rgb(47 42 34 / 0.08), 0 4px 12px rgb(47 42 34 / 0.06);
   --shadow-bar-up: 0 -1px 3px rgb(47 42 34 / 0.12), 0 -4px 12px rgb(47 42 34 / 0.10);
+  /* Recipe card hover, light theme only (recipe-card-0-5-0 UI-020); the dark card hover uses --shadow-bar. Use `shadow-(--shadow-card-hover)` like `--shadow-menu`. */
+  --shadow-card-hover: 0 2px 8px rgb(47 42 34 / 0.08);
   --sidebar: #F4EEE3;
   --sidebar-foreground: #4F483E;
   --sidebar-hover: #ECE4D5;

@@ -1,4 +1,4 @@
-import type { Category, MyRecipeListItem, Recipe, RecipeDraft } from '../src/types/recipes';
+import type { Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeDraft } from '../src/types/recipes';
 
 export const recipeId = '10000000-0000-4000-8000-000000000001';
 export const ingredientId = '20000000-0000-4000-8000-000000000001';
@@ -10,12 +10,14 @@ export function makeDraft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
     return { title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
         ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [], ...overrides };
 }
-export function makeRecipe(overrides: Partial<Recipe> = {}): Recipe {
+/** A recipe usable both as a listing item (with the card facts, issue #138) and as its detail. */
+export function makeRecipe(overrides: Partial<Recipe & RecipeCardFacts> = {}): Recipe & RecipeCardFacts {
     return { id: recipeId, title: 'Пирог', description: 'Семейный рецепт', created_by: 'member-1',
         created_at: '2026-12-04T12:00:00Z', updated_at: '2026-12-04T12:00:00Z', is_published: true,
         categories: [categories[5]], ingredients: [{ id: ingredientId, name: 'Мука', quantity: 250, unit: 'гр' }],
         links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [],
-        image_thumb_path: null, image_full_path: null, thumb_url: null, ...overrides };
+        image_thumb_path: null, image_full_path: null, thumb_url: null,
+        cooking_time_minutes: null, servings: null, difficulty: null, ingredient_count: 1, ...overrides };
 }
 
 /** A recipe usable both as a "My recipes" listing item and as its detail. */
