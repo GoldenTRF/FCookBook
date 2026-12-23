@@ -60,7 +60,7 @@ Semantic elements first (`button`, `a`, `ul`, `h1..h3` in order), then ARIA. Eve
 
 ## 7. Language and content
 
-All user-visible text is Russian. Identifiers, comments, tests' technical names and commit messages are English. Do not add English placeholder text to the UI. (The "Placeholder" overlay on `RecipeCard` is an owner-approved exception: it is the local fallback shown when a recipe has no photo or its photo fails to load, ADR 0015.)
+All user-visible text is Russian. Identifiers, comments, tests' technical names and commit messages are English. Do not add English placeholder text to the UI.
 
 ## 8. Security presentation rules
 

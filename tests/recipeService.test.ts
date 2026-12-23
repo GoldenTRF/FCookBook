@@ -30,11 +30,15 @@ function queryPages(pages: { data: unknown; count?: number | null; error: unknow
 const page = (data: unknown[], count: number | null = data.length) => ({ data, count, error: null });
 // Listing rows without photo columns read as recipes without a photo (ADR 0015).
 const noPhoto = { image_thumb_path: null, image_full_path: null, thumb_url: null };
+// Card facts of a recipe saved before 0.5.0 (issue #138): no time, servings or difficulty, no ingredients.
+const noFacts = { cooking_time_minutes: null, servings: null, difficulty: null, ingredient_count: 0 };
+const LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,' +
+    'cooking_time_minutes,servings,difficulty,ingredient_count,recipe_category_memberships(category:recipe_categories(id,name))';
 beforeEach(() => vi.resetAllMocks());
 
 describe('recipe browser service', () => {
     it('collects each recipe with its categories across shorter pages in stable order', async () => {
-        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true };
+        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true, ...noFacts };
         const a = { ...metadata, id: recipeId, title: 'Пирог' };
         const b = { ...metadata, id: 'second', title: 'Рис' };
         const c = { ...metadata, id: 'third', title: 'Суп' };
@@ -53,7 +57,7 @@ describe('recipe browser service', () => {
         ]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name))',
+            LIST_COLUMNS,
             { count: 'exact' }
         );
         expect(query.order.mock.calls).toContainEqual(['created_at', { ascending: false }]);
@@ -248,7 +252,7 @@ describe('recipe groups', () => {
 
 describe('recipes by creator', () => {
     const creatorId = 'member-1';
-    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '', is_published: false };
+    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '', is_published: false, ...noFacts };
     const noGroups = { recipe_group_memberships: [] };
 
     it('filters by the given creator and returns items with sorted categories', async () => {
@@ -260,7 +264,7 @@ describe('recipes by creator', () => {
         expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, categories: [categories[1], categories[5]], group_ids: [] }]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
-            'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,recipe_category_memberships(category:recipe_categories(id,name)),recipe_group_memberships(group_id)',
+            `${LIST_COLUMNS},recipe_group_memberships(group_id)`,
             { count: 'exact' }
         );
         expect(query.eq.mock.calls).toEqual([['created_by', creatorId]]);
@@ -333,5 +337,52 @@ describe('recipes by creator', () => {
         await expect(recipeService.listRecipesByCreator('')).rejects.toThrow('Recipe creator is required');
         expect(sdk.from).not.toHaveBeenCalled();
         expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+});
+
+describe('recipe card facts (issue #138)', () => {
+    const base = { id: recipeId, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '',
+        is_published: true, image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [] };
+    const facts = { cooking_time_minutes: 120, servings: 4, difficulty: 'medium', ingredient_count: 12 };
+    const listings = [
+        ['"All recipes"', () => recipeService.listRecipes()],
+        ['"My recipes"', () => recipeService.listRecipesByCreator('member-1')]
+    ] as const;
+
+    it.each(listings)('%s returns time, servings, difficulty and the ingredient count from the same paginated read', async (_name, list) => {
+        const query = queryPages([page([{ ...base, ...facts }], 2), page([{ ...base, id: 'second', ...noFacts }], 2)]);
+        const items = await list();
+        expect(items.map(({ id, cooking_time_minutes, servings, difficulty, ingredient_count }) =>
+            ({ id, cooking_time_minutes, servings, difficulty, ingredient_count }))).toEqual([
+            { id: recipeId, ...facts }, { id: 'second', ...noFacts }
+        ]);
+        expect(query.select).toHaveBeenCalledWith(expect.stringContaining('cooking_time_minutes,servings,difficulty,ingredient_count,'),
+            { count: 'exact' });
+        expect(sdk.from).toHaveBeenCalledTimes(2);
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it.each(['easy', 'medium', 'hard'])('accepts the difficulty %s', async difficulty => {
+        queryPages([page([{ ...base, ...facts, difficulty }])]);
+        expect((await recipeService.listRecipes())[0].difficulty).toBe(difficulty);
+    });
+    it('accepts the boundaries: one minute, one serving and no ingredients', async () => {
+        queryPages([page([{ ...base, cooking_time_minutes: 1, servings: 1, difficulty: null, ingredient_count: 0 }])]);
+        const [item] = await recipeService.listRecipes();
+        expect([item.cooking_time_minutes, item.servings, item.difficulty, item.ingredient_count]).toEqual([1, 1, null, 0]);
+    });
+    it.each([
+        ['a missing time', { cooking_time_minutes: undefined }], ['a zero time', { cooking_time_minutes: 0 }],
+        ['a fractional time', { cooking_time_minutes: 1.5 }], ['a string time', { cooking_time_minutes: '20' }],
+        ['missing servings', { servings: undefined }], ['negative servings', { servings: -1 }], ['string servings', { servings: '4' }],
+        ['a missing difficulty', { difficulty: undefined }], ['an unknown difficulty', { difficulty: 'expert' }],
+        ['a numeric difficulty', { difficulty: 1 }],
+        ['a missing ingredient count', { ingredient_count: undefined }], ['a null ingredient count', { ingredient_count: null }],
+        ['a negative ingredient count', { ingredient_count: -1 }], ['a fractional ingredient count', { ingredient_count: 0.5 }],
+        ['a string ingredient count', { ingredient_count: '3' }]
+    ])('rejects a listing row with %s', async (_label, override) => {
+        for (const [, list] of listings) {
+            queryPages([page([{ ...base, ...facts, ...override }])]);
+            await expect(list()).rejects.toThrow('Recipe card facts are malformed');
+        }
     });
 });

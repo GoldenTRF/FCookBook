@@ -53,7 +53,7 @@ const existingRows = `SELECT concat_ws('#',
     (SELECT string_agg(concat_ws('|', id, title, description, created_by, updated_at), ',' ORDER BY id) FROM public.recipes),
     (SELECT string_agg(concat_ws('|', id, recipe_id, name, quantity, unit, ordinal), ',' ORDER BY id) FROM public.recipe_ingredients),
     (SELECT string_agg(concat_ws('|', id, owner_id, name, position), ',' ORDER BY id) FROM public.recipe_groups));`;
-let untouchedBefore, rowsBefore;
+let untouchedBefore, untouchedAfter, rowsBefore;
 
 before(() => {
     assertTestContainer(container);
@@ -79,7 +79,10 @@ before(() => {
     // Hosted Supabase grants every new table in public to anon, authenticated and service_role by default privileges.
     sql(container, 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;');
     // A missing target migration is an observable failure of the assertions below, never a missing file/import failure.
-    for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name === target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    // Snapshot right after the target, so later migrations that add functions (issue #138) do not count as changes here.
+    untouchedAfter = sql(container, untouched);
+    for (const name of migrations.filter(name => name > target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
 });
 
 after(() => {
@@ -96,7 +99,7 @@ test('existing recipes, ingredients and groups keep their values; new columns ar
 });
 
 test('functions, policies and grants of existing objects are unchanged', () => {
-    assert.equal(sql(container, untouched), untouchedBefore);
+    assert.equal(untouchedAfter, untouchedBefore);
 });
 
 test('recipes get optional cooking time, servings and difficulty', () => {

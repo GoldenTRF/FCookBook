@@ -2,15 +2,16 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 // History marks of recipe-page-v2 UI-017..UI-019 (issue #82). A card of the same-scope list marks the recipe page entry
-// it pushes ('list'); "Изменить" on the recipe page marks the edit dialog entry it pushes ('page'). Any other entry is
-// direct. Router state is untrusted input, so only this exact shape counts as a mark.
+// it pushes ('list'), and so does its ⋯ «Изменить» for the edit dialog entry (recipe-card-0-5-0 UI-027); "Изменить" on
+// the recipe page marks the edit dialog entry it pushes ('page'). Any other entry is direct. Router state is untrusted input, so only this exact shape counts as a mark.
 export type RecipeEntryOrigin = 'list' | 'page';
 
 export function recipeEntryState(origin: RecipeEntryOrigin) {
     return { recipeOpenedFrom: origin };
 }
 
-function isOpenedFrom(state: unknown, origin: RecipeEntryOrigin): boolean {
+/** Whether router `state` marks its entry as opened from `origin`. */
+export function isOpenedFrom(state: unknown, origin: RecipeEntryOrigin): boolean {
     return typeof state === 'object' && state !== null && 'recipeOpenedFrom' in state && state.recipeOpenedFrom === origin;
 }
 

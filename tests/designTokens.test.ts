@@ -115,3 +115,11 @@ describe('bar shadow tokens', () => {
         expect(declaration(themeBlock(selector), name)).toBe(value);
     });
 });
+
+// recipe-card-0-5-0 UI-020 (issue #138): the light card hover shadow is a token, applied as `shadow-(--shadow-card-hover)`
+// like `--shadow-menu`; the dark theme uses `--shadow-bar` instead, so the token lives in `:root` only.
+describe('card hover shadow token', () => {
+    it('UI-020 defines --shadow-card-hover for the light theme', () => {
+        expect(declaration(themeBlock(':root'), 'shadow-card-hover')).toBe('0 2px 8px rgb(47 42 34 / 0.08)');
+    });
+});

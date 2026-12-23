@@ -3,7 +3,7 @@ import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
 import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
 import type {
-    Category, MyRecipeListItem, Recipe, RecipeCreateOptions, RecipeDraft, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
     RecipeSummary
 } from '../types/recipes';
 
@@ -66,7 +66,9 @@ async function collectPages<T>(
     }
 }
 
-interface RecipeListRow extends Omit<RecipeSummary, keyof RecipeImagePaths | 'is_published'> {
+type CardFactsColumns = Record<keyof RecipeCardFacts, unknown>;
+
+interface RecipeListRow extends Omit<RecipeSummary, keyof RecipeImagePaths | 'is_published'>, Partial<CardFactsColumns> {
     image_thumb_path?: unknown; image_full_path?: unknown; is_published?: unknown;
     recipe_category_memberships: { category: Category | null }[];
 }
@@ -77,6 +79,8 @@ interface MyRecipeListRow extends RecipeListRow {
 
 const RECIPE_LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,is_published,' +
     'image_thumb_path,image_full_path,' +
+    // ingredient_count is the computed field public.ingredient_count(recipes): a count only, for readable recipes.
+    'cooking_time_minutes,servings,difficulty,ingredient_count,' +
     'recipe_category_memberships(category:recipe_categories(id,name))';
 // A to-many embed is aggregated per recipe, so it neither repeats recipe rows nor changes the exact count. Row-level
 // security returns only memberships of the caller's own groups (ADR 0014).
@@ -111,9 +115,38 @@ function publicationOf(value: { is_published?: unknown }): boolean {
     return value.is_published;
 }
 
+const isPositiveInteger = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+const isDifficulty = (value: unknown): value is RecipeDifficulty => value === 'easy' || value === 'medium' || value === 'hard';
+
+function malformedCardFacts(): never {
+    throw new Error('Recipe card facts are malformed');
+}
+
+/** null stays null (not set); anything else must pass the check. A missing column is malformed. */
+function optionalFact<T>(value: unknown, isValid: (value: unknown) => value is T): T | null {
+    if (value === null) return null;
+    return isValid(value) ? value : malformedCardFacts();
+}
+
+/**
+ * Card facts of one listed row (issue #138): time, servings and difficulty from the recipe columns, the ingredient
+ * count from the computed field recipes.ingredient_count of the same select. Malformed values fail the whole listing.
+ */
+function cardFactsOf(row: Partial<CardFactsColumns>): RecipeCardFacts {
+    const count = row.ingredient_count;
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) malformedCardFacts();
+    return {
+        cooking_time_minutes: optionalFact(row.cooking_time_minutes, isPositiveInteger),
+        servings: optionalFact(row.servings, isPositiveInteger),
+        difficulty: optionalFact(row.difficulty, isDifficulty),
+        ingredient_count: count
+    };
+}
+
 function toListItem({ recipe_category_memberships, ...recipe }: RecipeListRow): RecipeListItem {
     return {
-        ...recipe, is_published: publicationOf(recipe), ...imagePathsOf(recipe), thumb_url: null,
+        ...recipe, is_published: publicationOf(recipe), ...imagePathsOf(recipe), ...cardFactsOf(recipe), thumb_url: null,
         categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
     };
 }

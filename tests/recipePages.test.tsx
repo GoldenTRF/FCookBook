@@ -58,8 +58,8 @@ describe('recipe list and detail', () => {
         expect(await screen.findByRole('heading', { name: 'Все рецепты' })).toBeTruthy();
         const card = await screen.findByRole('link', { name: /Пирог/ });
         const content = within(card);
-        expect(content.getByText('Placeholder')).toBeTruthy();
-        expect(content.getByAltText('').getAttribute('src')).toBeTruthy();
+        // recipe-card-0-5-0 UI-005 replaces the «Placeholder» overlay with a muted area and an icon.
+        expect(card.querySelector('[data-slot="recipe-card-placeholder"]')).toBeTruthy();
         expect(content.getByRole('heading', { name: 'Пирог', level: 2 })).toBeTruthy();
         expect(content.getByText('Салат')).toBeTruthy();
         expect(content.getByText('Десерт')).toBeTruthy();
@@ -618,24 +618,28 @@ describe('recipe detail M-15 checkable task list', () => {
         });
 });
 
-// ADR 0015 owner decisions 3 and 6: a card shows the signed thumbnail, or the local placeholder with its overlay when
-// there is no photo or the image fails to load.
+// ADR 0015 owner decisions 3 and 6: a card shows the signed thumbnail, or the placeholder when there is no photo or the
+// image fails to load (its look per recipe-card-0-5-0 UI-005: a muted area with an icon, no image).
 describe('recipe photos on cards', () => {
     const thumbUrl = 'https://storage.test/signed/thumb.webp?token=1';
     const cardImage = (card: HTMLElement) => within(card).getByAltText('');
+    const placeholder = (card: HTMLElement) => card.querySelector('[data-slot="recipe-card-placeholder"]');
+    const findPlaceholder = (card: () => HTMLElement) => waitFor(() => expect(placeholder(card())).toBeTruthy());
+    const expectPlaceholder = (card: HTMLElement) => {
+        expect(placeholder(card)).toBeTruthy();
+        expect(within(card).queryByAltText('')).toBeNull();
+    };
     it('shows the thumbnail without the placeholder overlay when the recipe has a photo', async () => {
         service.listRecipes.mockResolvedValue([makeRecipe({ thumb_url: thumbUrl, image_thumb_path: 'a/b/thumb.webp', image_full_path: 'a/b/full.webp' })]);
         open();
         const card = await screen.findByRole('link', { name: 'Пирог' });
         expect(cardImage(card).getAttribute('src')).toBe(thumbUrl);
         expect(cardImage(card).className).toContain('object-cover');
-        expect(within(card).queryByText('Placeholder')).toBeNull();
+        expect(placeholder(card)).toBeNull();
     });
-    it('shows the placeholder with its overlay when the recipe has no photo', async () => {
+    it('shows the placeholder when the recipe has no photo', async () => {
         open();
-        const card = await screen.findByRole('link', { name: 'Пирог' });
-        expect(cardImage(card).getAttribute('src')).not.toBe(thumbUrl);
-        expect(within(card).getByText('Placeholder')).toBeTruthy();
+        expectPlaceholder(await screen.findByRole('link', { name: 'Пирог' }));
     });
     const thumbPath = 'a/b/thumb.webp';
     const photoRecipe = makeRecipe({ thumb_url: thumbUrl, image_thumb_path: thumbPath, image_full_path: 'a/b/full.webp' });
@@ -646,12 +650,12 @@ describe('recipe photos on cards', () => {
         thumbService.mockResolvedValue(null);
         const view = render(card(photoRecipe));
         fireEvent.error(cardImage(shownCard()));
-        expect(await within(shownCard()).findByText('Placeholder')).toBeTruthy();
-        expect(cardImage(shownCard()).getAttribute('src')).not.toBe(thumbUrl);
+        await findPlaceholder(shownCard);
+        expectPlaceholder(shownCard());
         const next = 'https://storage.test/signed/thumb.webp?token=2';
         view.rerender(card({ ...photoRecipe, thumb_url: next }));
         expect(cardImage(shownCard()).getAttribute('src')).toBe(next);
-        expect(screen.queryByText('Placeholder')).toBeNull();
+        expect(placeholder(shownCard())).toBeNull();
     });
     it('signs the thumbnail again after a load error and shows the fresh URL', async () => {
         thumbService.mockResolvedValue(freshUrl);
@@ -659,7 +663,7 @@ describe('recipe photos on cards', () => {
         fireEvent.error(cardImage(shownCard()));
         await waitFor(() => expect(cardImage(shownCard()).getAttribute('src')).toBe(freshUrl));
         expect(thumbService).toHaveBeenCalledExactlyOnceWith(thumbPath, { refresh: true });
-        expect(within(shownCard()).queryByText('Placeholder')).toBeNull();
+        expect(placeholder(shownCard())).toBeNull();
     });
     it('falls back to the placeholder without another signing when the fresh URL fails too', async () => {
         thumbService.mockResolvedValue(freshUrl);
@@ -667,23 +671,21 @@ describe('recipe photos on cards', () => {
         fireEvent.error(cardImage(shownCard()));
         await waitFor(() => expect(cardImage(shownCard()).getAttribute('src')).toBe(freshUrl));
         fireEvent.error(cardImage(shownCard()));
-        expect(within(shownCard()).getByText('Placeholder')).toBeTruthy();
-        expect(cardImage(shownCard()).getAttribute('src')).not.toBe(freshUrl);
-        fireEvent.error(cardImage(shownCard()));
+        expectPlaceholder(shownCard());
         await act(async () => { await Promise.resolve(); });
         expect(thumbService).toHaveBeenCalledTimes(1);
-        expect(within(shownCard()).getByText('Placeholder')).toBeTruthy();
+        expectPlaceholder(shownCard());
     });
     it('falls back to the placeholder when signing again returns no URL or the same URL', async () => {
         thumbService.mockResolvedValueOnce(null).mockResolvedValueOnce(thumbUrl);
         render(card(photoRecipe));
         fireEvent.error(cardImage(shownCard()));
-        expect(await within(shownCard()).findByText('Placeholder')).toBeTruthy();
+        await findPlaceholder(shownCard);
         expect(thumbService).toHaveBeenCalledExactlyOnceWith(thumbPath, { refresh: true });
         cleanup();
         render(card(photoRecipe));
         fireEvent.error(cardImage(shownCard()));
-        expect(await within(shownCard()).findByText('Placeholder')).toBeTruthy();
+        await findPlaceholder(shownCard);
         expect(thumbService).toHaveBeenCalledTimes(2);
     });
     it('ignores a fresh URL that arrives after the thumbnail URL changed or the card unmounted', async () => {

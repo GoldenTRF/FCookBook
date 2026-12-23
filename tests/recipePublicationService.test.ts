@@ -19,7 +19,8 @@ function queryPages(pages: { data: unknown; count: number | null; error: unknown
 const page = (data: unknown[], count = data.length) => ({ data, count, error: null });
 const row = (id: string, is_published: unknown) => ({
     id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published,
-    image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: []
+    image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [],
+    cooking_time_minutes: null, servings: null, difficulty: null, ingredient_count: 0
 });
 const malformed = [['a missing status', undefined], ['a null status', null], ['a string status', 'true'], ['a numeric status', 1]] as const;
 

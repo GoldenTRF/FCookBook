@@ -18,7 +18,7 @@ Delete the following files if each one has no references outside itself. Check s
 - `src/assets/vite.svg`
 - `public/icons.svg`
 
-Keep the following files, which are in use: `public/favicon.svg`, `public/theme-init.js` and `src/assets/recipe-placeholder.jpg`. If any listed file turns out to be referenced, keep it and report the reference.
+Keep the following files, which are in use: `public/favicon.svg` and `public/theme-init.js` (`src/assets/recipe-placeholder.jpg` was removed in #138). If any listed file turns out to be referenced, keep it and report the reference.
 
 ### C2. Tracked Supabase CLI temp state
 

@@ -192,3 +192,18 @@ node tests/recipes-db/run-recipe-schema.mjs --container fcookbook-recipes-test-r
 ```
 
 Expect 16 passing checks. The suite applies the migration on top of existing recipes and ingredients and simulates the Supabase default privileges first. CI runs it after the dish types suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261223100000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.
+
+## Recipe ingredient count
+
+Migration `20261224100000_recipe_ingredient_count` (issue #138) adds `public.ingredient_count(public.recipes) RETURNS integer`, which PostgREST exposes as the computed field `recipes.ingredient_count`. The list select reads it on the same request as each page, so there is no second call. It is `STABLE`, `SECURITY DEFINER` with `search_path = ''`, and executable only by `authenticated`: execute is revoked from `PUBLIC`, `anon` and `service_role`, which also removes the grants that hosted default privileges give new functions. For a recipe the caller can read (`can_read_recipe`: approved caller; a hidden recipe only for its creator or an approved administrator) it returns the number of the recipe's `recipe_ingredients` rows, with 0 included and grouped ingredients counted. For any other recipe it returns `NULL`, so a direct call with a row built by the caller reveals nothing. `recipe_ingredients` stays unreadable for clients. No table, policy, grant or other function changes and no data changes, so the previous frontend keeps working.
+
+Rollout order: the frontend of issue #138 selects `ingredient_count` (and the #130 card columns) in both recipe lists, and without the field both lists show the read error. Apply `20261224100000` on staging and production, then run `NOTIFY pgrst, 'reload schema';`, before that frontend is deployed.
+
+```sh
+docker run --detach --rm --name fcookbook-recipes-test-ingredient-count --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-ingredient-count pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-ingredient-count.mjs --container fcookbook-recipes-test-ingredient-count
+docker stop fcookbook-recipes-test-ingredient-count
+```
+
+Expect 7 passing checks. In the same container the recipes (38), groups (9), images (6), publication (7), group management (9), dish types (11) and recipe schema (16) suites still pass. The recipe schema suite now snapshots existing functions right after its own migration, so later migrations do not count as changes there. CI runs it after the recipe schema suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261224100000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.
