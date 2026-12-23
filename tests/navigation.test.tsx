@@ -6,6 +6,7 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { NewsIndicatorContext } from '@/contexts/NewsIndicatorContext';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
@@ -39,7 +40,6 @@ describe('application navigation', () => {
         expect(screen.getByRole('link', { name: 'Все рецепты' }).getAttribute('aria-current')).toBe('page');
     });
     it.each([
-        ['desktop', 'Основная навигация'],
         ['mobile', 'Мобильная навигация']
     ])('keeps unavailable items disabled in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
@@ -115,7 +115,6 @@ describe('application navigation', () => {
     });
     // Issue #48 AC-1: My Recipes is an enabled link to /my-recipes in both navigations.
     it.each([
-        ['desktop', 'Основная навигация'],
         ['mobile', 'Мобильная навигация']
     ])('AC-1 offers My Recipes as a keyboard-reachable link in %s navigation', async (layout, name) => {
         const user = userEvent.setup();
@@ -164,11 +163,10 @@ describe('application navigation', () => {
     it.each(['/news', '/recipes', '/my-recipes'])('never marks Добавить рецепт current on %s', path => {
         renderWithAuth(<Shell />, memberAuth(), path);
         const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
-        expect(navigation.getByRole('button', { name: 'Добавить рецепт' }).hasAttribute('aria-current')).toBe(false);
+        expect(within(screen.getByRole('complementary')).getByRole('button', { name: 'Добавить рецепт' }).hasAttribute('aria-current')).toBe(false);
         expect(navigation.getAllByRole('link', { current: 'page' })).toHaveLength(1);
     });
     it.each([
-        ['desktop', 'Основная навигация'],
         ['mobile', 'Мобильная навигация']
     ])('opens the recipe editor from %s navigation for approved admins', async (layout, name) => {
         const user = userEvent.setup();
@@ -205,20 +203,6 @@ describe('application navigation', () => {
         expect(screen.getByRole('link', { name: 'Пользователи' }).getAttribute('aria-current')).toBe('page');
         expect(screen.getByRole('link', { name: 'Вернуться к рецептам' }).getAttribute('href')).toBe('/recipes');
         expect(screen.getAllByRole('navigation')).toHaveLength(1);
-    });
-
-    it('places icon-only desktop logout beside the theme button in the account row', () => {
-        renderWithAuth(<Shell />, memberAuth());
-        const theme = screen.getByRole('button', { name: 'Выбрать тему' });
-        const logout = screen.getByRole('button', { name: 'Выйти' });
-
-        expect(theme.nextElementSibling).toBe(logout);
-        expect(within(theme.parentElement!.parentElement!).getByText('member_1')).toBeTruthy();
-        expect(logout.textContent).toBe('');
-        expect(logout.querySelector('svg.lucide-log-out')?.getAttribute('aria-hidden')).toBe('true');
-        expect(logout.getAttribute('data-variant')).toBe('ghost');
-        expect(logout.getAttribute('data-size')).toBe('icon');
-        expect(logout.className).toBe(theme.className);
     });
 
     it('places labelled mobile actions directly after the navigation links and supports keyboard theme selection', async () => {
@@ -262,7 +246,7 @@ describe('application navigation', () => {
         expect(document.activeElement).toBe(hamburger);
     });
 
-    it.each(['desktop', 'mobile'])('disables %s logout while pending and safely reports a failure', async layout => {
+    it.each(['mobile'])('disables %s logout while pending and safely reports a failure', async layout => {
         const user = userEvent.setup();
         const request = deferred<void>();
         const auth = memberAuth({ signOut: vi.fn().mockReturnValueOnce(request.promise).mockResolvedValue(undefined) });
@@ -308,6 +292,194 @@ describe('application navigation', () => {
         await userEvent.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(document.activeElement).toBe(trigger);
+    });
+});
+
+// docs/ui-specs/sidebar-desktop.md. jsdom has no layout, so geometry and colours are asserted as class contracts.
+describe('desktop sidebar (sidebar-desktop)', () => {
+    const panel = () => within(screen.getByRole('complementary'));
+    const desktopNav = () => panel().getByRole('navigation', { name: 'Основная навигация' });
+    const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
+    const precedes = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const linkNames = (scope: HTMLElement) => within(scope).getAllByRole('link').map(link => link.getAttribute('aria-label') ?? link.textContent);
+    function renderShell(path: string, { isAdmin = false, admin = false, unread = false } = {}) {
+        return renderWithAuth(<NewsIndicatorContext.Provider value={unread}><Shell admin={admin} /></NewsIndicatorContext.Provider>,
+            memberAuth({ isAdmin }), path);
+    }
+
+    it('UI-001 UI-002 uses a borderless 264px sidebar column without a separator', () => {
+        renderShell('/recipes');
+        const aside = screen.getByRole('complementary');
+        expect(classes(aside)).toEqual(expect.arrayContaining(['sticky', 'top-0', 'h-svh', 'hidden', 'lg:block']));
+        expect(classes(aside).some(name => /^border/.test(name))).toBe(false);
+        expect(classes(aside.parentElement)).toContain('lg:grid-cols-[16.5rem_minmax(0,1fr)]');
+        expect(classes(aside.firstElementChild)).toEqual(expect.arrayContaining(['flex', 'h-full', 'flex-col', 'bg-sidebar']));
+        expect(aside.querySelector('[data-slot="separator"], [role="separator"]')).toBeNull();
+    });
+    it('UI-003 UI-005 UI-008 UI-011 UI-012 UI-013 UI-014 UI-015 orders brand, action, navigation and account for a member', () => {
+        renderShell('/recipes');
+        const logo = panel().getByRole('link', { name: 'FCookBook' });
+        expect(logo.getAttribute('href')).toBe('/');
+        const add = panel().getByRole('button', { name: 'Добавить рецепт' });
+        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        const nav = desktopNav();
+        const account = panel().getByRole('button', { name: 'Меню аккаунта, member_1' });
+        expect(nav.contains(add)).toBe(false);
+        expect(nav.contains(account)).toBe(false);
+        expect(precedes(logo, add) && precedes(add, nav) && precedes(nav, account)).toBe(true);
+        expect(panel().queryByText('МОЯ КНИГА РЕЦЕПТОВ')).toBeNull();
+        const label = within(nav).getByText('Рецепты');
+        expect(classes(label)).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
+        expect(classes(label).some(name => /^(uppercase|tracking-)/.test(name))).toBe(false);
+        const primary = within(nav).getByRole('group', { name: 'Рецепты' });
+        expect(linkNames(primary)).toEqual(['Все рецепты', 'Мои рецепты', 'Случайный рецепт, скоро']);
+        expect(within(primary).getByRole('link', { name: 'Все рецепты' }).getAttribute('href')).toBe('/recipes');
+        expect(within(primary).getByRole('link', { name: 'Мои рецепты' }).getAttribute('href')).toBe('/my-recipes');
+        const news = within(nav).getByRole('link', { name: 'Новости' });
+        expect(primary.contains(news)).toBe(false);
+        expect(precedes(primary, news)).toBe(true);
+        expect(news.getAttribute('href')).toBe('/news');
+        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Случайный рецепт, скоро', 'Новости']);
+    });
+    it('UI-015 adds Администрирование after Новости for an approved administrator', () => {
+        renderShell('/recipes', { isAdmin: true });
+        const nav = desktopNav();
+        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
+        expect(within(nav).getByRole('link', { name: 'Администрирование' }).getAttribute('href')).toBe('/admin');
+        expect(within(nav).getByRole('group', { name: 'Рецепты' }).contains(within(nav).getByRole('link', { name: 'Администрирование' }))).toBe(false);
+    });
+    it('UI-026 UI-027 UI-028 shows the admin-area navigation without the action, News or the dot', () => {
+        renderShell('/admin', { isAdmin: true, admin: true, unread: true });
+        const nav = desktopNav();
+        const primary = within(nav).getByRole('group', { name: 'Администрирование' });
+        expect(linkNames(primary)).toEqual(['Обзор', 'Пользователи']);
+        expect(within(primary).getByRole('link', { name: 'Пользователи' }).getAttribute('href')).toBe('/admin/users');
+        expect(linkNames(nav)).toEqual(['Обзор', 'Пользователи', 'Вернуться к рецептам']);
+        const back = within(nav).getByRole('link', { name: 'Вернуться к рецептам' });
+        expect(back.getAttribute('href')).toBe('/recipes');
+        expect(back.querySelector('svg.lucide-arrow-left')).not.toBeNull();
+        expect(panel().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
+        expect(panel().queryByRole('link', { name: /Новости/ })).toBeNull();
+        expect(screen.getByRole('complementary').querySelector('[data-slot="news-indicator"]')).toBeNull();
+        expect(panel().getByRole('link', { name: 'FCookBook' })).toBeTruthy();
+        expect(panel().getByRole('button', { name: 'Меню аккаунта, member_1' })).toBeTruthy();
+    });
+    it('UI-026 UI-052 uses 16px decorative Lucide icons in the member navigation', () => {
+        renderShell('/news', { isAdmin: true });
+        const nav = within(desktopNav());
+        for (const [name, icon] of [['Все рецепты', 'compass'], ['Мои рецепты', 'book-open'], ['Случайный рецепт, скоро', 'shuffle'],
+            ['Новости', 'newspaper'], ['Администрирование', 'shield-check']]) {
+            const svg = nav.getByRole('link', { name }).querySelector(`svg.lucide-${icon}`);
+            expect(svg?.getAttribute('aria-hidden'), name).toBe('true');
+            expect(classes(svg), name).toContain('size-4');
+        }
+    });
+    it.each([
+        ['/recipes', false, 'Все рецепты'], ['/recipes/abc', false, 'Все рецепты'], ['/my-recipes/abc', false, 'Мои рецепты'],
+        ['/news', false, 'Новости'], ['/admin', true, 'Обзор'], ['/admin/users', true, 'Пользователи'], ['/', false, null]
+    ])('UI-019 UI-021 marks the active item on %s', (path, admin, expected) => {
+        renderShell(path, { isAdmin: true, admin });
+        const links = within(desktopNav()).getAllByRole('link');
+        const current = links.filter(link => link.getAttribute('aria-current') === 'page');
+        expect(current.map(link => link.textContent)).toEqual(expected ? [expected] : []);
+        for (const link of links) {
+            const active = current.includes(link);
+            expect(link.querySelector('[data-slot="nav-indicator"]') !== null, link.textContent ?? '').toBe(active);
+            expect(classes(link.querySelector('svg')), link.textContent ?? '').toContain(active ? 'text-primary' : 'text-icon');
+            if (active) expect(classes(link)).toEqual(expect.arrayContaining(['bg-sidebar-active-item', 'text-foreground', 'font-medium']));
+        }
+        if (current[0]) {
+            const indicator = current[0].querySelector('[data-slot="nav-indicator"]');
+            expect(indicator?.getAttribute('aria-hidden')).toBe('true');
+            expect(classes(indicator)).toEqual(expect.arrayContaining(['absolute', 'left-0', 'h-4', 'w-0.5', 'bg-primary']));
+        }
+    });
+    it('UI-016 UI-017 UI-018 UI-020 gives nav items the 36px shape, truncation, state colours and an inner focus ring', () => {
+        renderShell('/news');
+        const item = within(desktopNav()).getByRole('link', { name: 'Все рецепты' });
+        expect(classes(item)).toEqual(expect.arrayContaining(['h-9', 'rounded-(--radius-control)', 'px-3', 'gap-2.5', 'text-sm',
+            'text-sidebar-foreground', 'hover:bg-sidebar-hover', 'active:bg-accent-pressed', 'focus-visible:ring-2', 'focus-visible:ring-inset',
+            'focus-visible:ring-ring']));
+        expect(classes(within(item).getByText('Все рецепты'))).toContain('truncate');
+    });
+    it('UI-022 UI-023 keeps Случайный рецепт disabled with a full-opacity «Скоро» tag', async () => {
+        const user = userEvent.setup();
+        renderShell('/recipes');
+        const random = within(desktopNav()).getByRole('link', { name: 'Случайный рецепт, скоро' });
+        expect(random.getAttribute('aria-disabled')).toBe('true');
+        expect(random.getAttribute('href')).toBeNull();
+        expect(random.hasAttribute('tabindex')).toBe(false);
+        expect(classes(random).some(name => name.startsWith('hover:') || name.startsWith('active:'))).toBe(false);
+        const tag = within(random).getByText('Скоро');
+        expect(random.lastElementChild).toBe(tag);
+        expect(classes(tag)).toEqual(expect.arrayContaining(['ml-auto', 'h-6', 'rounded-[4px]', 'bg-secondary', 'px-1.5', 'py-1', 'text-xs', 'text-muted-foreground']));
+        expect(classes(tag)).not.toContain('opacity-50');
+        expect(classes(within(random).getByText('Случайный рецепт').parentElement)).toContain('opacity-50');
+        await user.click(random);
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+    });
+    it.each([true, false])('UI-024 UI-025 shows the 8px unread dot and names News accordingly (unread: %s)', unread => {
+        renderShell('/recipes', { unread });
+        const nav = within(desktopNav());
+        const news = nav.getByRole('link', { name: unread ? 'Новости, есть новости' : 'Новости' });
+        const dot = news.querySelector('[data-slot="news-indicator"]');
+        if (!unread) { expect(dot).toBeNull(); return; }
+        expect(news.lastElementChild).toBe(dot);
+        expect(dot?.getAttribute('aria-hidden')).toBe('true');
+        expect(classes(dot)).toEqual(expect.arrayContaining(['size-2', 'rounded-full', 'bg-destructive', 'ml-auto']));
+        expect(classes(dot)).not.toContain('size-2.5');
+        expect(classes(dot)).not.toContain('mr-1');
+    });
+    it('UI-007 sets no letter spacing on the logo title and +0.3px on the subtitle', () => {
+        renderShell('/recipes');
+        const logo = panel().getByRole('link', { name: 'FCookBook' });
+        const title = within(logo).getByText('FCookBook');
+        expect(classes(title)).toEqual(expect.arrayContaining(['text-lg', 'font-semibold']));
+        expect(classes(title).some(name => name.startsWith('tracking-'))).toBe(false);
+        expect(classes(within(logo).getByText('Семейные рецепты'))).toContain('tracking-wide');
+    });
+    it('UI-009 UI-010 UI-011 styles «Добавить рецепт» locally and returns focus after the dialog closes', async () => {
+        const user = userEvent.setup();
+        renderShell('/recipes');
+        const add = panel().getByRole('button', { name: 'Добавить рецепт' });
+        expect(classes(add)).toEqual(expect.arrayContaining(['h-9', 'w-full', 'px-4', 'gap-2', 'rounded-(--radius-control)', 'bg-primary',
+            'text-primary-foreground', 'hover:bg-primary-hover', 'active:bg-primary-hover', 'focus-visible:outline-2',
+            'focus-visible:outline-solid', 'focus-visible:outline-offset-2', 'focus-visible:outline-ring']));
+        expect(classes(add.querySelector('svg.lucide-plus'))).toContain('size-5');
+        await user.click(add);
+        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(dialog.isConnected).toBe(false));
+        await waitFor(() => expect(document.activeElement).toBe(add));
+    });
+    it.each([false, true])('UI-053 tabs logo, action, enabled items and the account button in order (admin: %s)', async isAdmin => {
+        const user = userEvent.setup();
+        renderShell('/recipes', { isAdmin });
+        const nav = within(desktopNav());
+        const expected = [
+            panel().getByRole('link', { name: 'FCookBook' }), panel().getByRole('button', { name: 'Добавить рецепт' }),
+            nav.getByRole('link', { name: 'Все рецепты' }), nav.getByRole('link', { name: 'Мои рецепты' }), nav.getByRole('link', { name: 'Новости' }),
+            ...(isAdmin ? [nav.getByRole('link', { name: 'Администрирование' })] : []),
+            panel().getByRole('button', { name: 'Меню аккаунта, member_1' })
+        ];
+        expected[0].focus();
+        for (const element of expected.slice(1)) {
+            await user.tab();
+            expect(document.activeElement).toBe(element);
+        }
+    });
+    it('UI-054 keeps the mobile drawer on its current navigation', async () => {
+        const user = userEvent.setup();
+        renderShell('/recipes');
+        await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+        const drawer = within(screen.getByRole('dialog', { name: 'Навигация' }));
+        const nav = drawer.getByRole('navigation', { name: 'Мобильная навигация' });
+        expect(within(nav).getAllByRole('link').map(link => link.textContent))
+            .toEqual(['Новости', 'Все рецепты', 'Мои рецепты', 'Случайный рецепт']);
+        expect(drawer.getByText('МОЯ КНИГА РЕЦЕПТОВ')).toBeTruthy();
+        expect(drawer.queryByRole('button', { name: /^Меню аккаунта/ })).toBeNull();
+        expect(drawer.getByRole('button', { name: 'Выбрать тему' })).toBeTruthy();
     });
 });
 

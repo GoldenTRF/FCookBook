@@ -78,7 +78,7 @@ Return-destination validation accepts known internal paths, including query and 
 
 Hosting provides the SPA fallback through `wrangler.json`.
 
-The member navigation appears in the desktop sidebar and in the mobile drawer (a Radix Sheet):
+The member navigation appears in the desktop sidebar (`lg` and wider, `DesktopSidebar`, spec `docs/ui-specs/sidebar-desktop.md`, issue #132) and in the mobile drawer (a Radix Sheet). On desktop, «Добавить рецепт» is a primary button above the navigation; the navigation has the group «Рецепты» (Все рецепты, Мои рецепты, Случайный рецепт) at the top and «Новости» and «Администрирование» pinned to the bottom. The items are:
 
 - **Новости** (`/news`): active. A red dot marks it, and the mobile menu button, while the account has not seen News for the current version (issue #19).
 - **Все рецепты** (`/recipes`): active. It is the home page: `/` and the default destination after login redirect here.
@@ -87,7 +87,7 @@ The member navigation appears in the desktop sidebar and in the mobile drawer (a
 - **Случайный рецепт** (`/random`): disabled.
 - **Администрирование**: shown to approved administrators.
 
-Disabled items are marked `aria-disabled` and skipped in the tab order. On desktop, the account row holds the username, the theme switcher and an icon-only sign-out button. On mobile, the labelled theme and sign-out buttons scroll with the navigation, and the footer shows the username. `AppVersion` shows the version bundled from `package.json`. It appears below the account controls in both layouts, below the login button and on the account status page.
+Disabled items are marked `aria-disabled` and skipped in the tab order. On desktop, the account button (avatar, username, «Администратор» for administrators) opens the account menu (`AccountMenu`): the theme radio group «Тема» (the menu stays open on choice), «Выйти» (while signing out the item reads «Выходим…» and the menu cannot close; a failure closes it and shows an error toast) and «Версия <version>». On mobile, the labelled theme and sign-out buttons scroll with the navigation, and the footer shows the username. `AppVersion` shows the version bundled from `package.json`. It appears below the account controls in the mobile drawer, below the login button and on the account status page; the desktop menu shows the same value as «Версия <version>».
 
 ## Recipes
 

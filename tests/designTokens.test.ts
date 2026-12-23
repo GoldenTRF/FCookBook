@@ -93,3 +93,12 @@ describe('issue #128 0.5.0 palette', () => {
         expect(declaration(themeBlock('@theme inline'), `color-${name}`)).toBe(`var(--${name})`);
     });
 });
+
+// sidebar-desktop UI-050 (issue #132): the account menu shadow is a theme token. It is applied as `shadow-(--shadow-menu)`
+// because `cn` does not merge a custom `shadow-menu` utility over the shared dropdown's `shadow-md`.
+describe('menu shadow token', () => {
+    it.each([['light', ':root', '0 20px 64px rgb(47 42 34 / 0.18)'], ['dark', '.dark', '0 20px 64px rgb(0 0 0 / 0.5)']] as const)(
+        'UI-050 defines --shadow-menu for the %s theme', (_mode, selector, value) => {
+            expect(declaration(themeBlock(selector), 'shadow-menu')).toBe(value);
+        });
+});

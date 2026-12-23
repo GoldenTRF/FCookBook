@@ -1,14 +1,7 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
-import type { Theme } from '@/contexts/ThemeContext';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-
-const options = [
-    { value: 'light', label: 'Светлая', icon: Sun },
-    { value: 'dark', label: 'Тёмная', icon: Moon },
-    { value: 'system', label: 'Системная', icon: Monitor }
-] as const;
+import { isTheme, themeOptions as options } from './theme-options';
 
 export function ThemeSwitcher({ labelled = false }: { labelled?: boolean }) {
     const { theme, setTheme } = useTheme();
@@ -23,7 +16,7 @@ export function ThemeSwitcher({ labelled = false }: { labelled?: boolean }) {
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={labelled ? 'start' : 'end'} className="w-48">
-            <DropdownMenuRadioGroup value={theme} onValueChange={value => setTheme(value as Theme)}>
+            <DropdownMenuRadioGroup value={theme} onValueChange={value => { if (isTheme(value)) setTheme(value); }}>
                 {options.map(option => <DropdownMenuRadioItem key={option.value} value={option.value} className="min-h-11 gap-2">
                     <option.icon aria-hidden="true" />{option.label}
                 </DropdownMenuRadioItem>)}

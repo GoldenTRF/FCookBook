@@ -181,7 +181,7 @@ describe('recipe success toast flows (issue #53)', () => {
     it('R1 T-11 announces "Успешно создано" after a create from another page only once the editor no longer obscures the region', async () => {
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), '/news');
-        await user.click(within(screen.getByRole('navigation', { name: 'Основная навигация' })).getByRole('button', { name: 'Добавить рецепт' }));
+        await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Добавить рецепт' }));
         await fillRequired(user);
         const probe = recordAnnouncements();
         try {
