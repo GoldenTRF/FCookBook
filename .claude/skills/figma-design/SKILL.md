@@ -29,8 +29,16 @@ On conflict, this skill, `AGENTS.md` and [ADR 0018](../../../docs/decisions/0018
 | --- | --- | --- |
 | `Design System` | Tokens, shared components, icons, typography. New reusable components go here, in the section of their area. | Only items the brief names |
 | `Application Screens`, `App Screens V2` | History of earlier releases; frozen specs point here. | Read-only |
-| `<release>` (for example `0.5.0`) | Work in progress and reference of that release: new sections, variants, decision history, palette, notes. Create the page if missing (check first, never duplicate). | Write |
+| `<release>` (for example `0.5.0`) | Work in progress and reference of that release: chosen designs, decision history, palette, notes. New variants for a choice go to `Предложения`. Create the page if missing (check first, never duplicate). | Write |
 | `<release> — Реализация` | Owner-accepted mockups only, stacked top to bottom in implementation order (ADR 0018, amendment 2026-12-22). The architect moves sections here after acceptance. | Only items the brief names |
+| `Предложения` | Proposals only: competing UI/UX variants for a page or element while the owner chooses (ADR 0018, amendment 2026-12-24). Often empty, which is intended. | Write, within the brief |
+
+On `Предложения`:
+
+- Only proposal mockups go here: variants offered for a choice of UI/UX. No accepted designs, notes, palettes or component boards.
+- One Section per logical element or page being decided, named `<Element> — <Русское название>` (for example `Recipe Card — Карточка рецепта`). All variants of that element live in its section, numbered `Вариант A`, `Вариант B`, ...; never mix variants of different elements in one section. Sections sit side by side with 400 px between them.
+- When the owner picks a variant for an element: move the chosen variant to the current release design page (`<release>`, in the section of its feature), create its reusable components on `Design System`, then delete that element's whole proposal section, rejected variants included. Nothing about a decided element stays on `Предложения`.
+- An empty `Предложения` page is a normal state; do not add placeholders to it.
 
 On a release page: one Section per feature, named `<Feature> — <Русское название>` (for example `Random Recipe — Случайный рецепт`). Inside it, in this order from left to right: components local to the feature (if they are not reusable), then screen frames, then state frames. Leave 200 px between items, no overlaps; take a screenshot of the page before placing.
 
