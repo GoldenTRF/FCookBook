@@ -87,7 +87,7 @@ function UserDirectory() {
 
     return <div className="space-y-8">
         <header className="space-y-3">
-            <h1 className="font-serif text-3xl tracking-tight sm:text-4xl">Пользователи</h1>
+            <h1 tabIndex={-1} className="font-serif outline-none text-3xl tracking-tight sm:text-4xl">Пользователи</h1>
             <p className="text-muted-foreground">Управление заявками и доступом к книге рецептов.</p>
         </header>
         {error && <div className="space-y-3">

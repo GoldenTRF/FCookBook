@@ -5,7 +5,7 @@ export function PlaceholderPage({ title, description, icon: Icon = BookOpen }: {
     return <div className="space-y-8">
         <header className="max-w-2xl space-y-3">
             <p className="text-xs font-medium tracking-widest text-muted-foreground">FCookBook</p>
-            <h1 className="font-serif text-3xl leading-tight tracking-tight sm:text-4xl">{title}</h1>
+            <h1 tabIndex={-1} className="font-serif outline-none text-3xl leading-tight tracking-tight sm:text-4xl">{title}</h1>
             <p className="text-base leading-relaxed text-muted-foreground">{description}</p>
         </header>
         <Card className="py-0 shadow-none"><CardContent className="flex min-h-64 flex-col items-center justify-center gap-4 p-6 text-center sm:p-10">
