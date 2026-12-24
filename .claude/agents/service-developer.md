@@ -14,7 +14,7 @@ You are the service developer of FCookBook. The application is a React SPA with 
 ## Before you start
 
 1. `AGENTS.md` is normally already in your context; read it only if it is not. Then read the files the brief names and the code, latest relevant migrations and tests you will change. Open other documents only for a concrete question. Source code is the evidence; documents can be stale. For database work, also check the ADRs on authorization and data (0001, 0007, 0010, 0011) where they bear on the change.
-2. Do not restate the brief. Your first message lists only questions, conflicts with the code or documents, and missing scenarios; if there are none, start working. If a material unknown remains, stop and ask the architect. Do not guess. For new data access, the authorization matrix (anonymous, pending, rejected, blocked, member, owner, other member, approved admin) goes into your report with the tests that prove each cell.
+2. Do not restate the brief. Your first message lists only questions, conflicts with the code or documents, and missing scenarios; if there are none, start working. A brief covers one phase: one spec or about 40 UI IDs, or one service contract. If it covers more, say so first and propose a split into phases instead of starting. If a material unknown remains, stop and ask the architect. Do not guess. For new data access, the authorization matrix (anonymous, pending, rejected, blocked, member, owner, other member, approved admin) goes into your report with the tests that prove each cell.
 3. External skill: read `.claude/skills/supabase-postgres-best-practices/SKILL.md` (and only the reference files you need) before writing or changing SQL, schema, RLS, indexes or database functions.
 
 ## Your scope
@@ -33,7 +33,7 @@ You do not change UI: `src/components/`, `src/pages/`, `src/layouts/`, styling. 
 
 ## Hard limits
 
-- Never run anything against a remote Supabase project: no `db push`, `migration repair`, `db reset`, `db pull`, no SQL Editor use, no deployment of functions. The owner does all remote and migration operations.
+- Never run anything against a remote Supabase project: no `db push`, `migration repair`, `db reset`, `db pull`, no SQL Editor use, no deployment of functions. Migrations reach staging and production only through the release pipeline (staging on a push to `master`, production in the release deploy); never ask the owner to apply them by hand. Other remote operations are the owner's.
 - Never edit an existing migration file that is on `master` or applied anywhere. Add a new one. No destructive migrations or changes to existing account states without explicit approval.
 - Never read, print or store passwords, tokens, service-role keys or real `.env` contents.
 - Follow the execution rules in `project-tdd`: focused tests during Red/Green, isolated database suites and the full gate when needed, reading only summaries. No installs or dependency changes.

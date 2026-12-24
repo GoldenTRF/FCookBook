@@ -1,6 +1,6 @@
 # Ingredient management — test package
 
-Status: the owner confirmed behavioral Red and automated Green, applied the Supabase migration and reported local manual acceptance. Raw logs and baseline counts were not supplied. See the [approved requirements](../ingredient-management-requirements.md).
+Status: the owner confirmed behavioral Red and automated Green, applied the Supabase migration and reported local manual acceptance. Raw logs and baseline counts were not supplied. See the [approved requirements](../history/ingredient-management-requirements.md).
 
 ## Coverage and review
 

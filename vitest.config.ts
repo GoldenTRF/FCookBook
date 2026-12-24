@@ -7,6 +7,8 @@ export default defineConfig({
     test: {
         environment: 'jsdom',
         setupFiles: ['./tests/setup.ts'],
-        clearMocks: true
+        clearMocks: true,
+        // Process-spawning tests exceed the 5 s default under full-suite load (issue #161, F3).
+        testTimeout: 20_000
     }
 });

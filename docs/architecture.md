@@ -172,7 +172,7 @@ Writes go through SECURITY DEFINER RPCs with an empty `search_path`. These RPCs 
   - Cloudflare: Worker `fcookbook`, on its `workers.dev` address, with SPA fallback.
   - Vite values are substituted at build time.
 
-Policy and procedures are in the [release process](release-process.md), the [GitHub/Cloudflare setup](github-cloudflare-setup.md) and [production migration promotion](operations/supabase-production-promotion.md).
+Policy and procedures are in the [release process](release-process.md), the [GitHub/Cloudflare setup](history/github-cloudflare-setup.md) and [production migration promotion](operations/supabase-production-promotion.md).
 
 ## Theme and UI
 

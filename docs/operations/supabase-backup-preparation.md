@@ -77,4 +77,4 @@ Checked 2026-12-06:
 - [Supabase backup and restore using CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
 - [Backup availability and limitations](https://supabase.com/docs/guides/platform/backups)
 - [Issue #19 reversal prerequisites](update-notification-recovery.md)
-- [Environment implementation task](../supabase-environments-task.md)
+- [Environment implementation task](../history/supabase-environments-task.md)

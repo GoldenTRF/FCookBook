@@ -10,7 +10,7 @@ import type { IngredientRowValue, RowError } from './recipe-form-model';
 import { AddRowButton, CharacterCounter, fieldClass, FieldError, textFieldClass } from './recipe-field';
 import { UnitSelect } from './RecipePickers';
 
-const wideQuery = '(min-width: 640px)';
+const wideQuery = '(min-width: 40rem)';
 const nameCounterId = 'recipe-ingredient-name-counter';
 function subscribeToWidth(onChange: () => void) {
     if (typeof window.matchMedia !== 'function') return () => {};
