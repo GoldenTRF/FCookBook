@@ -172,8 +172,9 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : recipes.length === 0 ? <div className="space-y-4">
                 <p className="text-muted-foreground">{list.empty}</p>
                 {scope === 'mine' && <AddRecipeButton />}
-            </div> : <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3">
-                {/* recipe-card-0-5-0 UI-001: one column, two from 768px, three from 1280px (viewport breakpoints). */}
+            </div> : <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3 min-[100rem]:grid-cols-4">
+                {/* recipe-card-0-5-0 UI-001 with app-shell-margins-v2 UI-008: one column, two from 768px, three from 1280px,
+                    four from 1600px (viewport breakpoints). */}
                 {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope} actions={ownActions(recipe)}
                     onClick={() => { openedFrom.current = { id: recipe.id, target: 'link' }; }} />)}
             </div>}

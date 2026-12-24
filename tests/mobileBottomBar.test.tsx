@@ -131,14 +131,14 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
         await waitFor(() => expect(document.activeElement).toBe(add));
     });
     it('UI-017 reserves the bar clearance at the bottom of pages with the bar only', () => {
-        const clearance = ['pb-[calc(86px+env(safe-area-inset-bottom))]', 'sm:pb-[calc(86px+env(safe-area-inset-bottom))]'];
+        const clearance = ['pb-[calc(82px+env(safe-area-inset-bottom))]'];
         const { unmount } = renderShell('/news');
         expect(classes(screen.getByRole('main'))).toEqual(expect.arrayContaining(clearance));
         unmount();
         renderShell('/recipes/abc');
         const main = classes(screen.getByRole('main'));
         expect(main.some(name => name.includes('safe-area'))).toBe(false);
-        expect(main).toEqual(expect.arrayContaining(['p-5', 'sm:p-8']));
+        expect(main).toEqual(expect.arrayContaining(['p-4', 'md:p-6']));
     });
     it('UI-018 uses no raw colour literals', () => {
         renderShell('/recipes');

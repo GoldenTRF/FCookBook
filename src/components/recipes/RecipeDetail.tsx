@@ -21,11 +21,11 @@ import { recipeEntryState } from './recipe-history';
 const sidePadding = recipeDialogSidePadding;
 const sectionHeading = 'text-sm/5 font-medium text-muted-foreground';
 // Page block in the content area (recipe-page UI-001..UI-003): edge to edge below `sm`, cancelling the `main` padding
-// (`p-5`) and filling the viewport under the app top bar (56px, mobile-top-bar-sheet UI-003, UI-020); from
+// (`p-4`, app-shell-margins UI-005) and filling the viewport under the app top bar (56px, mobile-top-bar-sheet UI-003, UI-020); from
 // `sm` a bordered, rounded, shadowless block at the container width that hugs its content. Depends on the top bar
 // height (src/components/common/MobileTopBar.tsx) and the `main` padding (AppShell.tsx); keep them in sync. `overflow-clip` keeps the
 // content inside the rounded corners without creating a scroll container (UI-007).
-const pageBlockClass = '-m-5 flex min-h-[calc(100svh-56px)] flex-col overflow-clip bg-card text-card-foreground sm:m-0 sm:min-h-0 sm:rounded-3xl sm:border';
+const pageBlockClass = '-m-4 flex min-h-[calc(100svh-56px)] flex-col overflow-clip bg-card text-card-foreground sm:m-0 sm:min-h-0 sm:rounded-3xl sm:border';
 
 interface RecipeDetailProps {
     id: string;

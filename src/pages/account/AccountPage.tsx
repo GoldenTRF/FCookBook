@@ -57,12 +57,12 @@ function SignOutBlock() {
 }
 
 /**
- * Account page below 1024 px (docs/ui-specs/account-page.md). The column cancels the shell's `main` padding (p-5, sm:p-8
- * in AppShell.tsx) to sit 16px from the edges on phones; on tablets it is at most 720px wide, centred, 24px below the bar
- * and 40px above the bottom. Keep in sync with AppShell.tsx.
+ * Account page below 1024 px (docs/ui-specs/account-page.md). The shell's `main` padding (16 / 24, app-shell-margins UI-001
+ * in AppShell.tsx) already puts the column 16px from the edges on phones and 24px below the bar on tablets; on tablets the
+ * column is min(720px, viewport − 64px) wide, centred, with 40px below it (24 + 16). Keep in sync with AppShell.tsx.
  */
 export function AccountPage() {
-    return <div className="-mx-1 -mt-1 flex flex-col gap-6 sm:-mx-4 sm:-mt-4 md:mx-auto md:-mt-2 md:mb-2 md:max-w-[720px]">
+    return <div className="flex flex-col gap-6 md:mx-auto md:mb-4 md:max-w-[min(720px,calc(100%-16px))]">
         <h1 className="font-serif text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground">Аккаунт</h1>
         <ProfileBlock />
         <ThemeChoice />
