@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { shareRecipe } from '@/components/recipes/recipe-share';
 
 // recipe-page-0-5-0 UI-050, UI-052 and v2 UI-083, UI-084. The menu items that call it are disabled for now (owner,
@@ -11,11 +12,11 @@ const setClipboard = (clipboard: Pick<Clipboard, 'writeText'> | undefined) =>
     Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
 
 describe('shareRecipe', () => {
-    let writeText: ReturnType<typeof vi.fn>;
-    let onNotice: ReturnType<typeof vi.fn>;
+    let writeText: Mock<(data: string) => Promise<void>>;
+    let onNotice: Mock<(message: string) => void>;
     beforeEach(() => {
-        writeText = vi.fn().mockResolvedValue(undefined);
-        onNotice = vi.fn();
+        writeText = vi.fn<(data: string) => Promise<void>>().mockResolvedValue(undefined);
+        onNotice = vi.fn<(message: string) => void>();
         setClipboard({ writeText });
         setShare(undefined);
     });
