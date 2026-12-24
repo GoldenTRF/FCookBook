@@ -48,3 +48,13 @@ The release page mixed accepted mockups with variants, decision history, the pal
 - `ui-spec-analyst` takes the screens to specify from the implementation page and may read the release page for the decisions and captions behind them.
 
 State on 2026-12-22: 11 sections on `0.5.0 — Реализация` — 01 Sidebar, 02 Top Bar and mobile navigation, 03 shared dialogs, menus and notices, 04 All/My recipes, 05 Recipe page, 06 Groups dialog, 07 Create recipe wizard, 08 Account, 09 Login and registration V1, 10 Account status, 11 News.
+
+## Amendment 2026-12-24 (owner-approved): proposals page
+
+Variant explorations get their own page so that the release page holds only chosen designs:
+
+- `Предложения`, placed after `<release> — Реализация`, holds only proposal mockups: competing UI/UX variants for a page or element while the owner chooses. It may be completely empty; that is intended.
+- Each logical element or page under discussion has its own Section with all its variants, so proposals for different elements never mix.
+- When the owner picks a variant, the chosen variant moves to the release design page (`<release>`) and its reusable components are created on `Design System`; every proposal for that element, the section included, is deleted.
+- This replaces the release page as the place for new variant explorations and supersedes, for new explorations, two points of the 2026-12-22 amendment: "variant explorations" as release-page material and "rejected variants stay on the release page". Existing explorations on `0.5.0` stay where they are.
+- Working rules live in the `figma-design` skill (File structure).
