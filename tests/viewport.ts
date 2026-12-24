@@ -2,15 +2,16 @@ import { act } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 // jsdom has no `matchMedia`. This fake answers `(min-width: N)` and `(max-width: N)` in px or rem (16 px, the default
-// root font size, like Tailwind's breakpoints) for a settable viewport width
+// root font size, like Tailwind's breakpoints; `setRootFontSize` changes it) for a settable viewport width
 // and notifies listeners when a resize changes a query's result, like a browser does. Other queries never match.
 type Listener = (event: { matches: boolean; media: string }) => void;
 interface FakeList { media: string; listeners: Set<Listener>; last: boolean }
 
 let width = 1280;
+let rootFontSize = 16;
 let lists: FakeList[] = [];
 
-const toPx = (value: string, unit: string) => Number(value) * (unit === 'rem' ? 16 : 1);
+const toPx = (value: string, unit: string) => Number(value) * (unit === 'rem' ? rootFontSize : 1);
 
 function evaluate(media: string) {
     const min = /\(min-width:\s*(\d+(?:\.\d+)?)(px|rem)\)/.exec(media);
@@ -39,6 +40,11 @@ export function setViewport(next: number) {
     vi.stubGlobal('matchMedia', matchMedia);
 }
 
+/** Sets the root font size in px that rem media queries resolve against (a user's browser font setting). */
+export function setRootFontSize(px: number) {
+    rootFontSize = px;
+}
+
 /** Changes the viewport width of a rendered tree and fires `change` on every query whose result flips. */
 export function resizeViewport(next: number) {
     act(() => {
@@ -55,5 +61,6 @@ export function resizeViewport(next: number) {
 afterEach(() => {
     lists = [];
     width = 1280;
+    rootFontSize = 16;
     vi.unstubAllGlobals();
 });

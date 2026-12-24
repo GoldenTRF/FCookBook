@@ -14,6 +14,7 @@ import { RecipeImageValidationError } from '../src/lib/recipe-image-processing';
 import { categories, ingredientId, makeIngredient, makeMyRecipe, makeRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setRootFontSize, setViewport } from './viewport';
 
 // Spec: docs/ui-specs/create-dish-v2.md (frozen). jsdom has no layout engine, so layout
 // requirements are asserted through structure (what scrolls, DOM order) and the documented
@@ -111,7 +112,7 @@ async function fillRequired(user: User) {
 }
 function stubViewport(wide: boolean) {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-        matches: query === '(min-width: 640px)' ? wide : false, media: query, onchange: null,
+        matches: query === '(min-width: 40rem)' ? wide : false, media: query, onchange: null,
         addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn()
     })));
 }
@@ -607,6 +608,12 @@ describe('create dish V2 ingredients', () => {
     });
     it('UI-014 uses the compact name placeholder below 640px', async () => {
         stubViewport(false);
+        open(); await createDialog();
+        expect(nameInput(1).placeholder).toBe('Название');
+    });
+    it('UI-014 resolves the compact placeholder breakpoint in rem like the CSS sm breakpoint (issue #161)', async () => {
+        // At a 20px root font, sm (40rem) starts at 800px, so a 700px viewport is still compact.
+        setRootFontSize(20); setViewport(700);
         open(); await createDialog();
         expect(nameInput(1).placeholder).toBe('Название');
     });

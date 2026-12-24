@@ -81,7 +81,7 @@ Rules:
 
 - **No new behavioral tests.** This work removes unused assets, untracks a temp file, deletes an owner-retired test and rewrites documentation. None of these changes behavior.
 - **Lightweight checks run by the agent:** `git diff --check`, the grep from criterion 1, and a link check of the changed Markdown files.
-- **Final checks run by the owner from the repository root, per [AGENTS.md](../AGENTS.md):**
+- **Final checks run by the owner from the repository root, per [AGENTS.md](../../AGENTS.md):**
   - `npm test`: all tests pass. The test count is lower by exactly the cases from `adminIngredients.test.tsx`.
   - `npm run lint`: no errors.
   - `npm run build`: succeeds. The existing bundle-size warning (TD-03) is allowed.

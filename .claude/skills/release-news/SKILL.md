@@ -30,5 +30,5 @@ Only when the owner says the release contents are final. Never add an entry in a
    - Branch from up-to-date master: `docs/news-X.Y.Z`.
    - Insert the entry as the first element of `newsReleases` in `src/content/news.ts`. Keep the existing style, and do not change other entries.
    - Run `npx vitest run tests/news.test.ts --reporter=agent` and `git diff --check`, and report the exit codes.
-   - Commit, push and open a PR only with explicit owner authorization. PR title: `docs(news): add X.Y.Z notes`. Give the PR description in chat.
+   - Commit, push and open a PR only with explicit owner authorization ("коммить и ПР" means commit, push and `gh pr create`). PR title: `docs(news): add X.Y.Z notes`. Do not repeat the PR description in chat.
 6. **After merge.** Release Please refreshes the Release PR. Its CI (started by the owner) should now pass the gate.

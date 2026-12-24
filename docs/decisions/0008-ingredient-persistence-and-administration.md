@@ -8,4 +8,4 @@ Issue #21 supersedes the immediate ingredient persistence decision in [ADR 0007]
 
 A current approved administrator can rename or delete a catalog ingredient through authorized RPC. Renaming preserves the ID. Deletion removes its relationships atomically and preserves affected recipes, including those left with an empty ingredient list. A later editor save requires at least one ingredient.
 
-See the [issue #21 requirements](../ingredient-management-requirements.md) for the browser and database contract, rollout compatibility and acceptance scenarios. The owner confirms Red and Green and controls remote application.
+See the [issue #21 requirements](../history/ingredient-management-requirements.md) for the browser and database contract, rollout compatibility and acceptance scenarios. The owner confirms Red and Green and controls remote application.

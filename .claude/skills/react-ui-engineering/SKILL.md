@@ -50,6 +50,7 @@ React Hook Form with `zodResolver`. The Zod schema lives in `src/lib` (see `auth
 
 - Use semantic tokens only: `bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, `text-destructive`, `bg-accent`, and so on. Never hard-code hex or RGB, and do not use raw palette colors for new UI.
 - New tokens go in `src/index.css` for light and `.dark` together, and need a contrast check. `tests/designTokens.test.ts` guards this.
+- Breakpoints in JavaScript (`matchMedia`, `useViewport`) use Tailwind's rem values, never px: `sm` `40rem`, `md` `48rem`, `lg` `64rem`. A px query disagrees with the CSS when the browser font size is not 16 px (issues #133, #161).
 - Mobile first with Tailwind breakpoints. Every screen works equally on mobile and desktop: touch targets at least 44px where practical, no hover-only actions (see the `[@media(hover:hover)]` pattern in `recipe-ui.tsx`), no horizontal page scroll.
 - Long user text must wrap (`wrap-anywhere`, `min-w-0`, `break-words`).
 - Icons from `lucide-react`, decorative ones with `aria-hidden="true"`.

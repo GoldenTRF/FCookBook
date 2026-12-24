@@ -1,6 +1,6 @@
 # GitHub and Cloudflare activation
 
-Date: 2026-12-04. Status: hosted CI and the initial release proposal passed; first publication is blocked by empty GitHub workflow-run PR associations. Release/deployment acceptance remains incomplete. [Release process](release-process.md) owns delivery policy; this document is the account setup and cutover checklist.
+Date: 2026-12-04. Status: hosted CI and the initial release proposal passed; first publication is blocked by empty GitHub workflow-run PR associations. Release/deployment acceptance remains incomplete. [Release process](../release-process.md) owns delivery policy; this document is the account setup and cutover checklist.
 
 Recovery update: the owner reports green checks for the association/controller fix and supplied a new Release run `47314523252`. Its trusted controller checkout succeeded, but publication now fails with generic `GitHub API request failed (403).` for candidate `785cea7b9604fd6a4b04c20af12edd8fcd68ddb1`. The denied endpoint and whether any tag/release write already succeeded are not established by this log. Inspect actual publish-job token permissions and existing tag/release state before retrying; do not infer missing credentials or increase permissions from HTTP status alone.
 

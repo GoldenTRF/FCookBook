@@ -65,6 +65,15 @@ Variant explorations get their own page so that the release page holds only chos
 
 - Both Figma agents use only tools that work through the Desktop Bridge. REST-only tools are removed from their allowlists: `figma_get_file_data`, `figma_get_component_for_development`, `figma_get_styles`, `figma_get_design_system_kit`, `figma_get_component_image`, `figma_get_comments`, and for the analyst also `figma_get_library_component_by_key`. Node trees are read with `figma_get_component_for_development_deep`; screenshots use `figma_capture_screenshot` only (`figma_take_screenshot` is removed as a duplicate).
 - `figma-ui-spec` sets a tool map, the extraction order and a budget of about 60 Figma calls; when the budget is not enough, the analyst stops and returns a plan to the architect.
-- The architect's brief to the analyst lists every frame as `name — node id` (`AGENTS.md`, workflow step 0).
+- The architect's brief to the analyst lists every frame as `name — node id` (`AGENTS.md` workflow step 0 at the time; since issue #161, step 0 of the `architect-workflow` skill).
 - Splitting large sections into several analyst runs is not adopted; the next large spec is measured, and the question is revisited if a run still exceeds about 10 minutes.
 - Configuring a REST token stays out of scope. The vendored `generate-with-design-system` skill still mentions `figma_get_design_system_kit`; the role files win on conflict.
+
+## Amendment 2026-12-24 (owner-approved): screenshots, run size and owner design rules (issue #161)
+
+`figma-designer` made 62 % of all subagent cache reads of 2026-12-09 … 2026-12-24; its phase runs reached 220–370 turns and peak contexts of 290–370 k, and screenshots were 90 % of its tool-result payload (about 30 per run, 44 KB on average) ([report](../verification/agent-workflow-review-2026-12-24.md)).
+
+- Screenshots in `figma-design`: one node at `scale: 0.5` (`scale: 1` only to read small text), after the adherence and WCAG checks pass, one per frame per verification round, none after a token-only rebind.
+- One run covers one section or about 80 Figma write calls; a partial run ends with a state note (`Remaining:` in the report) and a fresh instance continues (ADR 0012 item 16).
+- Standing owner design rules move from the architect's notes into `figma-design`, so briefs no longer repeat them: strokes only on controls, no near-duplicate shades, no chips for growing lists, delete only nodes the agent created, place a new section next to its named neighbour and bring it into view.
+- The fonts in `figma-design` follow ADR 0021 (Inter, Lora).

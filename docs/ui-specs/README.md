@@ -1,0 +1,71 @@
+# UI specification register
+
+This file lists which frozen UI specs and which of their requirement IDs are in force, and what superseded the rest. It is not a spec: the frozen files beside it never change, and this register is updated by the architect whenever a new spec, ADR or owner decision supersedes part of one (`AGENTS.md`, UI specifications). A brief names only IDs that are in force here.
+
+How to read it:
+
+- **In force**: no ID is superseded.
+- **Partly superseded**: each listed ID is replaced in whole or in part by the document named next to it. Before using a listed ID, read that document's `Supersedes` line for it to see exactly which part is replaced. An ID that is not listed is in force unchanged.
+- **Superseded**: nothing is in force except what the row names.
+- A clause-level replacement ("only the sentence …") is summarized here. The exact wording is in the `Supersedes` section of the superseding spec, or in the named paragraph of [requirements.md](../requirements.md).
+
+Cross-cutting replacements that apply to every spec written before them:
+
+- **Fonts.** [ADR 0021](../decisions/0021-self-hosted-inter-and-lora.md) (issue #129): Inter and Lora replace every font family named in older specs.
+- **Colour tokens and field borders.** [ADR 0020](../decisions/0020-redesign-color-tokens-and-field-borders.md) (issue #128): the 0.5.0 tokens replace the colour values of older specs. Field borders are on `--input`, and the colour parts of create-dish-v2-v2 UI-031…036 are replaced.
+- **Dish types.** Issue #78 ([requirements.md](../requirements.md), Recipes): «Категории» reads «Тип блюда» everywhere, with the `Utensils` icon.
+
+Updated 2026-12-24.
+
+## Navigation and app shell
+
+| Spec | Task | Status | Superseded IDs → by |
+| --- | --- | --- | --- |
+| [sidebar-desktop](sidebar-desktop.md) | #132 | Partly superseded | UI-054 (below `lg`) → [mobile-top-bar-sheet](mobile-top-bar-sheet.md), [mobile-bottom-bar](mobile-bottom-bar.md), [account-page](account-page.md) (#133) |
+| [mobile-top-bar-sheet](mobile-top-bar-sheet.md) | #133 | Partly superseded | <ul><li>UI-011 «plain text» clause → [top-bar-title-scroll](top-bar-title-scroll.md)</li><li>UI-047 «title is not focusable» → [top-bar-title-scroll](top-bar-title-scroll.md)</li><li>UI-009 on recipe pages only → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-064</li></ul> |
+| [mobile-bottom-bar](mobile-bottom-bar.md) | #133 | In force | |
+| [account-page](account-page.md) | #133 | In force | |
+| [top-bar-title-scroll](top-bar-title-scroll.md) | #145 | Partly superseded | UI-012 «recipe section headings do not enter the bar» and its acceptance → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-064, UI-065 |
+| [app-shell-margins](app-shell-margins.md) | #139 | Partly superseded | UI-002 → [app-shell-margins-v2](app-shell-margins-v2.md) UI-007 |
+| [app-shell-margins-v2](app-shell-margins-v2.md) | #139 | In force | |
+
+## Recipe lists and cards
+
+| Spec | Task | Status | Superseded IDs → by |
+| --- | --- | --- | --- |
+| [recipe-card-0-5-0](recipe-card-0-5-0.md) | #138 | Partly superseded | <ul><li>UI-001 column count → [app-shell-margins-v2](app-shell-margins-v2.md) UI-008</li><li>UI-007 Details line, UI-009, UI-010, UI-011, UI-013 → [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) UI-035…039</li></ul> |
+| [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) | #146 | In force | |
+| [my-recipes-groups-filter](my-recipes-groups-filter.md) | #91 | Partly superseded | UI-011 (create route) → [requirements.md](../requirements.md), «Create a recipe from any page» |
+
+## Recipe page
+
+| Spec | Task | Status | Superseded IDs → by |
+| --- | --- | --- | --- |
+| [recipe-page-0-5-0](recipe-page-0-5-0.md) | #147 | Partly superseded | Clauses of UI-026, UI-035, UI-036, UI-050, UI-072, and all of UI-038 → [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) |
+| [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) | #147 | In force | |
+| [recipe-page](recipe-page.md) | #70 | Partly superseded | <ul><li>UI-006, UI-008, UI-009 → [recipe-page-v2](recipe-page-v2.md)</li><li>UI-002, UI-003, UI-005, UI-007, UI-014, UI-016, parts of UI-001 and UI-012 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>UI-011 (create route) → requirements.md, «Create a recipe from any page»</li><li>In force: UI-004, UI-010, UI-013, UI-015, the rest of UI-001 and UI-012</li></ul> |
+| [recipe-page-v2](recipe-page-v2.md) | #82 | Partly superseded | UI-017 «look of the control unchanged» clause → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-008, UI-009 |
+| [recipe-context-menu](recipe-context-menu.md) | #69 | Partly superseded | <ul><li>UI-008, UI-004 item count → [recipe-context-menu-v2](recipe-context-menu-v2.md)</li><li>UI-001…010, UI-016, UI-017, the dialog look of UI-012 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>In force: UI-011, UI-012 behaviour, UI-013, UI-014, UI-015, UI-018</li></ul> |
+| [recipe-context-menu-v2](recipe-context-menu-v2.md) | #75 | Partly superseded | <ul><li>UI-019, UI-021, UI-027, UI-029 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>Clauses of UI-024, UI-025 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li></ul> |
+| [dish-detail-v2](dish-detail-v2.md) | #46 | Superseded | <ul><li>UI-001, UI-002, UI-005, the dialog parts of UI-017 → [recipe-page](recipe-page.md)</li><li>UI-011…013 → [recipe-context-menu](recipe-context-menu.md)</li><li>The rest → [recipe-page-0-5-0](recipe-page-0-5-0.md) (only what its UI-057 restates stays in force)</li></ul> |
+| [dish-detail-v3-ingredient-columns](dish-detail-v3-ingredient-columns.md) | #76 | Partly superseded | UI-019…029 → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-028…031 |
+
+## Recipe form (create and edit)
+
+The 0.5.0 create-recipe wizard has no spec yet. Until it does, the form is defined by the chain below. Each later file replaces only the IDs, or the parts of them, that it names; the rows list them, and the exact wording is in each file's `Supersedes` lines.
+
+| Spec | Task | Status | Superseded IDs → by |
+| --- | --- | --- | --- |
+| [create-dish-v2](create-dish-v2.md) | #47 | Partly superseded | <ul><li>UI-007, UI-011, UI-014, UI-015, UI-029, OP-9 → [v2](create-dish-v2-v2.md)</li><li>UI-007, UI-008, UI-009, UI-010, UI-013, UI-014, UI-016, UI-019, UI-022, OP-8, OP-10 → [v3](create-dish-v2-v3.md)</li><li>UI-021, UI-024, UI-029 → [v4](create-dish-v2-v4.md)</li><li>UI-021, UI-023, UI-024 → [v5](create-dish-v2-v5.md)</li><li>UI-014, UI-015, UI-018, UI-029, OP-9 → [v6](create-dish-v2-v6.md)</li><li>UI-006, UI-011, UI-022, UI-029 → [recipe-groups](recipe-groups.md)</li><li>UI-003, UI-026 (create route) → requirements.md, «Create a recipe from any page»</li><li>UI-006, UI-009, UI-020, UI-029 → requirements.md, «Recipe form and recipe page clean-up» (CU-01…05)</li></ul> |
+| [create-dish-v2-v2](create-dish-v2-v2.md) | #47 | Partly superseded | Colour parts of UI-031…036 → ADR 0020 (v3's header names v2, but no requirement of v3 replaces a v2 ID) |
+| [create-dish-v2-v3](create-dish-v2-v3.md) | #47 | Partly superseded | UI-043 → requirements.md, CU-01…05 (v4's header names v3, but no requirement of v4 replaces a v3 ID) |
+| [create-dish-v2-v4](create-dish-v2-v4.md) | #75 | Partly superseded | <ul><li>UI-052, UI-060, UI-062, the Notes estimate for 320 px → [create-dish-v2-v5](create-dish-v2-v5.md)</li><li>Scope line (create route) → requirements.md, «Create a recipe from any page»</li></ul> |
+| [create-dish-v2-v5](create-dish-v2-v5.md) | #75 | Partly superseded | UI-071 and the scope line (create route) → requirements.md, «Create a recipe from any page» |
+| [create-dish-v2-v6](create-dish-v2-v6.md) | #81 | In force | |
+| [recipe-groups](recipe-groups.md) | #49 | Partly superseded | <ul><li>UI-061, UI-062, UI-063, and detail clauses of UI-058, UI-065, UI-066 → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-044 and [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) UI-085</li><li>UI-052, UI-065 → requirements.md, CU-01…05</li><li>Other form requirements stay in force</li></ul> |
+
+## Other pages
+
+| Spec | Task | Status | Superseded IDs → by |
+| --- | --- | --- | --- |
+| [news-v2](news-v2.md) | #61 | In force (colours and fonts per ADR 0020, ADR 0021) | |

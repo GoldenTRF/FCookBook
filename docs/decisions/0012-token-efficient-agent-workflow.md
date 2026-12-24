@@ -40,6 +40,17 @@ Transcripts of 2026-12-10 showed `react-developer` taking 12-19 minutes per tier
 
 Success criterion: a tier M `react-developer` run takes 10 minutes or less, measured from the agent transcript on the next comparable task.
 
+## Amendment 2026-12-24 (owner-approved, issue #161)
+
+A review of 262 subagent transcripts (2026-12-09 … 2026-12-24, [report](../verification/agent-workflow-review-2026-12-24.md)) showed that cost is driven by a few long runs: 12 runs of 170–450 turns with peak contexts of 240–370 k made up 34 % of all subagent cache reads, and `figma-designer` alone 62 %. Start-up documents are about 5 % of a long run. The owner approved every finding. Added rules:
+
+16. **Run-size budget.** One developer run covers one spec or about 40 UI IDs, or one service contract; one `figma-designer` run covers one section or about 80 Figma write calls. Larger work becomes sequential phases, each a fresh instance with a compact brief and the previous phase's report. "One UI developer" on tiers S and M means one at a time.
+17. **Affected tests once per batch.** During Red/Green only the focused file runs; the affected set runs once per batch at the end of Refactor and once before the gate (a multi-file run takes 10–50 s, a single file about 5 s; developers averaged about 8 broad runs per run).
+18. **Analyst resumed after owner answers.** When `ui-spec-analyst` stops with open questions, the same instance is resumed with the answers while its context is below about 120 k, instead of a fresh run re-reading Figma. Before the owner batch the architect reads the section once shallowly to catch caption notes. This is an exception to item 9, which targets developers.
+19. **Architect procedure in a skill.** Workflow steps 0–2 and 4–5 moved from `AGENTS.md` to the architect project skill [`architect-workflow`](../../.claude/skills/architect-workflow/SKILL.md), which the main session reads before the first brief. Subagents no longer load it on every turn; `AGENTS.md` keeps the roster, tiers, developer and reviewer duties and the invariants. Rules repeated in several always-loaded files (execution rule, TDD cycle) keep their full text in `AGENTS.md` and a short pointer elsewhere.
+20. **UI spec register.** [`docs/ui-specs/README.md`](../ui-specs/README.md) lists which specs and IDs are in force and what superseded the rest; the architect maintains it and briefs name only IDs in force. The spec template in `figma-ui-spec` states shared values once per group to keep specs smaller.
+21. **Suite-wide test timeout.** `vitest.config.ts` sets `testTimeout: 20_000`: process-spawning tests exceeded the 5 s default under full-suite load, and per-test raises only moved the failure to the next test.
+
 ## Consequences
 
 - Tier S tasks skip the separate reviewer. The architect remains accountable for checking the diff and the tests; mis-tiering is the main risk, mitigated by the "higher tier when in doubt" rule and owner override.

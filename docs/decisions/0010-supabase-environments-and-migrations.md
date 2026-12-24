@@ -22,4 +22,4 @@ The owner must run substantial tests/install/build/backup/hosted work and report
 
 The database migration job precedes the frontend upload and blocks it on failure. The frontend job does not receive the production SQL credential. The hosted acceptance and opt-in remain separate from review of the workflow code.
 
-See [task, acceptance criteria and work packages](../supabase-environments-task.md) and [bounded issue #19 recovery](../operations/update-notification-recovery.md).
+See [task, acceptance criteria and work packages](../history/supabase-environments-task.md) and [bounded issue #19 recovery](../operations/update-notification-recovery.md).

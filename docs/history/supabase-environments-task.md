@@ -2,11 +2,11 @@
 
 Date: 2026-12-06. Branch: `chore/supabase-environments`, based on local `master` at `a902f160aed1d74421a020d0eef15b1dd046315c` (package version 0.2.1).
 
-Status. Issue #19 recovery is complete. The owner confirmed isolated Green for the Auth/profile and recipe-grant migrations. [Local replay and production schema comparison](verification/supabase-local-replay-2026-12-07.md) passed for the application objects covered by the manifest. The owner applied all four migrations to staging project `ysncsphnwaizkeilvcvp` and confirmed its migration list, [catalog fingerprint](operations/supabase-staging-schema-verification.md) and [staging Auth smoke check](operations/supabase-staging-auth-smoke.md). The stage delivery workflow passed on GitHub. Production history registration is complete. The owner chose [release-integrated production migration delivery](operations/supabase-production-promotion.md) after two manual preview runs failed during GitHub startup. Hosted acceptance of the new path is pending.
+Status. Issue #19 recovery is complete. The owner confirmed isolated Green for the Auth/profile and recipe-grant migrations. [Local replay and production schema comparison](../verification/supabase-local-replay-2026-12-07.md) passed for the application objects covered by the manifest. The owner applied all four migrations to staging project `ysncsphnwaizkeilvcvp` and confirmed its migration list, [catalog fingerprint](../operations/supabase-staging-schema-verification.md) and [staging Auth smoke check](../operations/supabase-staging-auth-smoke.md). The stage delivery workflow passed on GitHub. Production history registration is complete. The owner chose [release-integrated production migration delivery](../operations/supabase-production-promotion.md) after two manual preview runs failed during GitHub startup. Hosted acceptance of the new path is pending.
 
 ## Outcomes
 
-On 2026-12-07 the owner completed the issue #19 rollback. The [MCP post-check and initial baseline inventory](verification/supabase-post-rollback-inventory-2026-12-07.md) records the resulting schema and the observed Auth/profile prerequisites.
+On 2026-12-07 the owner completed the issue #19 rollback. The [MCP post-check and initial baseline inventory](../verification/supabase-post-rollback-inventory-2026-12-07.md) records the resulting schema and the observed Auth/profile prerequisites.
 
 1. Production contains real application data and is isolated from development/staging accounts and writes.
 2. A fresh isolated Supabase environment can be created from reviewed repository migrations, including application-owned Auth/profile prerequisites.
@@ -23,9 +23,9 @@ On 2026-12-07 the owner completed the issue #19 rollback. The [MCP post-check an
 - The recipe migration requires existing profiles and Auth helpers. There is no tracked Supabase CLI config, complete replayable Auth/profile baseline or pinned CLI dependency.
 - `verify.yml` runs application lint/tests/build with inert Vite values; it does not execute the separate PostgreSQL suites. `deploy.yml` selects an exact published revision and serializes production work. Its controller performs final stale/current-state checks immediately before Wrangler.
 - Historical architecture, roadmap and release evidence contains earlier pending statuses. Current remote state must be established independently; older statements about absent migration history are not today's facts.
-- A separate GPT-6.2 Sol Medium developer prepared [three isolated recovery checks](../tests/supabase-recovery/README.md). The architect reviewed the actual fixture, target guard, snapshot assertions and dependency-failure scenario and independently reran `node --check`. The owner subsequently reported one pass/two failures and explicitly confirmed both expected missing-recovery causes. Rollback implementation was authorized to the developer only after that verified Red. The owner then confirmed Green; developer/architect completed the refactor assessment without edits. Actual remote inspection/backup/recovery remains pending; see [preparation evidence](verification/supabase-environments-preparation-2026-12-06.md).
-- Owner follow-up: CLI 3.5.0, Supabase Free/no hosted backups, MCP authenticated according to the owner. Enabled MCP endpoint is locally confirmed, but the active task environment does not yet recognize that server. Owner selected restarting Codex and continuing this task. Pinned CLI dump flags were independently read from the cached executable; [private logical export instructions](operations/supabase-backup-preparation.md) are prepared. No dump or remote SQL was executed.
-- After restart still exposed no Supabase tools, the owner supplied [targeted SQL Editor catalog evidence](verification/update-notification-live-catalog-2026-12-06.md): PostgreSQL 17.12, the expected #19 feature objects/definitions, no migration-history relation, no reported external dependencies/body references, one acknowledgement row. The owner confirmed no feature frontend deployment. Full legacy baseline inventory and backup/recovery execution are still outstanding.
+- A separate GPT-6.2 Sol Medium developer prepared [three isolated recovery checks](../../tests/supabase-recovery/README.md). The architect reviewed the actual fixture, target guard, snapshot assertions and dependency-failure scenario and independently reran `node --check`. The owner subsequently reported one pass/two failures and explicitly confirmed both expected missing-recovery causes. Rollback implementation was authorized to the developer only after that verified Red. The owner then confirmed Green; developer/architect completed the refactor assessment without edits. Actual remote inspection/backup/recovery remains pending; see [preparation evidence](../verification/supabase-environments-preparation-2026-12-06.md).
+- Owner follow-up: CLI 3.5.0, Supabase Free/no hosted backups, MCP authenticated according to the owner. Enabled MCP endpoint is locally confirmed, but the active task environment does not yet recognize that server. Owner selected restarting Codex and continuing this task. Pinned CLI dump flags were independently read from the cached executable; [private logical export instructions](../operations/supabase-backup-preparation.md) are prepared. No dump or remote SQL was executed.
+- After restart still exposed no Supabase tools, the owner supplied [targeted SQL Editor catalog evidence](../verification/update-notification-live-catalog-2026-12-06.md): PostgreSQL 17.12, the expected #19 feature objects/definitions, no migration-history relation, no reported external dependencies/body references, one acknowledgement row. The owner confirmed no feature frontend deployment. Full legacy baseline inventory and backup/recovery execution are still outstanding.
 
 ## Scope and protected behavior
 
@@ -51,7 +51,7 @@ Vite embeds URL/publishable key during build: stage and production need separate
 
 ### P0 — Preserve deferred feature and prepare its reversal
 
-Preservation and targeted rollback are complete. The owner waived the backup for this rollback and executed the reviewed SQL. MCP confirmed removal of the three feature objects, the seven remaining tables and the absence of a migration history relation. The [recovery record](operations/update-notification-recovery.md) retains the isolated test and live catalog evidence.
+Preservation and targeted rollback are complete. The owner waived the backup for this rollback and executed the reviewed SQL. MCP confirmed removal of the three feature objects, the seven remaining tables and the absence of a migration history relation. The [recovery record](../operations/update-notification-recovery.md) retains the isolated test and live catalog evidence.
 
 Acceptance evidence covers the exact target and scope, isolated rollback Red/Green and the live catalog post-check. The owner accepted deletion of the one acknowledgement row without a recovery copy. Browser smoke checks and live row comparisons were outside the catalog verification.
 
@@ -75,7 +75,7 @@ Acceptance: clean local Supabase replay and upgrade from the recorded prior stat
 
 Extend exact-revision verification with ephemeral database replay/upgrade/security tests. PR jobs receive no production or staging administrative secrets. Reuse meaningful isolated PostgreSQL cases while adding actual Supabase Auth integration where the synthetic fixture is insufficient.
 
-The first CI increment is implemented on this branch. The reusable verification workflow runs baseline replay and recipe integration in an isolated PostgreSQL job after application verification. See [CI verification evidence](verification/supabase-database-ci-2026-12-07.md) for the Red/Green results and the pending hosted check.
+The first CI increment is implemented on this branch. The reusable verification workflow runs baseline replay and recipe integration in an isolated PostgreSQL job after application verification. See [CI verification evidence](../verification/supabase-database-ci-2026-12-07.md) for the Red/Green results and the pending hosted check.
 
 Acceptance: migration syntax/replay errors, changed applied files, unexpected history divergence and denied-operation regressions fail checks. Zero-test discovery is a failure. Order/time/state are reproducible, and test cleanup cannot target a hosted database. Workflow behavior itself follows Red/Green with API/process boundaries mocked; local tests do not prove hosted permissions.
 
@@ -83,7 +83,7 @@ Acceptance: migration syntax/replay errors, changed applied files, unexpected hi
 
 After successful exact-revision checks, a controlled workflow updates staging SQL, required functions and the separate frontend. Run API/browser checks using dedicated stage identities. Record source SHA, ordered migration names/checksums and test result. Test the selected release candidate specifically; a newer stage head is not evidence for an older candidate.
 
-The first increment covers staging SQL. The [activation runbook](operations/supabase-staging-automation.md) records the repository secret, opt-in variable and first hosted rehearsal. Shared runtime acceptance is recorded separately for each release candidate.
+The first increment covers staging SQL. The [activation runbook](../operations/supabase-staging-automation.md) records the repository secret, opt-in variable and first hosted rehearsal. Shared runtime acceptance is recorded separately for each release candidate.
 
 Acceptance: stage targets cannot resolve to production; errors stop subsequent stages; no production secrets in PR jobs/logs/artifacts; existing production client and candidate client both work with the migrated schema when compatibility is claimed. Stage deployment and acceptance results are separate records.
 
@@ -132,7 +132,7 @@ Before each behavioral package the developer defines exact focused baseline/Red/
 
 ## References
 
-- [Proposed ADR 0010](decisions/0010-supabase-environments-and-migrations.md)
+- [Proposed ADR 0010](../decisions/0010-supabase-environments-and-migrations.md)
 - [Supabase environments](https://supabase.com/docs/guides/deployment/managing-environments)
 - [Migration workflow/history](https://supabase.com/docs/guides/deployment/database-migrations)
 - [Project-scoped/read-only MCP](https://supabase.com/docs/guides/ai-tools/mcp)

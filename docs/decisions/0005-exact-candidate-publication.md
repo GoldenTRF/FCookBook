@@ -37,4 +37,4 @@ Postpublication artifact/deployment-record attachment requires mutable GitHub re
 - [Release Please action inputs](https://github.com/googleapis/release-please-action/tree/5c625bfb5d1ff62eadeeb3772007f7f66fdcf071)
 - [GitHub token-created workflow events](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 - [Cloudflare Builds settings source of truth](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
-- [Account setup and cutover](../github-cloudflare-setup.md)
+- [Account setup and cutover](../history/github-cloudflare-setup.md)

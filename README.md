@@ -27,21 +27,21 @@ React, strict TypeScript, Vite, React Router, Tailwind CSS, shadcn/ui and Radix,
 | `git diff --check` | Tracked-diff whitespace checks |
 | `npx wrangler deploy --dry-run --config wrangler.json` | Packaging check without deployment |
 
-Production deployment happens through the release workflow. It applies staging and then production migrations before deploying the retained artifact. This path requires owner-enabled repository flags, and the deployment fails while they are off. Production SQL activation is pending. `npx wrangler deploy` and any manual workflow run require explicit owner authorization. See the [release process](docs/release-process.md) and [GitHub/Cloudflare setup](docs/github-cloudflare-setup.md). The owner selected the target: a usable [v1.0.0 with authentication, administration and adding dishes without photos](docs/requirements.md#v100-release-boundary).
+Production deployment happens through the release workflow. It applies staging and then production migrations before deploying the retained artifact. This path requires owner-enabled repository flags, and the deployment fails while they are off. Production SQL activation is pending. `npx wrangler deploy` and any manual workflow run require explicit owner authorization. See the [release process](docs/release-process.md) and [GitHub/Cloudflare setup](docs/history/github-cloudflare-setup.md). The owner selected the target: a usable [v1.0.0 with authentication, administration and adding dishes without photos](docs/requirements.md#v100-release-boundary).
 
 ## Project knowledge
 
-- [Supabase environment separation and migration task](docs/supabase-environments-task.md) — staging has the verified migration chain. Current status is in the [roadmap](docs/roadmap.md).
+- [Supabase environment separation and migration task](docs/history/supabase-environments-task.md) — staging has the verified migration chain. Current status is in the [roadmap](docs/roadmap.md).
 - [Agent workflow, roster and mandatory TDD](AGENTS.md); role definitions and skills live in `.claude/agents/` and `.claude/skills/`
 - [Architecture and trust boundaries](docs/architecture.md)
 - [Approved requirements](docs/requirements.md)
 - [Recipe requirements (issue #11)](docs/recipe-feature-requirements.md)
-- [Ingredient management requirements](docs/ingredient-management-requirements.md)
+- [Ingredient management requirements](docs/history/ingredient-management-requirements.md)
 - [Roadmap and acceptance](docs/roadmap.md)
 - [Technical debt](docs/technical-debt.md)
 - [Administration setup, backend inventory and verification](docs/verification/admin-users-preparation-2026-12-04.md)
 - [Release policy and proposed process](docs/release-process.md)
 - [Architecture decisions](docs/decisions/README.md)
-- [Handover assessment and release-infrastructure task proposal](docs/release-infrastructure-plan.md)
+- [Handover assessment and release-infrastructure task proposal](docs/history/release-infrastructure-plan.md)
 
 Documentation updates are part of task completion. Russian user-facing text; English identifiers, documentation, delegated tasks and commit messages.
