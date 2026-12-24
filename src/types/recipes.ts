@@ -37,7 +37,26 @@ export interface RecipeListItem extends RecipeBase, RecipeCardFacts {}
 /** A recipe of the "My recipes" listing with the IDs of the caller's groups that contain it (unique, unordered). */
 export interface MyRecipeListItem extends RecipeListItem { group_ids: string[] }
 export interface Ingredient { id: string; name: string }
-export interface RecipeIngredient extends Ingredient { quantity: number; unit: string }
+/**
+ * An ingredient of a stored recipe as read (issue #147). The amount is optional: «по вкусу» has neither quantity nor
+ * unit; the database also allows a unit without a quantity, or neither without «по вкусу».
+ */
+export interface RecipeIngredient extends Ingredient {
+    quantity: number | null; unit: string | null;
+    /** The ingredient group (`Recipe.ingredient_groups`), or null when the ingredient is not grouped. */
+    group_id: string | null;
+    /** Free-text note shown under the name; '' when absent. */
+    note: string;
+    is_optional: boolean;
+    /** «по вкусу»; when true, quantity and unit are both null. */
+    is_to_taste: boolean;
+}
+/** A recipe step; an empty title means the step has no title. */
+export interface RecipeStep { id: string; title: string; body: string }
+/** An ingredient group of a recipe; the name may be ''. */
+export interface RecipeIngredientGroup { id: string; name: string }
+/** Facts of a recipe detail: the card facts without the ingredient count. */
+export type RecipeFacts = Omit<RecipeCardFacts, 'ingredient_count'>;
 export interface RecipeLink { url: string; label: string }
 export interface RecipeIngredientAmount { quantity: number; unit: string }
 /** Existing recipe ingredient by `id` (its stored name is kept) or a new ingredient by `name`; both carry an amount. */
@@ -46,7 +65,13 @@ export type RecipeIngredientSelection = ({ id: string } | { name: string }) & Re
 export interface RecipeGroup { id: string; name: string }
 /** A group of the current user with the number of its recipes the user can read (group management dialog). */
 export type RecipeGroupSummary = RecipeGroup & { recipe_count: number };
-export interface Recipe extends RecipeBase {
+export interface Recipe extends RecipeBase, RecipeFacts {
+    /** The creator's username; null when the creator was deleted (`created_by` is null). */
+    author_username: string | null;
+    /** Steps in their stored order. */
+    steps: RecipeStep[];
+    /** Ingredient groups in their stored order. */
+    ingredient_groups: RecipeIngredientGroup[];
     ingredients: RecipeIngredient[]; links: RecipeLink[];
     /** The current user's groups that contain the recipe, by group position; empty for everyone else. */
     groups: RecipeGroup[];

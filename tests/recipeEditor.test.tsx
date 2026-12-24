@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
 import { RecipeImageValidationError } from '../src/lib/recipe-image-processing';
-import { categories, ingredientId, makeMyRecipe, makeRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
+import { categories, ingredientId, makeIngredient, makeMyRecipe, makeRecipe, MockRecipePhotoSaveError, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
@@ -625,7 +625,7 @@ describe('create dish V2 ingredients', () => {
         expect(describedText(unitTrigger(1))).toEqual(['гр']);
     });
     it('UI-015 shows a stored unlisted unit as an extra option and saves it unchanged', async () => {
-        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 2, unit: 'ч\\л' }] }));
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [makeIngredient({ id: ingredientId, name: 'Мука', quantity: 2, unit: 'ч\\л' })] }));
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(unitTrigger(1).textContent).toBe('ч\\л'));
@@ -899,7 +899,7 @@ describe('create dish V2 validation and saving', () => {
     it('UI-008 UI-009 UI-039 keeps stored oversized values, blocks saving with every length message and focuses the first', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({
             title: 'Я'.repeat(51), description: 'Я'.repeat(1001),
-            ingredients: [{ id: ingredientId, name: 'Я'.repeat(31), quantity: 2, unit: 'шт' }],
+            ingredients: [makeIngredient({ id: ingredientId, name: 'Я'.repeat(31), quantity: 2, unit: 'шт' })],
             links: [{ url: 'https://example.test/pie', label: 'L'.repeat(60) }]
         }));
         open(editPath); const user = userEvent.setup();
@@ -1109,7 +1109,7 @@ describe('create dish V2 edit mode', () => {
         expect(await screen.findByRole('article', { name: 'Новый пирог' })).toBeTruthy();
     });
     it('UI-016 UI-027 shows a stored fraction in Russian format and saves a renamed row by name', async () => {
-        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1.5, unit: 'кг' }] }));
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [makeIngredient({ id: ingredientId, name: 'Мука', quantity: 1.5, unit: 'кг' })] }));
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(quantityInput(1).value).toBe('1,5'));
@@ -1424,7 +1424,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(quantityInput(1).selectionStart).toBe(0);
     });
     it('UI-039 UI-045 shows a stored quantity longer than 5 characters in full and saves it by the > 0 rule only', async () => {
-        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1234.5, unit: 'гр' }] }));
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [makeIngredient({ id: ingredientId, name: 'Мука', quantity: 1234.5, unit: 'гр' })] }));
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(quantityInput(1).value).toBe('1234,5'));
@@ -1438,7 +1438,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(screen.queryByText('Укажите количество больше нуля.')).toBeNull();
     });
     it('UI-039 UI-045 saves a stored over-length quantity shortened to a still over-length positive value', async () => {
-        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [{ id: ingredientId, name: 'Мука', quantity: 1234.56, unit: 'гр' }] }));
+        service.getRecipe.mockResolvedValue(makeRecipe({ ingredients: [makeIngredient({ id: ingredientId, name: 'Мука', quantity: 1234.56, unit: 'гр' })] }));
         open(editPath); const user = userEvent.setup();
         await editDialog();
         await waitFor(() => expect(quantityInput(1).value).toBe('1234,56'));

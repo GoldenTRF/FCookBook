@@ -16,18 +16,25 @@ export function PhotoPlaceholder() {
     </div>;
 }
 
-/** «Скрыт» over the photo of an unpublished recipe (UI-006); the text is the accessible content. */
-export function HiddenBadge() {
+const hiddenBadgePlacement = {
+    // Over the card photo (UI-006).
+    card: 'absolute top-2 left-2 bg-popover text-popover-foreground',
+    // In the recipe page author row (recipe-page-0-5-0 UI-017).
+    page: 'shrink-0 bg-muted text-muted-foreground'
+};
+/** «Скрыт» of an unpublished recipe; the text is the accessible content. */
+export function HiddenBadge({ placement = 'card', className }: { placement?: keyof typeof hiddenBadgePlacement; className?: string }) {
     return <span data-slot="recipe-card-hidden-badge"
-        className="absolute top-2 left-2 inline-flex h-5 items-center gap-1 rounded-(--radius-control) bg-popover px-1.5 text-xs font-medium text-popover-foreground">
+        className={cn('inline-flex h-5 items-center gap-1 rounded-(--radius-control) px-1.5 text-xs font-medium', hiddenBadgePlacement[placement], className)}>
         <EyeOff aria-hidden="true" className="size-3.5 text-icon" />Скрыт
     </span>;
 }
 
-const metaIconClass = 'size-3.5 shrink-0 text-icon';
-function MetaItem({ icon: Icon, children, className, slot }: { icon: LucideIcon; children: ReactNode; className?: string; slot?: string }) {
+const metaIconClass = { card: 'size-3.5 shrink-0 text-icon', page: 'size-4 shrink-0 text-icon' };
+type MetaSize = keyof typeof metaIconClass;
+function MetaItem({ icon: Icon, children, className, slot, size = 'card' }: { icon: LucideIcon; children: ReactNode; className?: string; slot?: string; size?: MetaSize }) {
     return <span data-slot={slot} className={cn('inline-flex items-center gap-1', className)}>
-        <Icon aria-hidden="true" className={metaIconClass} />{children}
+        <Icon aria-hidden="true" className={metaIconClass[size]} />{children}
     </span>;
 }
 
@@ -36,15 +43,24 @@ const difficultyLevels: Record<RecipeDifficulty, { word: string; filled: number;
     medium: { word: 'средне', filled: 2, colour: 'bg-warning' },
     hard: { word: 'сложно', filled: 3, colour: 'bg-destructive' }
 };
-/** Flame and three dots; the dots are read as «Сложность: …» (v2 UI-039). */
-function Difficulty({ value }: { value: RecipeDifficulty }) {
+/**
+ * Flame and three dots; the dots are read as «Сложность: …» (v2 UI-039). On the recipe page the word is visible after the
+ * dots (recipe-page-0-5-0 UI-013).
+ */
+function Difficulty({ value, size = 'card' }: { value: RecipeDifficulty; size?: MetaSize }) {
     const { word, filled, colour } = difficultyLevels[value];
-    return <MetaItem icon={Flame}>
+    return <MetaItem icon={Flame} size={size}>
         <span data-slot="recipe-card-difficulty-dots" aria-hidden="true" className="flex gap-[3px]">
             {[0, 1, 2].map(index => <span key={index} className={cn('size-1.5 rounded-full', index < filled ? colour : 'bg-accent-pressed')} />)}
         </span>
-        <span className="sr-only">Сложность: {word}</span>
+        {size === 'card' ? <span className="sr-only">Сложность: {word}</span>
+            : <><span className="sr-only">Сложность: </span><span className="ml-1">{word.charAt(0).toUpperCase() + word.slice(1)}</span></>}
     </MetaItem>;
+}
+function CookingTime({ minutes, size }: { minutes: number | null; size?: MetaSize }) {
+    return <MetaItem icon={Clock} size={size}>{minutes === null
+        ? <><span aria-hidden="true">--:--</span><span className="sr-only">Время приготовления не указано</span></>
+        : formatCookingTime(minutes)}</MetaItem>;
 }
 
 type CardFacts = Pick<RecipeListItem, 'cooking_time_minutes' | 'servings' | 'ingredient_count' | 'difficulty'>;
@@ -56,9 +72,7 @@ export function CardMeta({ facts }: { facts: CardFacts }) {
     const { cooking_time_minutes: time, servings, ingredient_count: ingredients, difficulty } = facts;
     return <div data-slot="recipe-card-meta" className="flex justify-between gap-3 text-xs text-muted-foreground">
         <div className="flex gap-3">
-            <MetaItem icon={Clock}>{time === null
-                ? <><span aria-hidden="true">--:--</span><span className="sr-only">Время приготовления не указано</span></>
-                : formatCookingTime(time)}</MetaItem>
+            <CookingTime minutes={time} />
             <MetaItem icon={Users}>{formatServings(servings)}</MetaItem>
         </div>
         <div className="flex gap-3">
@@ -68,6 +82,18 @@ export function CardMeta({ facts }: { facts: CardFacts }) {
             </MetaItem>}
             <Difficulty value={difficulty} />
         </div>
+    </div>;
+}
+
+/**
+ * The recipe page facts line under the title: time, the recipe's servings and difficulty with its word, always all three,
+ * centred and wrapping (recipe-page-0-5-0 UI-013).
+ */
+export function RecipeFactsLine({ facts }: { facts: Pick<RecipeListItem, 'cooking_time_minutes' | 'servings' | 'difficulty'> }) {
+    return <div data-slot="recipe-facts" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <CookingTime minutes={facts.cooking_time_minutes} size="page" />
+        <MetaItem icon={Users} size="page">{formatServings(facts.servings)}</MetaItem>
+        <Difficulty value={facts.difficulty} size="page" />
     </div>;
 }
 

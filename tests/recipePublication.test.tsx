@@ -6,7 +6,7 @@ import { recipeService } from '../src/services/recipes';
 import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred, makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
-import { recipeActionsLabel, recipeActionsTrigger } from './recipeActions';
+import { recipeActionsTrigger } from './recipeActions';
 
 // Spec: docs/ui-specs/recipe-context-menu-v2.md (frozen, issue #75), UI-019..UI-029; ADR 0016 "Client". Flows run
 // through the real application routes; the recipe service is the mocked boundary. jsdom has no layout or computed
@@ -30,13 +30,15 @@ const classes = (element: Element | null | undefined) => element?.getAttribute('
 const iconOf = (item: Element) => classes(item.querySelector('svg')).find(name => name.startsWith('lucide-') && name !== 'lucide-icon');
 const statusTexts = () => screen.queryAllByRole('status').map(region => region.textContent ?? '');
 const publishFailed = 'Не удалось опубликовать рецепт. Попробуйте ещё раз.';
-const withdrawFailed = 'Не удалось отозвать рецепт. Попробуйте ещё раз.';
+// recipe-page-0-5-0 UI-054 renames «Отозвать» to «Скрыть» on the recipe page, with its toast and failure texts.
+const withdrawFailed = 'Не удалось скрыть рецепт. Попробуйте ещё раз.';
+const backLink = (block: HTMLElement) => within(block).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ });
 
 async function openMenu(user: User, block: HTMLElement) {
     await user.click(recipeActionsTrigger(block));
     return screen.findByRole('menu');
 }
-async function choose(user: User, block: HTMLElement, name: 'Опубликовать' | 'Отозвать') {
+async function choose(user: User, block: HTMLElement, name: 'Опубликовать' | 'Скрыть') {
     const menu = await openMenu(user, block);
     await user.click(within(menu).getByRole('menuitem', { name }));
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -53,25 +55,22 @@ beforeEach(() => {
 });
 
 describe('item set, rights, label and icon (UI-019, UI-020, UI-021, UI-028, UI-029)', () => {
-    it('UI-019 UI-021 lists Изменить, Опубликовать with a globe, Удалить for an unpublished recipe', async () => {
+    it('UI-019 UI-021 recipe-page-0-5-0 UI-047 lists the publication item after Изменить for an unpublished recipe', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const menu = await openMenu(user, await page());
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.map(item => item.textContent)).toEqual(['Изменить', 'Опубликовать', 'Удалить']);
-        expect(iconOf(items[1])).toBe('lucide-globe');
-        expect(items[1].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        expect(classes(items[1].querySelector('svg'))).toContain('size-5');
-        expect(items[1].getAttribute('data-type')).toBe('default');
-        expect(classes(items[1])).toEqual(expect.arrayContaining(['text-foreground', 'focus:bg-background', 'min-h-11']));
-        expect(items[1].getAttribute('aria-disabled')).toBeNull();
-        expect(menu.querySelector('[role="separator"]')).toBeNull();
+        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Изменить', 'Опубликовать', 'Удалить']);
+        expect(iconOf(items[2])).toBe('lucide-eye');
+        expect(items[2].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        expect(items[2].getAttribute('data-type')).toBe('default');
+        expect(items[2].getAttribute('aria-disabled')).toBeNull();
     });
     it('UI-021 UI-028 reads Отозвать with a crossed-out globe for a published recipe; the name is the label', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ is_published: true }));
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const menu = await openMenu(user, await page());
-        const item = within(menu).getByRole('menuitem', { name: 'Отозвать' });
-        expect(iconOf(item)).toBe('lucide-globe-off');
+        const item = within(menu).getByRole('menuitem', { name: 'Скрыть' });
+        expect(iconOf(item)).toBe('lucide-eye-off');
         expect(within(menu).queryByRole('menuitem', { name: 'Опубликовать' })).toBeNull();
     });
     it('UI-020 shows the item to an approved administrator on another user\'s recipe', async () => {
@@ -80,17 +79,19 @@ describe('item set, rights, label and icon (UI-019, UI-020, UI-021, UI-028, UI-0
         const menu = await openMenu(user, await page());
         expect(within(menu).getByRole('menuitem', { name: 'Опубликовать' })).toBeTruthy();
     });
-    it('UI-020 offers no trigger and so no item to another approved user', async () => {
+    it('UI-020 offers no publication item to another approved user', async () => {
         open(`/recipes/${recipeId}`, memberAuth({ profile: makeProfile({ id: 'other' }) }));
-        await page();
-        expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
-        expect(screen.queryByRole('menuitem', { name: /Опубликовать|Отозвать/ })).toBeNull();
+        const user = userEvent.setup();
+        const menu = await openMenu(user, await page());
+        expect(within(menu).queryByRole('menuitem', { name: /Опубликовать|Скрыть/ })).toBeNull();
     });
-    it('UI-027 shows no status text on the recipe page or in either list', async () => {
+    // recipe-page-0-5-0 UI-017 supersedes UI-027 on the page: an unpublished recipe shows the «Скрыт» badge; a published
+    // card in the list shows none.
+    it('recipe-page-0-5-0 UI-017 shows «Скрыт» on the page of a hidden recipe and no status text in the list', async () => {
         const status = /Опубликован|Черновик|Приватн|Скрыт/;
         open(`/my-recipes/${recipeId}`);
-        expect((await page()).textContent).not.toMatch(status);
-        await userEvent.setup().click(screen.getByRole('button', { name: 'Назад' }));
+        expect((await page()).textContent).toContain('Скрыт');
+        await userEvent.setup().click(backLink(screen.getByRole('article')));
         await screen.findByRole('heading', { level: 1, name: 'Мои рецепты' });
         await screen.findByText('Пирог');
         expect(document.body.textContent).not.toMatch(status);
@@ -110,27 +111,27 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
         expect(service.getRecipe).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('alert')).toBeNull();
         const menu = await openMenu(user, block);
-        const item = within(menu).getByRole('menuitem', { name: 'Отозвать' });
-        expect(iconOf(item)).toBe('lucide-globe-off');
+        const item = within(menu).getByRole('menuitem', { name: 'Скрыть' });
+        expect(iconOf(item)).toBe('lucide-eye-off');
         expect(item.getAttribute('aria-disabled')).toBeNull();
     });
     it('UI-024 withdraws a published recipe with «Рецепт отозван» and flips back to Опубликовать', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ is_published: true }));
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page();
-        await choose(user, block, 'Отозвать');
+        await choose(user, block, 'Скрыть');
         expect(service.setRecipePublished).toHaveBeenCalledExactlyOnceWith(recipeId, false);
-        await waitFor(() => expect(statusTexts()).toContain('Рецепт отозван'));
+        await waitFor(() => expect(statusTexts()).toContain('Рецепт скрыт'));
         expect(location()).toBe(`/my-recipes/${recipeId}`);
         const menu = await openMenu(user, block);
-        expect(iconOf(within(menu).getByRole('menuitem', { name: 'Опубликовать' }))).toBe('lucide-globe');
+        expect(iconOf(within(menu).getByRole('menuitem', { name: 'Опубликовать' }))).toBe('lucide-eye');
     });
     it('UI-024 shows the stored status the request returned', async () => {
         service.setRecipePublished.mockResolvedValue(false);
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page();
         await choose(user, block, 'Опубликовать');
-        await waitFor(() => expect(statusTexts()).toContain('Рецепт отозван'));
+        await waitFor(() => expect(statusTexts()).toContain('Рецепт скрыт'));
         const menu = await openMenu(user, block);
         expect(within(menu).getByRole('menuitem', { name: 'Опубликовать' })).toBeTruthy();
     });
@@ -142,7 +143,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
         await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(1));
         await choose(user, block, 'Опубликовать');
         await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
-        await user.click(within(block).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(block));
         expect(await screen.findByRole('link', { name: /Пирог/ })).toBeTruthy();
     });
     it('UI-028 works by keyboard: Enter opens, ArrowDown reaches Опубликовать, Enter activates it', async () => {
@@ -151,6 +152,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
         trigger.focus();
         await user.keyboard('{Enter}');
         const menu = await screen.findByRole('menu');
+        // The disabled «Поделиться» is skipped: «Изменить» is focused first (owner, 2026-12-24).
         await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
         await user.keyboard('{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Опубликовать' }));
@@ -167,7 +169,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
         const block = await page();
         await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(1));
         await choose(user, block, 'Опубликовать');
-        await user.click(within(block).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(block));
         await screen.findByRole('heading', { level: 1, name: 'Все рецепты' });
         await act(async () => pending.resolve(true));
         await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
@@ -190,7 +192,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
             await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
             return { block, publish, save };
         }
-        async function expectItem(user: User, block: HTMLElement, name: 'Опубликовать' | 'Отозвать') {
+        async function expectItem(user: User, block: HTMLElement, name: 'Опубликовать' | 'Скрыть') {
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
             const menu = await openMenu(user, block);
             expect(within(menu).getByRole('menuitem', { name })).toBeTruthy();
@@ -201,7 +203,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
             await act(async () => save.resolve(makeRecipe({ is_published: false })));
             await act(async () => publish.resolve(true));
             await waitFor(() => expect(statusTexts()).toContain('Рецепт опубликован'));
-            await expectItem(user, block, 'Отозвать');
+            await expectItem(user, block, 'Скрыть');
         });
         it('keeps the publish result when the stale save resolves after it', async () => {
             open(`/recipes/${recipeId}`); const user = userEvent.setup();
@@ -209,7 +211,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
             await act(async () => publish.resolve(true));
             await act(async () => save.resolve(makeRecipe({ is_published: false })));
             await waitFor(() => expect(statusTexts()).toContain('Успешно сохранено'));
-            await expectItem(user, block, 'Отозвать');
+            await expectItem(user, block, 'Скрыть');
         });
     });
     it('UI-026 shows no failure message after leaving the page', async () => {
@@ -218,7 +220,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page();
         await choose(user, block, 'Опубликовать');
-        await user.click(within(block).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(block));
         await screen.findByRole('heading', { level: 1, name: 'Все рецепты' });
         await act(async () => pending.reject(new Error('late')));
         expect(screen.queryByRole('alert')).toBeNull();
@@ -237,7 +239,7 @@ describe('pending and failure (UI-023, UI-025, UI-029)', () => {
         const item = within(menu).getByRole('menuitem', { name: 'Опубликовать' });
         expect(item.getAttribute('aria-disabled')).toBe('true');
         expect(item.hasAttribute('data-disabled')).toBe(true);
-        expect(iconOf(item)).toBe('lucide-globe');
+        expect(iconOf(item)).toBe('lucide-eye');
         for (const name of ['Изменить', 'Удалить']) expect(within(menu).getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBeNull();
         await user.click(item);
         item.focus();
@@ -246,7 +248,7 @@ describe('pending and failure (UI-023, UI-025, UI-029)', () => {
         await act(async () => pending.resolve(true));
         await waitFor(() => expect(statusTexts()).toContain('Рецепт опубликован'));
     });
-    it('UI-025 shows the publish failure below the header row, keeps the item and clears the alert on the next attempt', async () => {
+    it('UI-025 shows the publish failure above the title, keeps the item and clears the alert on the next attempt', async () => {
         service.setRecipePublished.mockRejectedValueOnce(new Error('private 42501'));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page();
@@ -254,14 +256,13 @@ describe('pending and failure (UI-023, UI-025, UI-029)', () => {
         const alert = await within(block).findByRole('alert');
         expect(alert.textContent).toBe(publishFailed);
         expect(document.body.textContent).not.toContain('private 42501');
-        expect(classes(alert)).toEqual(expect.arrayContaining(['text-sm', 'text-destructive']));
+        // recipe-page-0-5-0 UI-055: the notice sits between the back link and the photo, above the title.
+        expect(classes(alert)).toEqual(expect.arrayContaining(['bg-destructive-soft']));
         expect(classes(alert).some(name => /#|\[rgb/.test(name))).toBe(false);
-        const row = recipeActionsTrigger(block).parentElement as HTMLElement;
         const heading = within(block).getByRole('heading', { level: 1 });
-        expect(row.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(row.contains(alert)).toBe(false);
+        expect(backLink(block).compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(alert.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(statusTexts().some(text => /Рецепт (опубликован|отозван)/.test(text))).toBe(false);
+        expect(statusTexts().some(text => /Рецепт (опубликован|скрыт)/.test(text))).toBe(false);
         const pending = deferred<boolean>();
         service.setRecipePublished.mockReturnValueOnce(pending.promise);
         const menu = await openMenu(user, block);
@@ -278,10 +279,10 @@ describe('pending and failure (UI-023, UI-025, UI-029)', () => {
         service.setRecipePublished.mockRejectedValue(new Error('x'));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page();
-        await choose(user, block, 'Отозвать');
+        await choose(user, block, 'Скрыть');
         expect((await within(block).findByRole('alert')).textContent).toBe(withdrawFailed);
         const menu = await openMenu(user, block);
-        expect(within(menu).getByRole('menuitem', { name: 'Отозвать' }).getAttribute('aria-disabled')).toBeNull();
+        expect(within(menu).getByRole('menuitem', { name: 'Скрыть' }).getAttribute('aria-disabled')).toBeNull();
     });
     it('UI-025 keeps the failure message when the edit dialog is opened', async () => {
         service.setRecipePublished.mockRejectedValue(new Error('x'));

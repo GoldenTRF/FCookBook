@@ -118,7 +118,7 @@ describe('publish/hide from the card (UI-032)', () => {
         await user.click(recipeActionsTrigger(page));
         await user.click(await screen.findByRole('menuitem', { name: 'Опубликовать' }));
         await toast('Рецепт опубликован');
-        await user.click(within(page).getByRole('button', { name: 'Назад' }));
+        await user.click(within(page).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
         expect(within(await cardLink()).queryByText('Скрыт')).toBeNull();
         await user.click(actionsOf());

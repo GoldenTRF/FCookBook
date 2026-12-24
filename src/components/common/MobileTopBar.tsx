@@ -9,44 +9,25 @@ import { BarIconButton } from './BarIconButton';
 import { MobileMenu } from './MobileMenu';
 import { NewsIndicator } from './NewsIndicator';
 import { withNewsIndicator } from './navigation';
+import { scrollToPageTop, subscribeToPage } from './page-scroll';
+import { readActiveRecipeSection, readRecipeSectionHeading, scrollToRecipeSection } from '@/components/recipes/recipe-sections';
 
-/** Height of the bar (UI-003); the recipe page block below `sm` assumes it (RecipeDetail.tsx, recipe-page UI-003). */
+/** Height of the bar (UI-003); the recipe page section line assumes it (recipe-sections.ts `topBarLine`). */
 const barHeight = 56;
 
-function subscribeToPage(onChange: () => void) {
-    window.addEventListener('scroll', onChange, { passive: true });
-    window.addEventListener('resize', onChange);
-    // The h1 text can arrive after loading or change with the route (UI-012). Content mutations are frequent, so they
-    // re-read the h1 at most once per animation frame.
-    let frame: number | null = null;
-    const onMutation = () => {
-        if (frame !== null) return;
-        frame = requestAnimationFrame(() => {
-            frame = null;
-            onChange();
-        });
-    };
-    const main = document.getElementById('main-content');
-    const observer = main ? new MutationObserver(onMutation) : null;
-    if (main) observer?.observe(main, { childList: true, subtree: true, characterData: true });
-    return () => {
-        window.removeEventListener('scroll', onChange);
-        window.removeEventListener('resize', onChange);
-        observer?.disconnect();
-        if (frame !== null) cancelAnimationFrame(frame);
-    };
-}
-
 // The heading whose text the scrolled bar shows and whose block the title button scrolls back to (top-bar-title-scroll
-// UI-005, UI-008): the first h1 in the content. Issue #147 extends this rule to recipe section headings.
+// UI-005, UI-008): the first h1 in the content.
 function findTitleHeading() {
     return document.querySelector<HTMLElement>('#main-content h1');
 }
 
 // UI-009: the text of the first h1 in the content once its bottom edge is at or above the bar's bottom edge, else null.
-// At the top of the page the content starts below the bar, so the h1 is never under it there.
+// At the top of the page the content starts below the bar, so the h1 is never under it there. On a recipe page an active
+// block (recipe-page-0-5-0 UI-061) shows its heading instead (UI-064).
 function readScrolledTitle() {
     if (window.scrollY <= 0) return null;
+    const section = readActiveRecipeSection(barHeight);
+    if (section && section !== 'about') return readRecipeSectionHeading(section);
     const heading = findTitleHeading();
     if (!heading || heading.getBoundingClientRect().bottom > barHeight) return null;
     return heading.textContent?.trim() || null;
@@ -56,12 +37,13 @@ function useScrolledTitle() {
     return useSyncExternalStore(subscribeToPage, readScrolledTitle);
 }
 
-// top-bar-title-scroll UI-005, UI-007, UI-008: the page h1 starts the first content block, so its block starts at the page
-// top. Focus goes to the heading without a scroll of its own, so it is not lost when the button gives way to the logo.
-function scrollToTitleHeading() {
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
-    findTitleHeading()?.focus({ preventScroll: true });
+// top-bar-title-scroll UI-005, UI-007, UI-008: back to the start of the shown heading's block: a recipe block's start to the
+// bar's bottom edge (recipe-page-0-5-0 UI-065), otherwise the page top, which the h1 starts. The block is read at the
+// moment of activation by the same rule as the shown title.
+function scrollToTitleBlock() {
+    const section = readActiveRecipeSection(barHeight);
+    if (section && section !== 'about') scrollToRecipeSection(section, barHeight);
+    else scrollToPageTop();
 }
 
 /**
@@ -91,7 +73,7 @@ export function MobileTopBar({ device, admin }: { device: 'phone' | 'tablet'; ad
     const brand = title === null
         ? <div className="flex min-w-0 flex-1"><AppLogo size="compact" /></div>
         // top-bar-title-scroll UI-001..UI-004: no hover or pressed look; the keyboard ring sits 2px outside the box (radius 7).
-        : <button type="button" aria-label={`Наверх: «${title}»`} onClick={scrollToTitleHeading}
+        : <button type="button" aria-label={`Наверх: «${title}»`} onClick={scrollToTitleBlock}
             className="h-11 min-w-0 flex-1 truncate rounded-[5px] text-left text-[17px]/6 font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {title}
         </button>;

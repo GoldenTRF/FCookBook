@@ -8,6 +8,8 @@ import { assertTestContainer, sql, uid, asUser, helpers, literal } from './suppo
 
 const container = process.env.INGREDIENT_COUNT_TEST_CONTAINER;
 const target = '20261224100000_recipe_ingredient_count.sql';
+// Issue #147 replaces get_recipe; its own suite (recipe-page-read) covers that, so the replay here stops before it.
+const pageRead = '20261225100000_recipe_page_read.sql';
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
 // legacy.sql accounts: 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected; 6 blocked member; 7 blocked admin.
@@ -71,7 +73,7 @@ before(() => {
     // Hosted Supabase grants EXECUTE on every new function in public to anon, authenticated and service_role.
     sql(container, 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;');
     // A missing target migration is an observable capability failure, never a missing file/import failure.
-    for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name >= target && name < pageRead)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
 });
 
 after(() => {

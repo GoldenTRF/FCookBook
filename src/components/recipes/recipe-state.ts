@@ -42,6 +42,9 @@ export function isSafeRecipeUrl(value: string) {
     try { const url = new URL(value); return url.protocol === 'http:' || url.protocol === 'https:'; } catch { return false; }
 }
 
+/** Only links that pass the safe-URL rule are displayable (recipe-page-0-5-0 UI-045, UI-046). */
+export const displayableLinks = <T extends { url: string }>(links: T[]) => links.filter(link => isSafeRecipeUrl(link.url));
+
 export function navigateRecipeOptions(event: KeyboardEvent<HTMLDivElement>) {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="option"]:not(:disabled)'));

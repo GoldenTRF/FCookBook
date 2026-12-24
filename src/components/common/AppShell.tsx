@@ -23,10 +23,10 @@ function ShellFrame({ admin }: { admin: boolean }) {
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
         {viewport === 'desktop' && <aside className="sticky top-0 hidden h-svh lg:block"><DesktopSidebar admin={admin} onAddRecipe={openCreateRecipe} /></aside>}
         <div className="min-w-0">
-            {/* Its height (56px) is assumed by the recipe page block below `sm` (RecipeDetail.tsx, recipe-page UI-003). */}
+            {/* Its height (56px) is the recipe page section line (recipe-sections.ts, recipe-page-0-5-0 UI-061). */}
             {viewport !== 'desktop' && <MobileTopBar key={viewport} device={viewport} admin={admin} />}
-            {/* app-shell-margins UI-001 and v2 UI-007: 16 / 24 / 32 on all sides, at most 1552 wide with the padding. RecipeDetail.tsx
-                cancels the `p-4` below `sm` (UI-005) and AccountPage.tsx builds on these values (UI-004); keep them in sync. */}
+            {/* app-shell-margins UI-001 and v2 UI-007: 16 / 24 / 32 on all sides, at most 1552 wide with the padding. The recipe page
+                columns (recipe-page-0-5-0 UI-003..UI-006) and AccountPage.tsx (UI-004) build on these values; keep them in sync. */}
             {/* UI-003 (mobile-bottom-bar UI-017): content ends above the bar and its raised button (56 + 10) with the 16px gap. */}
             <main id="main-content" tabIndex={-1} className={cn('mx-auto outline-none w-full max-w-[1552px] p-4 md:p-6 lg:p-8',
                 bottomBar && 'pb-[calc(82px+env(safe-area-inset-bottom))]')}><Outlet /></main>

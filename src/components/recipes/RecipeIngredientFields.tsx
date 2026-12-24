@@ -97,7 +97,7 @@ export function RecipeIngredientFields({ rows, onRowsChange, onRowEdited, error,
                         onPaste={event => pasteQuantity(event, row)} onKeyDown={addOnEnter}
                         aria-invalid={Boolean(rowError?.quantity)} aria-describedby={rowError?.quantity ? messages : undefined}
                         className={cn(fieldClass, 'w-[74px] shrink-0 sm:w-[98px]')} />
-                    <UnitSelect label={`Единица измерения ${position}`} value={row.unit} stored={row.stored?.unit}
+                    <UnitSelect label={`Единица измерения ${position}`} value={row.unit} stored={row.stored?.unit ?? undefined}
                         onChange={unit => update(row.key, { unit })} />
                     {removable && <button type="button" onClick={() => remove(row.key)}
                         aria-label={row.name.trim() ? `Удалить ингредиент «${row.name.trim()}»` : `Удалить ингредиент ${position}`}

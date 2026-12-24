@@ -28,6 +28,16 @@ function NavigationProbe({ onReady }: { onReady: (navigate: ReturnType<typeof us
     useEffect(() => { onReady(navigate); }, [navigate, onReady]);
     return null;
 }
+// recipe-page-0-5-0 UI-008, UI-009, UI-045: the back link «← Все рецепты» replaces «Назад»; each recipe link is named by its
+// title and «, откроется в новой вкладке».
+const backLink = (page: HTMLElement) => within(page).getByRole('link', { name: 'Все рецепты' });
+const newTab = (title: string) => `${title}, откроется в новой вкладке`;
+// The «О рецепте» part holds the description (recipe-page-0-5-0 UI-019, UI-071); it has no «Описание» heading any more.
+function aboutPart(page: HTMLElement) {
+    const about = page.querySelector<HTMLElement>('#about');
+    if (!about) throw new Error('The «О рецепте» part is not rendered');
+    return about;
+}
 function open(path = '/recipes', auth = memberAuth()) {
     let navigate: ReturnType<typeof useNavigate> | undefined;
     // The recipe pages live in the app shell, which provides the shared create dialog.
@@ -78,7 +88,7 @@ describe('recipe list and detail', () => {
         expect(within(dialog).getByText('Семейный рецепт')).toBeTruthy();
         expect(within(dialog).getByText('Десерт')).toBeTruthy();
         expect(within(dialog).getByText('Мука')).toBeTruthy();
-        expect(within(dialog).getByRole('link', { name: 'Рецепт бабушки' }).getAttribute('href')).toBe('https://example.test/pie');
+        expect(within(dialog).getByRole('link', { name: newTab('Рецепт бабушки') }).getAttribute('href')).toBe('https://example.test/pie');
         expect(service.listRecipes).toHaveBeenCalled();
     });
     it('still renders recipe detail when the last ingredient has been removed', async () => {
@@ -87,7 +97,7 @@ describe('recipe list and detail', () => {
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(within(dialog).getByText('Семейный рецепт')).toBeTruthy();
         expect(within(dialog).queryByText('Мука')).toBeNull();
-        expect(within(dialog).getByRole('link', { name: 'Рецепт бабушки' })).toBeTruthy();
+        expect(within(dialog).getByRole('link', { name: newTab('Рецепт бабушки') })).toBeTruthy();
         expect(screen.queryByRole('alert')).toBeNull();
     });
     it('uses a URL fallback and treats hostile labels as plain text with safe opener behavior', async () => {
@@ -96,8 +106,8 @@ describe('recipe list and detail', () => {
             { url: 'http://example.test/2', label: '' }
         ] })); open(`/recipes/${recipeId}`);
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        expect(within(dialog).getByRole('link', { name: '<img src=x onerror=alert(1)>' })).toBeTruthy();
-        expect(within(dialog).getByRole('link', { name: 'http://example.test/2' })).toBeTruthy();
+        expect(within(dialog).getByRole('link', { name: newTab('<img src=x onerror=alert(1)>') })).toBeTruthy();
+        expect(within(dialog).getByRole('link', { name: newTab('http://example.test/2') })).toBeTruthy();
         expect(dialog.querySelector('img')).toBeNull();
         for (const link of within(dialog).getAllByRole('link')) {
             if (link.getAttribute('target') === '_blank') expect(link.getAttribute('rel')).toMatch(/noopener|noreferrer/);
@@ -107,14 +117,14 @@ describe('recipe list and detail', () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ links: [{ url: 'javascript:alert(1)', label: 'Bad' }, { url: 'data:text/html,hi', label: 'Data' }] }));
         open(`/recipes/${recipeId}`);
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        expect(within(dialog).queryByRole('link', { name: 'Bad' })).toBeNull();
-        expect(within(dialog).queryByRole('link', { name: 'Data' })).toBeNull();
+        expect(within(dialog).queryByRole('link', { name: newTab('Bad') })).toBeNull();
+        expect(within(dialog).queryByRole('link', { name: newTab('Data') })).toBeNull();
     });
     // recipe-page UI-006 and UI-012: Escape no longer closes (no dialog); focus return is covered in recipePage.test.tsx.
-    it('returns from the recipe page via Назад to the list', async () => {
+    it('returns from the recipe page via the back link to the list', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(dialog));
         await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
         expect(screen.queryByRole('article')).toBeNull();
         expect(screen.getByRole('heading', { level: 1, name: 'Все рецепты' })).toBeTruthy();
@@ -130,19 +140,22 @@ describe('recipe list and detail', () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ created_by: creator }));
         open(`/recipes/${recipeId}`, memberAuth({ profile: makeProfile({ id, role, status }), isAdmin: role === 'admin', isApproved: status === 'approved' }));
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        // recipe-context-menu UI-004: the actions live in the header menu; without any permitted item there is no trigger.
-        // recipe-context-menu-v2 UI-019: the publication item (published fixture: «Отозвать») sits between them.
-        expect(Boolean(within(dialog).queryByRole('button', { name: recipeActionsLabel }))).toBe(allowed);
+        // recipe-page-0-5-0 UI-047: everyone gets ⋯ with «Поделиться»; the edit right adds Изменить, the publication item
+        // (published fixture: «Скрыть») and Удалить.
         expect(within(dialog).queryByRole('button', { name: /^(Удалить|Редактировать|Изменить)$/ })).toBeNull();
-        if (!allowed) return;
         await userEvent.setup().click(recipeActionsTrigger(dialog));
-        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Изменить', 'Отозвать', 'Удалить']);
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent))
+            .toEqual(allowed ? ['Поделиться', 'Изменить', 'Скрыть', 'Удалить'] : ['Поделиться']);
     });
     it('rechecks visible controls when profile approval is revoked', async () => {
+        const user = userEvent.setup();
         const { rerenderAuth } = open(`/recipes/${recipeId}`);
-        expect(await screen.findByRole('button', { name: recipeActionsLabel })).toBeTruthy();
+        await user.click(await screen.findByRole('button', { name: recipeActionsLabel }));
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toContain('Изменить');
+        await user.keyboard('{Escape}');
         rerenderAuth(memberAuth({ profile: makeProfile({ status: 'blocked' }), isApproved: false }));
-        await waitFor(() => expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull());
+        await user.click(await screen.findByRole('button', { name: recipeActionsLabel }));
+        await waitFor(async () => expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поделиться']));
     });
     it('opens a prefilled editor from the detail action', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
@@ -237,163 +250,10 @@ describe('recipe list and detail', () => {
     });
 });
 
-// Spec: docs/ui-specs/dish-detail-v2.md (frozen) for the card content; docs/ui-specs/recipe-page.md supersedes its
-// container (UI-001, UI-002, UI-005, UI-017). jsdom has no layout, so the checks below assert DOM order and the
-// documented variant hooks, not pixels.
-describe('recipe detail V2', () => {
-    async function openDetail(recipe = makeRecipe(), auth = memberAuth()) {
-        service.getRecipe.mockResolvedValue(recipe);
-        open(`/recipes/${recipeId}`, auth);
-        return screen.findByRole('article', { name: recipe.title });
-    }
-
-    it('UI-007 labels the description section "Описание" and drops the old label', async () => {
-        const dialog = await openDetail();
-        expect(within(dialog).getByRole('region', { name: 'Описание' })).toBeTruthy();
-        expect(within(dialog).getByRole('heading', { name: 'Описание' })).toBeTruthy();
-        expect(within(dialog).queryByText('Краткое описание')).toBeNull();
-    });
-    it('UI-007 keeps the empty description placeholder', async () => {
-        const dialog = await openDetail(makeRecipe({ description: '' }));
-        expect(within(dialog).getByText('Описание не добавлено')).toBeTruthy();
-    });
-    // recipe-groups UI-061 supersedes the UI-006 order for the viewer's own recipe: "Группы" follows "Описание".
-    // recipe-page UI-012 supersedes the heading levels: the title is the page h1, the sections are h2.
-    it('UI-006 recipe-page UI-012 stack sections in order with h2 headings below the h1 title', async () => {
-        const dialog = await openDetail();
-        const headings = within(dialog).getAllByRole('heading');
-        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
-        expect(headings.map(heading => heading.tagName)).toEqual(['H1', 'H2', 'H2', 'H2', 'H2', 'H2']);
-    });
-    it('UI-008 shows categories as a list of pills, not removable chips', async () => {
-        const dialog = await openDetail(makeRecipe({ categories: [categories[2], categories[5]] }));
-        const list = within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getByRole('list');
-        expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Салат', 'Десерт']);
-    });
-    // dish-detail-v3-ingredient-columns UI-019..UI-029 supersede the single "<quantity> <unit>" amount of UI-009.
-    const valueColumns = (row: HTMLElement) => {
-        const quantity = row.querySelector<HTMLElement>('[data-slot="ingredient-quantity"]');
-        const unit = row.querySelector<HTMLElement>('[data-slot="ingredient-unit"]');
-        if (!quantity || !unit) throw new Error('ingredient value columns not found');
-        return { quantity, unit };
-    };
-    const rowText = (row: HTMLElement) => (row.textContent ?? '').replace(/\s+/g, ' ').trim();
-    async function ingredientRows(ingredients: { id: string; name: string; quantity: number; unit: string }[]) {
-        const dialog = await openDetail(makeRecipe({ ingredients }));
-        const list = within(within(dialog).getByRole('region', { name: 'Ингредиенты' })).getByRole('list');
-        return within(list).getAllByRole('listitem');
-    }
-    it('UI-009 UI-019 UI-022 UI-023 shows quantity and unit in two separate columns', async () => {
-        const rows = await ingredientRows([
-            { id: 'i1', name: 'Мука', quantity: 250, unit: 'гр' },
-            { id: 'i2', name: 'Сахар', quantity: 0.5, unit: 'с/л' },
-            { id: 'i3', name: 'Соль', quantity: 1234.5, unit: 'ч\\л' },
-            { id: 'i4', name: 'Яйцо', quantity: 1, unit: 'шт' }
-        ]);
-        expect(rows).toHaveLength(4);
-        expect(within(rows[0]).getByText('Мука')).toBeTruthy();
-        expect(rows.map(row => [valueColumns(row).quantity.textContent, valueColumns(row).unit.textContent]))
-            .toEqual([['250', 'гр'], ['0,5', 'с/л'], ['1234,5', 'ч\\л'], ['1', 'шт']]);
-        expect(within(rows[0]).queryByText('250 гр')).toBeNull();
-        const { quantity, unit } = valueColumns(rows[0]);
-        expect(quantity.contains(unit) || unit.contains(quantity)).toBe(false);
-    });
-    it('UI-020 UI-021 UI-025 UI-026 UI-029 gives both columns a fixed 49px right-aligned one-line box with a 4px gap', async () => {
-        const rows = await ingredientRows([{ id: 'i1', name: 'Мука', quantity: 250, unit: 'гр' }]);
-        const { quantity, unit } = valueColumns(rows[0]);
-        for (const column of [quantity, unit]) {
-            expect(column.className.split(/\s+/)).toEqual(expect.arrayContaining(['w-[49px]', 'shrink-0', 'truncate', 'text-right']));
-            expect(column.className).not.toMatch(/(^|\s)(sm|md|lg):/);
-        }
-        const values = quantity.parentElement as HTMLElement;
-        expect(unit.parentElement).toBe(values);
-        expect(values.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'shrink-0', 'gap-1', 'text-muted-foreground']));
-        expect(values.parentElement).toBe(rows[0]);
-        expect(rows[0].className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'gap-2', 'pl-3', 'text-sm/5']));
-        expect(rows[0].className).not.toMatch(/(^|\s)(sm|md|lg):/);
-    });
-    it('UI-025 keeps a long value inside its column with the full text as title', async () => {
-        const rows = await ingredientRows([{ id: 'i1', name: 'Мука', quantity: 250, unit: 'столовая ложка' }]);
-        const { quantity, unit } = valueColumns(rows[0]);
-        expect(unit.textContent).toBe('столовая ложка');
-        expect(unit.getAttribute('title')).toBe('столовая ложка');
-        expect(quantity.getAttribute('title')).toBe('250');
-    });
-    it('UI-024 UI-028 keeps an empty unit column without title and reads the row as separate words', async () => {
-        const rows = await ingredientRows([
-            { id: 'i1', name: 'Паста', quantity: 250, unit: 'гр' },
-            { id: 'i2', name: 'Соль', quantity: 2, unit: '' }
-        ]);
-        const { quantity, unit } = valueColumns(rows[1]);
-        expect(quantity.textContent).toBe('2');
-        expect(unit.textContent).toBe('');
-        expect(unit.hasAttribute('title')).toBe(false);
-        expect(unit.className.split(/\s+/)).toContain('w-[49px]');
-        expect(rows.map(rowText)).toEqual(['Паста 250 гр', 'Соль 2']);
-    });
-    it('UI-003 uses the stock ghost hover for Назад', async () => {
-        const dialog = await openDetail();
-        const back = within(dialog).getByRole('button', { name: 'Назад' });
-        expect(back.className).not.toContain('hover:bg-transparent');
-        expect(back.className).not.toContain('hover:underline');
-        expect(back.className).toContain('-ml-2');
-    });
-    it('UI-009 renders an empty ingredient section without rows or placeholder text', async () => {
-        const dialog = await openDetail(makeRecipe({ ingredients: [] }));
-        const section = within(dialog).getByRole('region', { name: 'Ингредиенты' });
-        expect(within(section).queryAllByRole('listitem')).toHaveLength(0);
-        expect(section.textContent).toBe('Ингредиенты');
-    });
-    it('UI-010 shows links as underlined foreground text without a box and keeps the empty text', async () => {
-        const dialog = await openDetail();
-        const link = within(dialog).getByRole('link', { name: 'Рецепт бабушки' });
-        expect(link.className).toContain('underline');
-        expect(link.className).toContain('text-foreground');
-        expect(link.className).not.toMatch(/\bborder\b/);
-        expect(link.getAttribute('target')).toBe('_blank');
-        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    });
-    it('UI-010 shows "Ссылки не добавлены" when there are no links', async () => {
-        const dialog = await openDetail(makeRecipe({ links: [] }));
-        expect(within(dialog).getByText('Ссылки не добавлены')).toBeTruthy();
-    });
-    // dish-detail-v2 UI-005 (inner scroll) is superseded by recipe-page UI-007, tested in recipePage.test.tsx.
-    // UI-011..UI-013 (action bar, Удалить and Редактировать buttons) are superseded by recipe-context-menu UI-008, UI-010
-    // and UI-015: the menu items, their types and the absence of the bar are tested in recipeContextMenu.test.tsx.
-    // dish-detail-v2 UI-001/UI-002 (dialog container) are superseded by recipe-page UI-002/UI-003, tested in recipePage.test.tsx.
-    it('UI-015 recipe-page UI-014 keeps loading and not-found states inside the page block with Назад and no actions', async () => {
-        const pending = deferred<ReturnType<typeof makeRecipe> | null>(); service.getRecipe.mockReturnValue(pending.promise);
-        open(`/recipes/${recipeId}`);
-        const loading = await screen.findByRole('article', { name: 'Загрузка рецепта' });
-        expect(within(loading).getByRole('status').textContent).toBe('Загрузка рецепта…');
-        expect(within(loading).getByRole('button', { name: 'Назад' })).toBeTruthy();
-        await act(async () => pending.resolve(null));
-        const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
-        expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
-        expect(within(missing).getByRole('button', { name: 'Назад' })).toBeTruthy();
-        expect(within(missing).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
-    });
-    it('UI-015 shows the load error title and message with retry and no actions', async () => {
-        service.getRecipe.mockRejectedValue(new Error('x')); open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('article', { name: 'Ошибка загрузки рецепта' });
-        expect(within(dialog).getByRole('alert').textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
-        expect(within(dialog).getByRole('button', { name: 'Повторить' })).toBeTruthy();
-        expect(within(dialog).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
-    });
-    it('UI-014 keeps the confirmation title, description and V2 radius', async () => {
-        const dialog = await openDetail(); const user = userEvent.setup();
-        await chooseRecipeAction(user, dialog, 'Удалить');
-        const confirmation = await screen.findByRole('alertdialog', { name: 'Удалить «Пирог»?' });
-        expect(within(confirmation).getByText('Рецепт будет удалён, вы уверены?')).toBeTruthy();
-        expect(confirmation.className).toContain('rounded-3xl');
-    });
-    it('UI-003 and UI-004 keep Назад with a hidden chevron and a wrapping title', async () => {
-        const dialog = await openDetail(makeRecipe({ title: 'Очень'.repeat(30) }));
-        const back = within(dialog).getByRole('button', { name: 'Назад' });
-        expect(back.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        expect(within(dialog).getByRole('heading', { name: 'Очень'.repeat(30) }).className).toContain('break-words');
-    });
-});
+// docs/ui-specs/dish-detail-v2.md and dish-detail-v3-ingredient-columns.md no longer apply to the recipe page:
+// recipe-page-0-5-0 supersedes them (its "Supersedes" section). Their content now lives in tests/recipePageRedesign.test.tsx
+// (description UI-019, heading levels UI-071, dish types UI-043, links UI-045/UI-046, back link UI-008, states UI-068..UI-070,
+// confirmation UI-056), tests/recipeIngredients.test.tsx (rows UI-028..UI-032) and tests/recipePage.test.tsx (states).
 
 // Spec: docs/ui-specs/create-dish-v2-v3.md (frozen), UI-037 and UI-047..UI-049. jsdom has no layout, so spacing,
 // line wrapping and horizontal overflow are asserted as class contracts and need a browser check.
@@ -401,8 +261,7 @@ describe('recipe detail Markdown description', () => {
     async function openDescription(description: string) {
         service.getRecipe.mockResolvedValue(makeRecipe({ description }));
         open(`/recipes/${recipeId}`);
-        const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        return within(dialog).getByRole('region', { name: 'Описание' });
+        return aboutPart(await screen.findByRole('article', { name: 'Пирог' }));
     }
     const body = (section: HTMLElement) => section.querySelector<HTMLElement>('[data-slot="recipe-markdown"]');
     const requiredBody = (section: HTMLElement) => {
@@ -421,7 +280,7 @@ describe('recipe detail Markdown description', () => {
         expect(within(dialog).getByRole('heading', { name: title, level: 1 }).textContent).toBe(title);
         expect(dialog.querySelector('h1 strong, h1 b')).toBeNull();
         // recipe-page UI-004: the list is not rendered on the recipe page, so check the card after returning.
-        await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Назад' }));
+        await userEvent.setup().click(backLink(dialog));
         const card = await screen.findByText(title, { selector: 'a h2' });
         expect(card.querySelector('strong, b')).toBeNull();
     });
@@ -461,7 +320,7 @@ describe('recipe detail Markdown description', () => {
             expect(element.tagName).toBe('P');
             expect(element.className).toContain('font-bold');
         }
-        expect(within(section).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Описание']);
+        expect(within(requiredBody(section)).queryAllByRole('heading')).toHaveLength(0);
     });
     it('UI-047 labels footnotes in Russian for screen readers only, without a heading element', async () => {
         const section = await openDescription('Текст[^1]\n\n[^1]: Примечание');
@@ -469,7 +328,7 @@ describe('recipe detail Markdown description', () => {
         const label = within(section).getByText('Сноски');
         expect(classList(label)).toContain('sr-only');
         expect(label.tagName).toBe('P');
-        expect(within(section).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Описание']);
+        expect(within(requiredBody(section)).queryAllByRole('heading')).toHaveLength(0);
     });
     it('UI-047 keeps a single newline as a visible line break', async () => {
         const section = await openDescription('строка 1\nстрока 2');
@@ -478,9 +337,10 @@ describe('recipe detail Markdown description', () => {
         expect(paragraph.textContent).toBe('строка 1\nстрока 2');
         expect(requiredBody(section).className).toContain('[&_p]:whitespace-pre-line');
     });
-    it.each(['', '   \n  '])('UI-047 shows "Описание не добавлено" for the description %j', async description => {
+    // recipe-page-0-5-0 UI-019 supersedes the «Описание не добавлено» placeholder: an empty description shows nothing.
+    it.each(['', '   \n  '])('UI-047 recipe-page-0-5-0 UI-019 shows no description for %j', async description => {
         const section = await openDescription(description);
-        expect(within(section).getByText('Описание не добавлено')).toBeTruthy();
+        expect(within(section).queryByText('Описание не добавлено')).toBeNull();
         expect(body(section)).toBeNull();
     });
     it('UI-048 creates no raw HTML elements and no images', async () => {
@@ -500,12 +360,13 @@ describe('recipe detail Markdown description', () => {
             expect(within(section).queryByRole('link', { name })).toBeNull();
             expect(within(section).getByText(name)).toBeTruthy();
         }
-        for (const link of section.querySelectorAll('a')) expect(link.getAttribute('href')).toMatch(/^(https?:|mailto:)/);
+        for (const link of requiredBody(section).querySelectorAll('a')) expect(link.getAttribute('href')).toMatch(/^(https?:|mailto:)/);
     });
     it('UI-049 styles Markdown blocks with tokens, 8px gaps and inner horizontal scrolling (class contract)', async () => {
         const section = await openDescription('абзац\n\n`код`\n\n```\nблок\n```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
         const markdown = requiredBody(section);
-        expect(classList(markdown)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2', 'text-sm/[22.75px]', 'text-foreground',
+        // recipe-page-0-5-0 UI-019: 16/26 on mobile, 14/22.75 from 1024px on the recipe page.
+        expect(classList(markdown)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2', 'text-base/[26px]', 'lg:text-sm/[22.75px]', 'text-foreground',
             'break-words', 'min-w-0', '[&_ul]:list-disc', '[&_ol]:list-decimal', '[&_ul]:pl-5', '[&_ol]:pl-5',
             '[&_blockquote]:border-l-2', '[&_blockquote]:border-border', '[&_blockquote]:pl-3', '[&_blockquote]:text-muted-foreground',
             '[&_code]:bg-muted', '[&_code]:rounded-[5px]', '[&_code]:px-1', '[&_pre]:overflow-x-auto', '[&_pre]:px-3', '[&_pre]:py-2',
@@ -526,7 +387,7 @@ describe('recipe detail M-15 checkable task list', () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ description }));
         const rendered = open(`/recipes/${recipeId}`);
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        return { ...rendered, section: within(within(dialog).getByRole('region', { name: 'Описание' })) };
+        return { ...rendered, section: within(aboutPart(dialog)) };
     }
     const box = (section: BoundFunctions<typeof queries>, name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
     const states = (section: BoundFunctions<typeof queries>, names: string[]) => names.map(name => box(section, name).checked);
