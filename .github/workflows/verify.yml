@@ -96,6 +96,7 @@ jobs:
               node tests/recipes-db/run-dish-types.mjs --container "$container"
               node tests/recipes-db/run-recipe-schema.mjs --container "$container"
               node tests/recipes-db/run-ingredient-count.mjs --container "$container"
+              node tests/recipes-db/run-recipe-defaults.mjs --container "$container"
               exit 0
             fi
             sleep 1

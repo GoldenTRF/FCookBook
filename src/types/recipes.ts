@@ -16,14 +16,20 @@ export interface RecipeBase extends RecipeSummary {
     thumb_url: string | null;
 }
 export type RecipeDifficulty = 'easy' | 'medium' | 'hard';
-/** Card facts of a listed recipe (issue #138). Recipes saved before 0.5.0 have null time, servings and difficulty. */
+/**
+ * Card facts of a listed recipe (issues #138, #146). Servings and difficulty always have a value: the database defaults
+ * them to 1 and medium and backfilled recipes saved before 0.5.0. Only the cooking time can be absent.
+ */
 export interface RecipeCardFacts {
-    /** Cooking time in whole minutes (positive); null when not set. The editor stores 120 for «120+», shown as-is. */
+    /**
+     * Cooking time in whole minutes; null means «not specified». The database allows 1-10080 (7 days). The editor stores
+     * 120 for «120+», shown as-is.
+     */
     cooking_time_minutes: number | null;
-    /** Number of servings (positive); null when not set. */
-    servings: number | null;
-    /** null when not set. */
-    difficulty: RecipeDifficulty | null;
+    /** Number of servings, a whole number; always present (database default 1, allowed 1-100). */
+    servings: number;
+    /** Always present (database default medium). */
+    difficulty: RecipeDifficulty;
     /** Number of the recipe's ingredients, an integer >= 0; always present. */
     ingredient_count: number;
 }

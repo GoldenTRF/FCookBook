@@ -207,3 +207,18 @@ docker stop fcookbook-recipes-test-ingredient-count
 ```
 
 Expect 7 passing checks. In the same container the recipes (38), groups (9), images (6), publication (7), group management (9), dish types (11) and recipe schema (16) suites still pass. The recipe schema suite now snapshots existing functions right after its own migration, so later migrations do not count as changes there. CI runs it after the recipe schema suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261224100000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.
+
+## Recipe card fact defaults
+
+Migration `20261224110000_recipe_card_fact_defaults` (issue #146) makes servings and difficulty always present. It sets `recipes.servings` to 1 and `recipes.difficulty` to `medium` where they are `NULL`, adds `DEFAULT 1` and `DEFAULT 'medium'` and `NOT NULL` to both, and adds `CHECK (servings BETWEEN 1 AND 100)` and `CHECK (cooking_time_minutes BETWEEN 1 AND 10080)`. `cooking_time_minutes` stays nullable: `NULL` means «not specified». Only `NULL` is backfilled and `updated_at` is not touched. The migration locks `recipes` (`ACCESS EXCLUSIVE`) for its short duration. If an existing row has servings or a cooking time outside these ranges, the migration stops with `Issue #146: N recipe(s) have servings outside 1-100 or cooking_time_minutes outside 1-10080` (SQLSTATE `23514`) and changes nothing. Released clients never write these columns, so such rows are not expected; to check beforehand, count `servings NOT BETWEEN 1 AND 100 OR cooking_time_minutes NOT BETWEEN 1 AND 10080` in `public.recipes`. No function, policy or grant changes. The previous frontend keeps working: `save_recipe` inserts without these columns and gets the defaults, and the previous list reader accepts the non-null values.
+
+Rollout needs no manual step: `staging-migrations.yml` applies the migration to staging on the push to master, and the release `deploy.yml` promotes it to production before it deploys the frontend.
+
+```sh
+docker run --detach --rm --name fcookbook-recipes-test-recipe-defaults --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-recipe-defaults pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-recipe-defaults.mjs --container fcookbook-recipes-test-recipe-defaults
+docker stop fcookbook-recipes-test-recipe-defaults
+```
+
+Expect 9 passing checks. The suite replays every earlier migration, inserts recipes with `NULL`, set and partly set facts, shows that an out-of-range existing value stops the migration without changes, then applies it. In the same container the recipes (38), groups (9), images (6), publication (7), group management (9), dish types (11), recipe schema (16) and ingredient count (7) suites still pass. The recipe schema suite now stops its replay before this migration, because it checks the state that `20261223100000` leaves. CI runs the suite after the ingredient count suite in the database job of `verify.yml`. Apply it to the local stack with the same `cp`, `migration up` and `migration list` commands as in the first section, expect `20261224110000` in both columns, then run `NOTIFY pgrst, 'reload schema';`.

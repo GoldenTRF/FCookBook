@@ -36,7 +36,7 @@ const difficultyLevels: Record<RecipeDifficulty, { word: string; filled: number;
     medium: { word: 'средне', filled: 2, colour: 'bg-warning' },
     hard: { word: 'сложно', filled: 3, colour: 'bg-destructive' }
 };
-/** Flame and three dots; the dots are read as «Сложность: …» (UI-013). */
+/** Flame and three dots; the dots are read as «Сложность: …» (v2 UI-039). */
 function Difficulty({ value }: { value: RecipeDifficulty }) {
     const { word, filled, colour } = difficultyLevels[value];
     return <MetaItem icon={Flame}>
@@ -48,21 +48,25 @@ function Difficulty({ value }: { value: RecipeDifficulty }) {
 }
 
 type CardFacts = Pick<RecipeListItem, 'cooking_time_minutes' | 'servings' | 'ingredient_count' | 'difficulty'>;
-/** «time · servings» on the left, «ingredients · difficulty» on the right; absent values are left out (UI-009..UI-013). */
+/**
+ * «time · servings» on the left, «ingredients · difficulty» on the right; always rendered (recipe-card-0-5-0-v2.md
+ * UI-035..UI-039). An empty time shows «--:--» to the eye and is read as «Время приготовления не указано» (UI-037).
+ */
 export function CardMeta({ facts }: { facts: CardFacts }) {
     const { cooking_time_minutes: time, servings, ingredient_count: ingredients, difficulty } = facts;
-    if (time === null && servings === null && ingredients <= 0 && difficulty === null) return null;
     return <div data-slot="recipe-card-meta" className="flex justify-between gap-3 text-xs text-muted-foreground">
         <div className="flex gap-3">
-            {time !== null && <MetaItem icon={Clock}>{formatCookingTime(time)}</MetaItem>}
-            {servings !== null && <MetaItem icon={Users}>{formatServings(servings)}</MetaItem>}
+            <MetaItem icon={Clock}>{time === null
+                ? <><span aria-hidden="true">--:--</span><span className="sr-only">Время приготовления не указано</span></>
+                : formatCookingTime(time)}</MetaItem>
+            <MetaItem icon={Users}>{formatServings(servings)}</MetaItem>
         </div>
         <div className="flex gap-3">
             {/* The count leaves cards narrower than 320px (UI-012); the card is the query container. */}
             {ingredients > 0 && <MetaItem icon={Carrot} slot="recipe-card-ingredients" className="@max-[320px]:hidden">
                 <span aria-hidden="true">{ingredients} ингр.</span><span className="sr-only">{formatIngredientCount(ingredients)}</span>
             </MetaItem>}
-            {difficulty !== null && <Difficulty value={difficulty} />}
+            <Difficulty value={difficulty} />
         </div>
     </div>;
 }

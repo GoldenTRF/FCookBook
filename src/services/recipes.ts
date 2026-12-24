@@ -123,23 +123,29 @@ function malformedCardFacts(): never {
     throw new Error('Recipe card facts are malformed');
 }
 
-/** null stays null (not set); anything else must pass the check. A missing column is malformed. */
-function optionalFact<T>(value: unknown, isValid: (value: unknown) => value is T): T | null {
-    if (value === null) return null;
+/** The value must pass the check; null or a missing column is malformed. */
+function requiredFact<T>(value: unknown, isValid: (value: unknown) => value is T): T {
     return isValid(value) ? value : malformedCardFacts();
 }
 
+/** null stays null (not set); anything else must pass the check. A missing column is malformed. */
+function optionalFact<T>(value: unknown, isValid: (value: unknown) => value is T): T | null {
+    return value === null ? null : requiredFact(value, isValid);
+}
+
 /**
- * Card facts of one listed row (issue #138): time, servings and difficulty from the recipe columns, the ingredient
- * count from the computed field recipes.ingredient_count of the same select. Malformed values fail the whole listing.
+ * Card facts of one listed row (issues #138, #146): time, servings and difficulty from the recipe columns, the ingredient
+ * count from the computed field recipes.ingredient_count of the same select. Servings and difficulty are NOT NULL in the
+ * database; only the time may be null. Malformed values fail the whole listing. The upper bounds (servings 100, time
+ * 10080) are left to the database CHECKs, so a later widening of them does not break the listing of a released build.
  */
 function cardFactsOf(row: Partial<CardFactsColumns>): RecipeCardFacts {
     const count = row.ingredient_count;
     if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) malformedCardFacts();
     return {
         cooking_time_minutes: optionalFact(row.cooking_time_minutes, isPositiveInteger),
-        servings: optionalFact(row.servings, isPositiveInteger),
-        difficulty: optionalFact(row.difficulty, isDifficulty),
+        servings: requiredFact(row.servings, isPositiveInteger),
+        difficulty: requiredFact(row.difficulty, isDifficulty),
         ingredient_count: count
     };
 }

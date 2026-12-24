@@ -7,6 +7,8 @@ import { assertTestContainer, sql, uid, asUser, helpers, literal } from './suppo
 
 const container = process.env.RECIPE_SCHEMA_TEST_CONTAINER;
 const target = '20261223100000_recipe_redesign_schema.sql';
+// Issue #146 backfills and constrains the columns added here; its own suite (recipe-defaults) covers that state.
+const cardFactDefaults = '20261224110000_recipe_card_fact_defaults.sql';
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
 // legacy.sql accounts: 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected; 6 blocked member; 7 blocked admin.
@@ -82,7 +84,7 @@ before(() => {
     for (const name of migrations.filter(name => name === target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     // Snapshot right after the target, so later migrations that add functions (issue #138) do not count as changes here.
     untouchedAfter = sql(container, untouched);
-    for (const name of migrations.filter(name => name > target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name > target && name < cardFactDefaults)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
 });
 
 after(() => {

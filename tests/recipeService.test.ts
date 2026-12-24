@@ -30,8 +30,9 @@ function queryPages(pages: { data: unknown; count?: number | null; error: unknow
 const page = (data: unknown[], count: number | null = data.length) => ({ data, count, error: null });
 // Listing rows without photo columns read as recipes without a photo (ADR 0015).
 const noPhoto = { image_thumb_path: null, image_full_path: null, thumb_url: null };
-// Card facts of a recipe saved before 0.5.0 (issue #138): no time, servings or difficulty, no ingredients.
-const noFacts = { cooking_time_minutes: null, servings: null, difficulty: null, ingredient_count: 0 };
+// Card facts of a recipe saved before 0.5.0 (issues #138, #146): no time, the database defaults for servings (1) and
+// difficulty (medium), no ingredients.
+const noFacts = { cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0 };
 const LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,' +
     'cooking_time_minutes,servings,difficulty,ingredient_count,recipe_category_memberships(category:recipe_categories(id,name))';
 beforeEach(() => vi.resetAllMocks());
@@ -366,15 +367,17 @@ describe('recipe card facts (issue #138)', () => {
         expect((await recipeService.listRecipes())[0].difficulty).toBe(difficulty);
     });
     it('accepts the boundaries: one minute, one serving and no ingredients', async () => {
-        queryPages([page([{ ...base, cooking_time_minutes: 1, servings: 1, difficulty: null, ingredient_count: 0 }])]);
+        queryPages([page([{ ...base, cooking_time_minutes: 1, servings: 1, difficulty: 'easy', ingredient_count: 0 }])]);
         const [item] = await recipeService.listRecipes();
-        expect([item.cooking_time_minutes, item.servings, item.difficulty, item.ingredient_count]).toEqual([1, 1, null, 0]);
+        expect([item.cooking_time_minutes, item.servings, item.difficulty, item.ingredient_count]).toEqual([1, 1, 'easy', 0]);
     });
     it.each([
         ['a missing time', { cooking_time_minutes: undefined }], ['a zero time', { cooking_time_minutes: 0 }],
         ['a fractional time', { cooking_time_minutes: 1.5 }], ['a string time', { cooking_time_minutes: '20' }],
-        ['missing servings', { servings: undefined }], ['negative servings', { servings: -1 }], ['string servings', { servings: '4' }],
-        ['a missing difficulty', { difficulty: undefined }], ['an unknown difficulty', { difficulty: 'expert' }],
+        ['missing servings', { servings: undefined }], ['null servings', { servings: null }], ['zero servings', { servings: 0 }],
+        ['negative servings', { servings: -1 }], ['fractional servings', { servings: 1.5 }], ['string servings', { servings: '4' }],
+        ['a missing difficulty', { difficulty: undefined }], ['a null difficulty', { difficulty: null }],
+        ['an unknown difficulty', { difficulty: 'expert' }],
         ['a numeric difficulty', { difficulty: 1 }],
         ['a missing ingredient count', { ingredient_count: undefined }], ['a null ingredient count', { ingredient_count: null }],
         ['a negative ingredient count', { ingredient_count: -1 }], ['a fractional ingredient count', { ingredient_count: 0.5 }],

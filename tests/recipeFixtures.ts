@@ -17,7 +17,7 @@ export function makeRecipe(overrides: Partial<Recipe & RecipeCardFacts> = {}): R
         categories: [categories[5]], ingredients: [{ id: ingredientId, name: 'Мука', quantity: 250, unit: 'гр' }],
         links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [],
         image_thumb_path: null, image_full_path: null, thumb_url: null,
-        cooking_time_minutes: null, servings: null, difficulty: null, ingredient_count: 1, ...overrides };
+        cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 1, ...overrides };
 }
 
 /** A recipe usable both as a "My recipes" listing item and as its detail. */
