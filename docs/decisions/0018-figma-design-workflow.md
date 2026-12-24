@@ -58,3 +58,13 @@ Variant explorations get their own page so that the release page holds only chos
 - When the owner picks a variant, the chosen variant moves to the release design page (`<release>`) and its reusable components are created on `Design System`; every proposal for that element, the section included, is deleted.
 - This replaces the release page as the place for new variant explorations and supersedes, for new explorations, two points of the 2026-12-22 amendment: "variant explorations" as release-page material and "rejected variants stay on the release page". Existing explorations on `0.5.0` stay where they are.
 - Working rules live in the `figma-design` skill (File structure).
+
+## Amendment 2026-12-24 (owner-approved): Bridge-only tools and analyst budget (issue #152)
+
+`ui-spec-analyst` runs on large sections took up to 15 minutes and 250 Figma calls, mostly model time spent on a growing context. REST tools failed in every run because no `FIGMA_ACCESS_TOKEN` is configured, and the Bridge frame-tree tool was not granted.
+
+- Both Figma agents use only tools that work through the Desktop Bridge. REST-only tools are removed from their allowlists: `figma_get_file_data`, `figma_get_component_for_development`, `figma_get_styles`, `figma_get_design_system_kit`, `figma_get_component_image`, `figma_get_comments`, and for the analyst also `figma_get_library_component_by_key`. Node trees are read with `figma_get_component_for_development_deep`; screenshots use `figma_capture_screenshot` only (`figma_take_screenshot` is removed as a duplicate).
+- `figma-ui-spec` sets a tool map, the extraction order and a budget of about 60 Figma calls; when the budget is not enough, the analyst stops and returns a plan to the architect.
+- The architect's brief to the analyst lists every frame as `name — node id` (`AGENTS.md`, workflow step 0).
+- Splitting large sections into several analyst runs is not adopted; the next large spec is measured, and the question is revisited if a run still exceeds about 10 minutes.
+- Configuring a REST token stays out of scope. The vendored `generate-with-design-system` skill still mentions `figma_get_design_system_kit`; the role files win on conflict.
