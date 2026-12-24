@@ -5,6 +5,7 @@ import { AppRoutes } from '@/app/router';
 import { makeAuth, memberAuth, renderWithAuth } from './renderWithAuth';
 import { makeProfile, makeSession } from './authFixtures';
 import { recipeId } from './recipeFixtures';
+import { setViewport } from './viewport';
 
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
@@ -128,6 +129,18 @@ describe('complete application route structure', () => {
             expect(await screen.findByRole('table', { name: 'Пользователи' })).toBeTruthy();
             expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
         }
+    });
+    // top-bar-title-scroll UI-009: the top bar title moves focus to the first h1 in #main-content, so every in-shell
+    // page h1 is programmatically focusable, outside the Tab order and without a visible outline.
+    it.each([
+        ['/recipes', false], ['/my-recipes', false], ['/recipes/pie', false], ['/news', false], ['/account', false],
+        ['/random', false], ['/admin', true], ['/admin/users', true]
+    ])('top-bar-title-scroll UI-009 makes the first h1 in the content of %s focusable by script only', async (path, admin) => {
+        setViewport(390); // the account page exists below 1024 px only (account-page UI-001)
+        renderWithAuth(<AppRoutes />, admin ? memberAuth({ isAdmin: true, profile: makeProfile({ role: 'admin' }) }) : memberAuth(), path);
+        await screen.findAllByRole('heading', { level: 1 });
+        await waitFor(() => expect(document.querySelector('#main-content h1')?.getAttribute('tabindex')).toBe('-1'));
+        expect(document.querySelector('#main-content h1')?.getAttribute('class')?.split(/\s+/)).toContain('outline-none');
     });
     it.each([['/login', 'Вход'], ['/register', 'Создание аккаунта']])('provides the public page %s', (path, title) => {
         renderWithAuth(<AppRoutes />, makeAuth(), path);

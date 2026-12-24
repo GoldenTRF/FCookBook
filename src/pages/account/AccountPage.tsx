@@ -63,7 +63,7 @@ function SignOutBlock() {
  */
 export function AccountPage() {
     return <div className="flex flex-col gap-6 md:mx-auto md:mb-4 md:max-w-[min(720px,calc(100%-16px))]">
-        <h1 className="font-serif text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground">Аккаунт</h1>
+        <h1 tabIndex={-1} className="font-serif outline-none text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground">Аккаунт</h1>
         <ProfileBlock />
         <ThemeChoice />
         <SignOutBlock />

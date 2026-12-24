@@ -37,17 +37,31 @@ function subscribeToPage(onChange: () => void) {
     };
 }
 
+// The heading whose text the scrolled bar shows and whose block the title button scrolls back to (top-bar-title-scroll
+// UI-005, UI-008): the first h1 in the content. Issue #147 extends this rule to recipe section headings.
+function findTitleHeading() {
+    return document.querySelector<HTMLElement>('#main-content h1');
+}
+
 // UI-009: the text of the first h1 in the content once its bottom edge is at or above the bar's bottom edge, else null.
 // At the top of the page the content starts below the bar, so the h1 is never under it there.
 function readScrolledTitle() {
     if (window.scrollY <= 0) return null;
-    const heading = document.querySelector('#main-content h1');
+    const heading = findTitleHeading();
     if (!heading || heading.getBoundingClientRect().bottom > barHeight) return null;
     return heading.textContent?.trim() || null;
 }
 
 function useScrolledTitle() {
     return useSyncExternalStore(subscribeToPage, readScrolledTitle);
+}
+
+// top-bar-title-scroll UI-005, UI-007, UI-008: the page h1 starts the first content block, so its block starts at the page
+// top. Focus goes to the heading without a scroll of its own, so it is not lost when the button gives way to the logo.
+function scrollToTitleHeading() {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    findTitleHeading()?.focus({ preventScroll: true });
 }
 
 /**
@@ -76,7 +90,11 @@ export function MobileTopBar({ device, admin }: { device: 'phone' | 'tablet'; ad
     const phone = device === 'phone';
     const brand = title === null
         ? <div className="flex min-w-0 flex-1"><AppLogo size="compact" /></div>
-        : <p className="min-w-0 flex-1 truncate text-[17px]/6 font-semibold text-foreground">{title}</p>;
+        // top-bar-title-scroll UI-001..UI-004: no hover or pressed look; the keyboard ring sits 2px outside the box (radius 7).
+        : <button type="button" aria-label={`Наверх: «${title}»`} onClick={scrollToTitleHeading}
+            className="h-11 min-w-0 flex-1 truncate rounded-[5px] text-left text-[17px]/6 font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {title}
+        </button>;
     const menu = <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
             <BarIconButton ref={menuTrigger} icon={Menu} aria-label={hasNews ? withNewsIndicator('Открыть меню') : 'Открыть меню'}>
