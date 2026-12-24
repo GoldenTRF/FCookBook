@@ -9,7 +9,7 @@ import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
-// Spec: docs/ui-specs/recipe-card-0-5-0.md (frozen, issue #138). jsdom has no layout, media queries or container queries,
+// Spec: docs/ui-specs/recipe-card-0-5-0.md (frozen, issue #138) and recipe-card-0-5-0-v2.md (frozen, issue #146: UI-035..UI-040). jsdom has no layout, media queries or container queries,
 // so sizes, positions, colours, hover and touch rules are asserted as class contracts; pixels need a browser check.
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
 const thumbService = vi.mocked(getThumbUrl);
@@ -106,7 +106,7 @@ describe('photo, placeholder and «Скрыт» badge (UI-004, UI-005, UI-006)',
     });
 });
 
-describe('card body (UI-007, UI-008, UI-009, UI-012, UI-013, UI-014)', () => {
+describe('card body (UI-007, UI-008, UI-012, UI-014, UI-035..UI-039)', () => {
     const allFacts = { cooking_time_minutes: 90, servings: 4, ingredient_count: 12, difficulty: 'medium' } as const;
     it('UI-007 stacks title, meta and categories 8px apart with 12/16/16/16 padding', () => {
         const { link } = renderCard({ ...allFacts });
@@ -114,10 +114,20 @@ describe('card body (UI-007, UI-008, UI-009, UI-012, UI-013, UI-014)', () => {
         expect(classes(body)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-2', 'pt-3', 'px-4', 'pb-4']));
         expect(body?.querySelector('[data-slot="recipe-card-meta"]')).toBeTruthy();
     });
-    it('UI-007 UI-009 renders neither the meta row nor the category row without values', () => {
-        const { link } = renderCard({ categories: [], ingredient_count: 0 });
-        expect(link.querySelector('[data-slot="recipe-card-meta"]')).toBeNull();
+    it('UI-035 always renders the meta row and omits only the category row without categories', () => {
+        const { link } = renderCard({ categories: [], cooking_time_minutes: null, ingredient_count: 0 });
+        const meta = link.querySelector('[data-slot="recipe-card-meta"]');
+        expect(meta).toBeTruthy();
+        expect(meta?.querySelector('svg.lucide-users')).toBeTruthy();
+        expect(within(link).getByText('Сложность: средне')).toBeTruthy();
         expect(within(link).queryByRole('list')).toBeNull();
+    });
+    it('UI-035 renders title, meta and category rows for a recipe with categories', () => {
+        const { link } = renderCard({ categories: [categories[2]], cooking_time_minutes: null, ingredient_count: 0 });
+        const body = link.querySelector('[data-slot="recipe-card-body"]');
+        expect(within(body as HTMLElement).getByRole('heading', { level: 2 })).toBeTruthy();
+        expect(body?.querySelector('[data-slot="recipe-card-meta"]')).toBeTruthy();
+        expect(within(body as HTMLElement).getByRole('list')).toBeTruthy();
     });
     it('UI-008 clamps the title to two lines in text-lg semibold without a title attribute', () => {
         const title = 'Очень длинное название рецепта, которое не помещается в две строки карточки и обрезается многоточием';
@@ -128,7 +138,7 @@ describe('card body (UI-007, UI-008, UI-009, UI-012, UI-013, UI-014)', () => {
         expect(classes(heading)).toEqual(expect.arrayContaining(['line-clamp-2', 'text-lg', 'font-semibold', 'leading-6',
             'text-card-foreground', 'wrap-anywhere']));
     });
-    it('UI-009 UI-010 UI-011 UI-012 shows time and servings on the left, ingredients and difficulty on the right', () => {
+    it('UI-036 UI-037 UI-038 UI-012 shows time and servings on the left, ingredients and difficulty on the right', () => {
         const { link } = renderCard({ ...allFacts });
         const meta = link.querySelector('[data-slot="recipe-card-meta"]');
         expect(classes(meta)).toEqual(expect.arrayContaining(['flex', 'justify-between', 'text-xs', 'text-muted-foreground']));
@@ -143,14 +153,40 @@ describe('card body (UI-007, UI-008, UI-009, UI-012, UI-013, UI-014)', () => {
             expect(classes(icon)).toEqual(expect.arrayContaining(['size-3.5', 'text-icon']));
         }
     });
-    it('UI-009 omits an absent value together with its icon', () => {
-        const { link } = renderCard({ servings: 2, ingredient_count: 0 });
+    it('UI-036 UI-037 shows the clock with «--:--» for an empty time, servings and difficulty, and no carrot at 0 ingredients', () => {
+        const { link } = renderCard({ cooking_time_minutes: null, servings: 2, ingredient_count: 0, difficulty: 'hard' });
         const meta = link.querySelector('[data-slot="recipe-card-meta"]');
-        expect(meta?.textContent).toBe('2 порции');
-        expect(meta?.querySelector('svg.lucide-clock')).toBeNull();
+        const [start, end] = Array.from(meta?.children ?? []);
+        const clock = start.querySelector('svg.lucide-clock');
+        expect(clock?.getAttribute('aria-hidden')).toBe('true');
+        expect(classes(clock)).toEqual(expect.arrayContaining(['size-3.5', 'text-icon']));
+        expect(start.querySelector('svg.lucide-users')).toBeTruthy();
+        expect(within(start as HTMLElement).getByText('2 порции')).toBeTruthy();
+        expect(end.querySelector('svg.lucide-flame')).toBeTruthy();
+        expect(within(end as HTMLElement).getByText('Сложность: сложно')).toBeTruthy();
         expect(meta?.querySelector('svg.lucide-carrot')).toBeNull();
-        expect(meta?.querySelector('svg.lucide-flame')).toBeNull();
     });
+    it('UI-037 hides the visible «--:--» from assistive technology and reads «Время приготовления не указано»', () => {
+        const { link } = renderCard({ cooking_time_minutes: null });
+        const placeholder = within(link).getByText('--:--');
+        expect(placeholder.getAttribute('aria-hidden')).toBe('true');
+        expect(classes(within(link).getByText('Время приготовления не указано'))).toContain('sr-only');
+        // Every node that carries «--:--» sits inside an aria-hidden element.
+        const visibleToAt = within(link).getAllByText(/--:--/).filter(node => !node.closest('[aria-hidden="true"]'));
+        expect(visibleToAt).toEqual([]);
+    });
+    it.each([[20, '20 мин'], [60, '1 ч'], [90, '1 ч 30 мин'], [120, '2 ч']])('UI-037 shows a %i-minute time as «%s» next to the clock', (minutes, text) => {
+        const { link } = renderCard({ cooking_time_minutes: minutes });
+        const item = within(link).getByText(text);
+        expect(item.querySelector('svg.lucide-clock')).toBeTruthy();
+        expect(within(link).queryByText('--:--')).toBeNull();
+        expect(within(link).queryByText('Время приготовления не указано')).toBeNull();
+    });
+    it.each([[1, '1 порция'], [2, '2 порции'], [5, '5 порций'], [11, '11 порций'], [21, '21 порция'], [22, '22 порции']])(
+        'UI-038 always shows %i servings as «%s» with the users icon', (servings, text) => {
+            const { link } = renderCard({ servings });
+            expect(within(link).getByText(text).querySelector('svg.lucide-users')).toBeTruthy();
+        });
     it('UI-012 shows «N ингр.» to the eye, reads «N ингредиентов» and hides the count on cards narrower than 320px', () => {
         const { link } = renderCard({ ingredient_count: 12 });
         const visual = within(link).getByText('12 ингр.');
@@ -166,8 +202,9 @@ describe('card body (UI-007, UI-008, UI-009, UI-012, UI-013, UI-014)', () => {
         ['easy', 'легко', ['bg-primary', 'bg-accent-pressed', 'bg-accent-pressed']],
         ['medium', 'средне', ['bg-warning', 'bg-warning', 'bg-accent-pressed']],
         ['hard', 'сложно', ['bg-destructive', 'bg-destructive', 'bg-destructive']]
-    ] as const)('UI-013 shows %s difficulty as dots with the text «Сложность: %s»', (difficulty, word, dots) => {
+    ] as const)('UI-039 shows %s difficulty as a flame and dots with the text «Сложность: %s»', (difficulty, word, dots) => {
         const { link } = renderCard({ difficulty });
+        expect(within(link).getByText(`Сложность: ${word}`).parentElement?.querySelector('svg.lucide-flame')?.getAttribute('aria-hidden')).toBe('true');
         const text = within(link).getByText(`Сложность: ${word}`);
         expect(classes(text)).toContain('sr-only');
         const shown = link.querySelector('[data-slot="recipe-card-difficulty-dots"]');
@@ -175,11 +212,6 @@ describe('card body (UI-007, UI-008, UI-009, UI-012, UI-013, UI-014)', () => {
         const dotNodes = Array.from(shown?.children ?? []);
         expect(dotNodes.map(dot => classes(dot).find(name => name.startsWith('bg-')))).toEqual(dots);
         for (const dot of dotNodes) expect(classes(dot)).toEqual(expect.arrayContaining(['size-1.5', 'rounded-full']));
-    });
-    it('UI-013 renders no difficulty without a value', () => {
-        const { link } = renderCard({ difficulty: null });
-        expect(link.querySelector('svg.lucide-flame')).toBeNull();
-        expect(within(link).queryByText(/Сложность/)).toBeNull();
     });
     it('UI-014 shows two chips and «+3» for five categories, describing the link with all five names', () => {
         const five = categories.slice(0, 5);
