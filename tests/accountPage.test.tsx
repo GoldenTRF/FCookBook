@@ -92,8 +92,10 @@ describe('account page frame and layout (account-page)', () => {
     it('UI-005 UI-006 UI-007 UI-008 lays out one column on the page background, 24px apart', () => {
         openAccount(390);
         expect(classes(column()).some(name => /(^|:)bg-/.test(name))).toBe(false);
-        expect(classes(column())).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-6', '-mx-1', '-mt-1', 'sm:-mx-4', 'sm:-mt-4',
-            'md:mx-auto', 'md:-mt-2', 'md:mb-2', 'md:max-w-[720px]']));
+        // app-shell-margins UI-004: main pads 16 / 24, so only the tablet column width and its 40px bottom need classes.
+        expect(classes(column())).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-6', 'md:mx-auto', 'md:mb-4',
+            'md:max-w-[min(720px,calc(100%-16px))]']));
+        expect(classes(column()).some(name => /^(sm:|md:)?-m[xytb]?-/.test(name))).toBe(false);
         const [title, profile, theme, signOut, version] = [...column().children];
         expect(title).toBe(heading());
         expect(within(profile as HTMLElement).getByText('marina')).toBeTruthy();

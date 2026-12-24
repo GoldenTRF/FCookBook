@@ -25,10 +25,11 @@ function ShellFrame({ admin }: { admin: boolean }) {
         <div className="min-w-0">
             {/* Its height (56px) is assumed by the recipe page block below `sm` (RecipeDetail.tsx, recipe-page UI-003). */}
             {viewport !== 'desktop' && <MobileTopBar key={viewport} device={viewport} admin={admin} />}
-            {/* RecipeDetail.tsx cancels the `p-5` below `sm` to sit edge to edge (recipe-page UI-003); keep them in sync. */}
-            {/* mobile-bottom-bar UI-017: content ends above the bar and its raised button (56 + 10) with the usual 20px gap. */}
-            <main id="main-content" tabIndex={-1} className={cn('mx-auto outline-none w-full max-w-6xl p-5 sm:p-8 lg:p-10 xl:p-12',
-                bottomBar && 'pb-[calc(86px+env(safe-area-inset-bottom))] sm:pb-[calc(86px+env(safe-area-inset-bottom))]')}><Outlet /></main>
+            {/* app-shell-margins UI-001 and v2 UI-007: 16 / 24 / 32 on all sides, at most 1552 wide with the padding. RecipeDetail.tsx
+                cancels the `p-4` below `sm` (UI-005) and AccountPage.tsx builds on these values (UI-004); keep them in sync. */}
+            {/* UI-003 (mobile-bottom-bar UI-017): content ends above the bar and its raised button (56 + 10) with the 16px gap. */}
+            <main id="main-content" tabIndex={-1} className={cn('mx-auto outline-none w-full max-w-[1552px] p-4 md:p-6 lg:p-8',
+                bottomBar && 'pb-[calc(82px+env(safe-area-inset-bottom))]')}><Outlet /></main>
         </div>
         {bottomBar && <MobileBottomBar />}
     </div>;

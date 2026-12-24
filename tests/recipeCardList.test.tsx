@@ -46,12 +46,15 @@ beforeEach(() => {
     service.listGroups.mockResolvedValue([]);
 });
 
+// recipe-card-0-5-0 UI-001 with app-shell-margins-v2 UI-008 (owner, 2026-12-24): at most 4 columns, the 4th from 1600px.
 describe('recipe card grid (UI-001)', () => {
-    it.each(scopes)('UI-001 lays the %s cards out in 1, 2 (from 768px) and 3 (from 1280px) equal columns with 16/24px gaps', async list => {
+    it.each(scopes)('UI-001 UI-008 lays the %s cards out in 1, 2 (from 768px), 3 (from 1280px) and 4 (from 1600px) equal columns with 16/24px gaps', async list => {
         open(list);
         const card = (await cardLink()).parentElement;
         const grid = card?.parentElement ?? null;
-        expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'gap-4', 'md:grid-cols-2', 'md:gap-6', 'xl:grid-cols-3']));
+        expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'gap-4', 'md:grid-cols-2', 'md:gap-6', 'xl:grid-cols-3',
+            'min-[100rem]:grid-cols-4']));
+        expect(classes(grid).some(name => /grid-cols-([5-9]|\d\d)$/.test(name))).toBe(false);
         expect(classes(grid).some(name => name.startsWith('@min-'))).toBe(false);
     });
 });

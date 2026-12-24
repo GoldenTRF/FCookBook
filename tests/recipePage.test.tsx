@@ -418,7 +418,7 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
         open(`/recipes/${recipeId}`);
         const block = await page('Пирог');
         const list = classes(block);
-        expect(list).toEqual(expect.arrayContaining(['bg-card', 'text-card-foreground', '-m-5', 'sm:m-0', 'sm:rounded-3xl', 'sm:border']));
+        expect(list).toEqual(expect.arrayContaining(['bg-card', 'text-card-foreground', '-m-4', 'sm:m-0', 'sm:rounded-3xl', 'sm:border']));
         expect(list.some(name => /^(sm:)?(shadow|fixed|max-w-|max-h-)/.test(name))).toBe(false);
         expect(list.some(name => /^(sm:)?(rounded|border)$/.test(name) && !name.startsWith('sm:'))).toBe(false);
         expect(block.outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:bg|text|border)-(?:red|blue|green|gray|slate|zinc|neutral|stone|amber|orange|yellow|white|black)(?:-\d|\b)/i);
@@ -436,7 +436,7 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
         const block = await page('Пирог');
         expect(screen.getByRole('banner').nextElementSibling?.contains(block)).toBe(true);
         expect(classes(screen.getByRole('banner'))).toContain('h-14');
-        expect(classes(block)).toEqual(expect.arrayContaining(['-m-5', 'min-h-[calc(100svh-56px)]', 'sm:m-0', 'sm:min-h-0']));
+        expect(classes(block)).toEqual(expect.arrayContaining(['-m-4', 'min-h-[calc(100svh-56px)]', 'sm:m-0', 'sm:min-h-0']));
         expect(classes(block).some(name => name.includes('69px'))).toBe(false);
     });
     // mobile-top-bar-sheet UI-012: after the recipe loads and its h1 passes under the bar, the bar shows the recipe name.
