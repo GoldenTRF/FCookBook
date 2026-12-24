@@ -184,7 +184,7 @@ describe('database verification', () => {
     it.each([
         { failure: 'none', status: 0, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
-            'recipe-schema', 'ingredient-count', 'recipe-defaults', 'stop'
+            'recipe-schema', 'ingredient-count', 'recipe-defaults', 'recipe-page-read', 'stop'
         ] },
         { failure: 'create', status: 21, events: ['create'] },
         { failure: 'readiness', status: 1, events: ['create', 'ready', 'stop'] },
@@ -212,6 +212,10 @@ describe('database verification', () => {
         { failure: 'recipe-defaults', status: 31, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
             'recipe-schema', 'ingredient-count', 'recipe-defaults', 'stop'
+        ] },
+        { failure: 'recipe-page-read', status: 32, events: [
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
+            'recipe-schema', 'ingredient-count', 'recipe-defaults', 'recipe-page-read', 'stop'
         ] }
     ])('runs isolated suites and cleans up after $failure', ({ failure, status, events }) => {
         const run = steps('verify', 'database').find(step => step.id === 'verify-database')?.run;
@@ -304,6 +308,10 @@ case "$*" in
     'tests/recipes-db/run-recipe-defaults.mjs --container ${container}')
         echo recipe-defaults >> trace
         if [[ "$FAILURE" == recipe-defaults ]]; then exit 31; fi
+        ;;
+    'tests/recipes-db/run-recipe-page-read.mjs --container ${container}')
+        echo recipe-page-read >> trace
+        if [[ "$FAILURE" == recipe-page-read ]]; then exit 32; fi
         ;;
     *) exit 99 ;;
 esac

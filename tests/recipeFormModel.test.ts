@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isSameRecipeDraft } from '../src/components/recipes/recipe-form-model';
-import { ingredientId, makeDraft } from './recipeFixtures';
+import { initialRecipeFormValues, isSameRecipeDraft } from '../src/components/recipes/recipe-form-model';
+import { ingredientId, makeDraft, makeIngredient, makeRecipe } from './recipeFixtures';
 
 const groupA = '30000000-0000-4000-8000-000000000001';
 const groupB = '30000000-0000-4000-8000-000000000002';
@@ -44,5 +44,18 @@ describe('isSameRecipeDraft', () => {
         expect('group_ids' in withoutGroups).toBe(false);
         expect(isSameRecipeDraft(withoutGroups, makeDraft({ group_ids: null }))).toBe(true);
         expect(isSameRecipeDraft(withoutGroups, makeDraft({ group_ids: [] }))).toBe(false);
+    });
+});
+
+// Issue #147: a stored ingredient may have no quantity and no unit («по вкусу»); the editor (redesign step 07) still edits
+// a quantity and one of its units, so such a row opens with an empty quantity and the default unit.
+describe('initialRecipeFormValues', () => {
+    it('opens a stored ingredient without quantity and unit with an empty quantity and the default unit', () => {
+        const values = initialRecipeFormValues(makeRecipe({ ingredients: [makeIngredient({ quantity: null, unit: null, is_to_taste: true })] }));
+        expect(values.ingredients[0]).toMatchObject({ name: 'Мука', quantity: '', unit: 'шт' });
+    });
+    it('keeps the stored quantity and unit of an ingredient that has them', () => {
+        const values = initialRecipeFormValues(makeRecipe({ ingredients: [makeIngredient({ quantity: 1.5, unit: 'кг' })] }));
+        expect(values.ingredients[0]).toMatchObject({ name: 'Мука', quantity: '1,5', unit: 'кг' });
     });
 });

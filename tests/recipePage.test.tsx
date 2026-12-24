@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
 import { getThumbUrl } from '../src/services/recipe-images';
-import { categories, makeMyRecipe, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
+import { categories, makeIngredient, makeMyRecipe, makeRecipe, MockRecipeSavedReadError, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { AuthContext } from '@/contexts/AuthContext';
@@ -35,6 +35,8 @@ const scopes = [['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои �
 const location = () => screen.getByTestId('location').textContent;
 const main = () => within(screen.getByRole('main', { hidden: true }));
 const tokens = (element: Element) => element.className.split(/\s+/);
+// recipe-page-0-5-0 UI-008, UI-009: the back link «← Мои рецепты» / «← Все рецепты» replaces «Назад».
+const backLink = (block: HTMLElement) => within(block).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ });
 const sidebar = () => within(screen.getByRole('navigation', { name: 'Основная навигация', hidden: true }));
 const page = (name: string) => screen.findByRole('article', { name });
 // Behind a modal the page is aria-hidden, and hidden labels give no accessible name; find it by its h1 text.
@@ -130,16 +132,7 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
         // ADR 0017: a non-interactive focus target never draws the focus ring.
         expect(tokens(title)).toContain('outline-none');
         expect(within(block).getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
-            .toEqual(['Описание', 'Группы', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
-    });
-    it('#98 colours every section heading like the "Описание" heading', async () => {
-        open(`/my-recipes/${recipeId}`);
-        const block = await page('Пирог');
-        const headings = within(block).getAllByRole('heading', { level: 2 });
-        const reference = within(block).getByRole('heading', { level: 2, name: 'Описание' }).className;
-        expect(reference).toContain('text-muted-foreground');
-        expect(headings.map(heading => [heading.textContent, heading.className]))
-            .toEqual(headings.map(heading => [heading.textContent, reference]));
+            .toEqual(['Ингредиенты', 'Приготовление', 'Ссылки']); // recipe-page-0-5-0 UI-020
     });
     it('UI-012 moves focus to the title after opening a card', async () => {
         const user = userEvent.setup();
@@ -156,25 +149,14 @@ describe('recipe page block (recipe-page UI-001, UI-004, UI-012)', () => {
         for (let i = 0; i < 25; i++) { await user.tab(); reached.add(document.activeElement); }
         expect([...reached].some(element => element !== null && !block.contains(element))).toBe(true);
     });
-    // recipe-context-menu UI-016 supersedes the Tab order: Назад, the menu trigger, content links.
-    it('UI-012 recipe-context-menu UI-016 orders the Tab stops Назад, actions trigger, content links', async () => {
-        open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const block = await page('Пирог');
-        await waitFor(() => expect(document.activeElement).toBe(within(block).getByRole('heading', { level: 1 })));
-        await user.tab();
-        expect(document.activeElement?.textContent).toBe('Рецепт бабушки');
-        const stops: (string | null)[] = [];
-        for (let i = 0; i < 2; i++) { await user.tab({ shift: true }); stops.push(document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? null); }
-        expect(stops).toEqual([recipeActionsLabel, 'Назад']);
-        expect(document.activeElement).toBe(within(block).getByRole('button', { name: 'Назад' }));
-    });
+    // The Tab order is recipe-page-0-5-0 UI-072 (tests/recipePageRedesign.test.tsx).
 });
 
-describe('Назад returns to the same-scope list (recipe-page UI-005, UI-012; recipe-page-v2 UI-017)', () => {
+describe('the back link returns to the same-scope list (recipe-page UI-005, UI-012; recipe-page-v2 UI-017)', () => {
     it.each(scopes)('UI-017 UI-012 returns from a card-opened %s recipe and focuses that card', async (list, listTitle) => {
         const user = userEvent.setup();
         const block = await openFromCard(user, list);
-        within(block).getByRole('button', { name: 'Назад' }).focus();
+        backLink(block).focus();
         await user.keyboard('{Enter}');
         await waitFor(() => expect(location()).toBe(list));
         expect(main().getByRole('heading', { level: 1, name: listTitle })).toBeTruthy();
@@ -182,7 +164,7 @@ describe('Назад returns to the same-scope list (recipe-page UI-005, UI-012;
     });
     it.each(scopes)('UI-017 UI-012 focuses the %s list h1 when the recipe was opened by URL', async (list, listTitle) => {
         open(`${list}/${recipeId}`); const user = userEvent.setup();
-        await user.click(within(await page('Пирог')).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(await page('Пирог')));
         await waitFor(() => expect(location()).toBe(list));
         const heading = main().getByRole('heading', { level: 1, name: listTitle });
         await waitFor(() => expect(document.activeElement).toBe(heading));
@@ -190,10 +172,10 @@ describe('Назад returns to the same-scope list (recipe-page UI-005, UI-012;
         expect(tokens(heading)).toContain('outline-none');
         expect(tokens(screen.getByRole('main', { hidden: true }))).toContain('outline-none');
     });
-    it('UI-005 shows Назад with a hidden chevron and no close control', async () => {
+    it('UI-005 recipe-page-0-5-0 UI-008 shows the back link with a hidden arrow and no close control', async () => {
         open(`/recipes/${recipeId}`);
         const block = await page('Пирог');
-        const back = within(block).getByRole('button', { name: 'Назад' });
+        const back = backLink(block);
         expect(back.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
         expect(within(block).queryByRole('button', { name: /Закрыть|Close/ })).toBeNull();
     });
@@ -262,7 +244,7 @@ describe('recipe page navigation flows (recipe-page UI-010, UI-011; recipe-page-
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         await chooseRecipeAction(user, await page('Пирог'), 'Изменить');
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
-        service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог', ingredients: [{ id: 'i2', name: 'Сахар', quantity: 1, unit: 'кг' }] }));
+        service.updateRecipe.mockResolvedValue(makeRecipe({ title: 'Новый пирог', ingredients: [makeIngredient({ id: 'i2', name: 'Сахар', quantity: 1, unit: 'кг' })] }));
         await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
@@ -284,19 +266,18 @@ describe('recipe page navigation flows (recipe-page UI-010, UI-011; recipe-page-
     it('shows only the page error with Назад and retry for a directly opened /edit whose read fails', async () => {
         service.getRecipe.mockRejectedValueOnce(new Error('private failure'));
         open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
-        const failed = await page('Ошибка загрузки рецепта');
+        const failed = await page('Не удалось загрузить данные');
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(within(failed).getByRole('button', { name: 'Назад' })).toBeTruthy();
+        expect(backLink(failed)).toBeTruthy();
         await user.click(within(failed).getByRole('button', { name: 'Повторить' }));
         expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
     });
     it('shows only the page not-found state for a directly opened /edit of a missing recipe', async () => {
         service.getRecipe.mockResolvedValue(null);
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
-        const missing = await page('Просмотр рецепта');
-        expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
+        const missing = await page('Рецепт не найден');
         expect(screen.queryByRole('dialog')).toBeNull();
-        await user.click(within(missing).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(missing));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
     });
     // A stored edit whose re-read inside updateRecipe failed (RecipeSavedReadError) gives no saved recipe, so the page
@@ -355,8 +336,8 @@ describe('recipe page navigation flows (recipe-page UI-010, UI-011; recipe-page-
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
         expect(location()).toBe(`/recipes/${recipeId}`);
-        const failed = await page('Ошибка загрузки рецепта');
-        await waitFor(() => expect(document.activeElement).toBe(within(failed).getByRole('heading', { level: 1, name: 'Ошибка загрузки рецепта' })));
+        const failed = await page('Не удалось загрузить данные');
+        await waitFor(() => expect(document.activeElement).toBe(within(failed).getByRole('heading', { level: 1, name: 'Не удалось загрузить данные' })));
         expect(service.getRecipe).toHaveBeenCalledTimes(2);
         expect(document.body.textContent).not.toContain('private');
     });
@@ -368,30 +349,30 @@ describe('recipe page navigation flows (recipe-page UI-010, UI-011; recipe-page-
     });
 });
 
-describe('recipe page states (recipe-page UI-014)', () => {
+describe('recipe page states (recipe-page UI-014; texts per recipe-page-0-5-0 UI-068..UI-070)', () => {
     it('UI-014 shows loading and not-found inside the page block with the state title as h1 and Назад', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe> | null>(); service.getRecipe.mockReturnValue(pending.promise);
         open(`/my-recipes/${recipeId}`);
         const loading = await page('Загрузка рецепта');
         expect(within(loading).getByRole('heading', { level: 1 }).textContent).toBe('Загрузка рецепта');
-        expect(within(loading).getByRole('status').textContent).toBe('Загрузка рецепта…');
-        expect(within(loading).getByRole('button', { name: 'Назад' })).toBeTruthy();
+        expect(within(loading).getByRole('status').textContent).toBe('Загрузка…'); // recipe-page-0-5-0 UI-068
+        expect(backLink(loading)).toBeTruthy();
         expect(screen.queryByRole('dialog')).toBeNull();
         await act(async () => pending.resolve(null));
-        const missing = await page('Просмотр рецепта');
-        expect(within(missing).getByRole('heading', { level: 1 }).textContent).toBe('Просмотр рецепта');
-        expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
+        const missing = await page('Рецепт не найден'); // recipe-page-0-5-0 UI-070
+        expect(within(missing).getByRole('heading', { level: 1 }).textContent).toBe('Рецепт не найден');
         expect(within(missing).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
-        await userEvent.setup().click(within(missing).getByRole('button', { name: 'Назад' }));
+        await userEvent.setup().click(backLink(missing));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
     });
     it('UI-014 shows the load error with retry inside the page block', async () => {
         service.getRecipe.mockRejectedValueOnce(new Error('private failure'));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const failed = await page('Ошибка загрузки рецепта');
-        expect(within(failed).getByRole('heading', { level: 1 }).textContent).toBe('Ошибка загрузки рецепта');
-        expect(within(failed).getByRole('alert').textContent).toBe('Не удалось загрузить данные. Попробуйте ещё раз.');
-        expect(within(failed).getByRole('button', { name: 'Назад' })).toBeTruthy();
+        const failed = await page('Не удалось загрузить данные');
+        // recipe-page-0-5-0 UI-069: the error title is the h1 inside the alert.
+        expect(within(failed).getByRole('heading', { level: 1 }).textContent).toBe('Не удалось загрузить данные');
+        expect(within(failed).getByRole('alert').textContent).toContain('Попробуйте ещё раз.');
+        expect(backLink(failed)).toBeTruthy();
         expect(within(failed).queryByRole('button', { name: recipeActionsLabel })).toBeNull();
         expect(document.body.textContent).not.toContain('private failure');
         await user.click(within(failed).getByRole('button', { name: 'Повторить' }));
@@ -412,33 +393,10 @@ describe('recipe page shell (recipe-page UI-015)', () => {
 });
 
 // jsdom has no layout: these assert the documented class contract of the page container.
-describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-016)', () => {
+describe('recipe page layout contract (recipe-page UI-007; mobile-top-bar-sheet UI-012)', () => {
     const classes = (element: Element) => element.getAttribute('class')?.split(/\s+/) ?? [];
-    it('UI-002 UI-003 UI-016 uses a token-coloured block, edge to edge below sm and bordered, rounded, shadowless from sm', async () => {
-        open(`/recipes/${recipeId}`);
-        const block = await page('Пирог');
-        const list = classes(block);
-        expect(list).toEqual(expect.arrayContaining(['bg-card', 'text-card-foreground', '-m-4', 'sm:m-0', 'sm:rounded-3xl', 'sm:border']));
-        expect(list.some(name => /^(sm:)?(shadow|fixed|max-w-|max-h-)/.test(name))).toBe(false);
-        expect(list.some(name => /^(sm:)?(rounded|border)$/.test(name) && !name.startsWith('sm:'))).toBe(false);
-        expect(block.outerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:bg|text|border)-(?:red|blue|green|gray|slate|zinc|neutral|stone|amber|orange|yellow|white|black)(?:-\d|\b)/i);
-    });
-    it('UI-003 fills the remaining viewport height below sm and hugs content from sm', async () => {
-        open(`/recipes/${recipeId}`);
-        const list = classes(await page('Пирог'));
-        expect(list.some(name => name.startsWith('min-h-[calc(100svh'))).toBe(true);
-        expect(list).toContain('sm:min-h-0');
-    });
-    // mobile-top-bar-sheet UI-020: the block fills the viewport under the 56px phone top bar.
-    it('UI-003 UI-020 fills the viewport under the 56px top bar at 390 px', async () => {
-        setViewport(390);
-        open(`/recipes/${recipeId}`);
-        const block = await page('Пирог');
-        expect(screen.getByRole('banner').nextElementSibling?.contains(block)).toBe(true);
-        expect(classes(screen.getByRole('banner'))).toContain('h-14');
-        expect(classes(block)).toEqual(expect.arrayContaining(['-m-4', 'min-h-[calc(100svh-56px)]', 'sm:m-0', 'sm:min-h-0']));
-        expect(classes(block).some(name => name.includes('69px'))).toBe(false);
-    });
+    // The block look of UI-002, UI-003 and UI-016 is superseded by recipe-page-0-5-0 UI-001 and UI-003..UI-006
+    // (tests/recipePageRedesign.test.tsx): no surface, the page background only.
     // mobile-top-bar-sheet UI-012: after the recipe loads and its h1 passes under the bar, the bar shows the recipe name.
     it('UI-012 shows the recipe name in the phone top bar once it has loaded and scrolled under the bar', async () => {
         const request = deferred<ReturnType<typeof makeRecipe>>();
@@ -448,6 +406,11 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
         await act(async () => { request.resolve(makeRecipe()); await request.promise; });
         const heading = await screen.findByRole('heading', { level: 1, name: 'Пирог' });
         vi.spyOn(heading, 'getBoundingClientRect').mockReturnValue({ bottom: 20, top: -20, height: 40 } as DOMRect);
+        // The recipe blocks are still below the bar, so «О рецепте» is active (recipe-page-0-5-0 UI-061, UI-064).
+        for (const id of ['ingredients', 'cooking', 'links']) {
+            const block = document.getElementById(id);
+            if (block) vi.spyOn(block, 'getBoundingClientRect').mockReturnValue({ top: 300, bottom: 700, height: 400 } as DOMRect);
+        }
         Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
         try {
             act(() => { fireEvent.scroll(window); });
@@ -456,25 +419,24 @@ describe('recipe page layout contract (recipe-page UI-002, UI-003, UI-007, UI-01
             Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
         }
     });
-    // recipe-context-menu UI-015 removes the sticky action bar of UI-007; the block ends with the content body.
+    // recipe-context-menu UI-015 removes the sticky action bar of UI-007; the block ends with the content body. The photo
+    // frame clips its image (recipe-page-0-5-0 UI-010) and the ingredients column may stick (UI-007 of that spec).
     it('UI-007 has no inner scroll area and no action bar (recipe-context-menu UI-015)', async () => {
         open(`/recipes/${recipeId}`);
         const block = await page('Пирог');
-        for (const element of [block, ...block.querySelectorAll('*')]) {
-            expect(classes(element).some(name => /^overflow-(y-)?(auto|scroll|hidden)$/.test(name))).toBe(false);
-            expect(classes(element)).not.toContain('sticky');
-        }
+        for (const element of [block, ...block.querySelectorAll('*')])
+            expect(classes(element).some(name => /^overflow-(y-)?(auto|scroll)$/.test(name))).toBe(false);
         expect(block.lastElementChild?.contains(within(block).getByRole('region', { name: 'Ссылки' }))).toBe(true);
     });
 });
 
-// Owner, 2026-12-10 (ADR 0015, no UI specification): the page shows the recipe's full photo inside the page block,
-// the same on every width; pixels need a browser check.
+// Owner, 2026-12-10 (ADR 0015): the page shows the recipe's full photo; recipe-page-0-5-0 UI-010 fixes its 4:3 frame and
+// names it by the recipe title; pixels need a browser check.
 describe('recipe page photo', () => {
     const paths = { image_thumb_path: `${recipeId}/u/thumb.webp`, image_full_path: `${recipeId}/u/full.webp` };
     const signed = 'https://storage.test/signed/full.webp?token=1';
     const fresh = 'https://storage.test/signed/full.webp?token=2';
-    const photos = () => screen.queryAllByRole('img', { name: 'Фото: Пирог' });
+    const photos = () => screen.queryAllByRole('img', { name: 'Пирог' });
     const fail = (url: string) => { for (const photo of photos().filter(image => image.getAttribute('src') === url)) fireEvent.error(photo); };
 
     it('shows the signed full photo with the recipe title as its text alternative', async () => {
@@ -491,53 +453,8 @@ describe('recipe page photo', () => {
         expect(signUrl).toHaveBeenCalledTimes(1);
         expect(signUrl).toHaveBeenCalledWith(paths.image_full_path);
     });
-    // Owner, 2026-12-10 (review): one placement for every width, inside the page block between the top row and the
-    // title, with standard spacing. The whole image is shown (no crop) at its own proportions, framed within 3:4..2:1
-    // and a height limit for phone and desktop. jsdom has no layout: the frame is asserted as a class and style contract.
-    const frameOf = (photo: Element) => photo.parentElement as HTMLElement;
-    const ratioOf = (photo: Element) => frameOf(photo).style.getPropertyValue('--recipe-photo-ratio');
-    const load = (photo: Element, width: number, height: number) => {
-        Object.defineProperty(photo, 'naturalWidth', { configurable: true, value: width });
-        Object.defineProperty(photo, 'naturalHeight', { configurable: true, value: height });
-        fireEvent.load(photo);
-    };
-    async function shownPhoto() {
-        service.getRecipe.mockResolvedValue(makeRecipe(paths));
-        signUrl.mockResolvedValue(signed);
-        open(`/recipes/${recipeId}`);
-        const article = await page('Пирог');
-        await waitFor(() => expect(photos()).toHaveLength(1));
-        return { article, photo: photos()[0] };
-    }
-    it('places one uncropped photo in a frame inside the page block after the top row and before the title', async () => {
-        const { article, photo } = await shownPhoto();
-        const follows = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-        expect(article.contains(photo)).toBe(true);
-        expect(follows(within(article).getByRole('button', { name: 'Назад' }), photo)).toBe(true);
-        expect(follows(photo, within(article).getByRole('heading', { level: 1, name: 'Пирог' }))).toBe(true);
-        expect(photo.className.split(/\s+/)).toEqual(expect.arrayContaining(['object-contain', 'size-full']));
-        expect(photo.className).not.toMatch(/object-cover/);
-        // 18 px under the frame plus the title's 8 px top margin: a 26 px gap (owner, 2026-12-10); the title is centred.
-        const title = within(article).getByRole('heading', { level: 1, name: 'Пирог' });
-        expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(['mt-2', 'text-center']));
-        expect(frameOf(photo).className.split(/\s+/)).toEqual(expect.arrayContaining(['mb-[18px]', 'rounded-[5px]', 'overflow-hidden', 'mx-auto',
-            '[--recipe-photo-max-h:min(60svh,480px)]', 'sm:[--recipe-photo-max-h:min(70svh,560px)]']));
-    });
-    it('frames the photo at its own proportions once loaded', async () => {
-        const { photo } = await shownPhoto();
-        load(photo, 1200, 800);
-        expect(Number(ratioOf(photo))).toBeCloseTo(1.5);
-        load(photo, 900, 1200);
-        expect(Number(ratioOf(photo))).toBeCloseTo(0.75);
-    });
-    it('limits the frame to 3:4 for very tall photos and 2:1 for very wide ones without cropping', async () => {
-        const { photo } = await shownPhoto();
-        load(photo, 600, 1800);
-        expect(Number(ratioOf(photo))).toBeCloseTo(0.75);
-        load(photo, 4000, 1000);
-        expect(Number(ratioOf(photo))).toBeCloseTo(2);
-        expect(photo.className).toMatch(/object-contain/);
-    });
+    // The placement after the back link and before the title and the fixed 4:3 frame are recipe-page-0-5-0 UI-002, UI-010
+    // (tests/recipePageRedesign.test.tsx); they replace the frame at the photo's own proportions.
     it('shows no photo without a stored photo and does not sign', async () => {
         open(`/recipes/${recipeId}`);
         expect(within(await page('Пирог')).getByText('Мука')).toBeTruthy();
@@ -616,7 +533,7 @@ describe('history-aware navigation (recipe-page-v2 UI-017..UI-020)', () => {
     it.each(scopes)('UI-017 %s card → Назад lands on the list focusing the card, and Back does not show the recipe', async (list, listTitle) => {
         const user = userEvent.setup();
         const { back, block } = await cardFromList(user, list);
-        await user.click(within(block).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(block));
         expect(location()).toBe(list);
         expect(main().getByRole('heading', { level: 1, name: listTitle })).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: /Пирог/ })));
@@ -627,7 +544,7 @@ describe('history-aware navigation (recipe-page-v2 UI-017..UI-020)', () => {
     it.each(scopes)('UI-017 direct %s/:id → Назад lands on the list, and Back does not return to the recipe', async (list, listTitle) => {
         const user = userEvent.setup();
         const { back } = await directFromNews(`${list}/${recipeId}`);
-        await user.click(within(await page('Пирог')).getByRole('button', { name: 'Назад' }));
+        await user.click(backLink(await page('Пирог')));
         expect(location()).toBe(list);
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('heading', { level: 1, name: listTitle })));
         await back();
@@ -704,7 +621,7 @@ describe('repeated leave before the asynchronous history traversal lands (recipe
         const user = userEvent.setup();
         openInBrowser();
         await user.click(await main().findByRole('link', { name: /Пирог/ }));
-        const back = within(await page('Пирог')).getByRole('button', { name: 'Назад' });
+        const back = backLink(await page('Пирог'));
         fireEvent.click(back);
         fireEvent.click(back);
         await settled();

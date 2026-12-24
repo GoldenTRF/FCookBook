@@ -61,7 +61,7 @@ describe('complete application route structure', () => {
         await user.click(await screen.findByRole('link', { name: /Пирог/ }));
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
-        await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
+        await user.click(within(dialog).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();

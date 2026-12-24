@@ -463,33 +463,32 @@ describe('recipe groups in the detail', () => {
         open(`/recipes/${recipeId}`, auth);
         return screen.findByRole('article', { name: recipe.title });
     }
-    it('UI-061 UI-062 shows the own recipe groups as pills between Описание and Тип блюда', async () => {
+    // recipe-page-0-5-0 UI-044 (owner decision 3, 2026-12-24) replaces the «Группы» section of UI-061..UI-063 on the recipe
+    // page: the creator's groups follow «Тип блюда» inside «Приготовление» as chips under «Группы · видны только вам»; a
+    // recipe without groups shows nothing; other viewers, administrators included, never see it (UI-051 stays).
+    const groupsList = (dialog: HTMLElement) => within(dialog).queryByRole('list', { name: 'Группы · видны только вам' });
+    it('UI-062 recipe-page-0-5-0 UI-044 shows the own recipe groups as chips after the dish types', async () => {
         const dialog = await openDetail(makeRecipe({ groups: [week, favourite] }));
-        const headings = within(dialog).getAllByRole('heading');
-        expect(headings.map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Группы', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
-        expect(headings.slice(1).every(heading => heading.tagName === 'H2')).toBe(true); // recipe-page UI-012
-        const section = within(dialog).getByRole('region', { name: 'Группы' });
-        const items = within(within(section).getByRole('list')).getAllByRole('listitem');
+        const list = groupsList(dialog) as HTMLElement;
+        const items = within(list).getAllByRole('listitem');
         expect(items.map(item => item.textContent)).toEqual(['На неделю', 'Любимые']);
-        const categoryPill = within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getAllByRole('listitem')[0];
-        for (const item of items) expect(item.className).toBe(categoryPill.className);
-        expect(within(section).getByRole('heading').className).toBe(within(within(dialog).getByRole('region', { name: 'Тип блюда' })).getByRole('heading').className);
+        const categories = within(dialog).getByRole('list', { name: 'Тип блюда' });
+        expect(categories.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(dialog).getByRole('region', { name: 'Приготовление' }).contains(list)).toBe(true);
+        for (const item of items) expect(item.className).toBe(within(categories).getAllByRole('listitem')[0].className);
         expect(service.listGroups).not.toHaveBeenCalled();
     });
-    it('UI-063 shows "Группы не выбраны" for the own recipe without groups', async () => {
+    it('recipe-page-0-5-0 UI-044 shows no groups line for the own recipe without groups', async () => {
         const dialog = await openDetail(makeRecipe({ groups: [] }));
-        const section = within(dialog).getByRole('region', { name: 'Группы' });
-        expect(section.textContent).toBe('ГруппыГруппы не выбраны');
-        expect(within(section).queryByRole('list')).toBeNull();
-        expect(within(section).getByText('Группы не выбраны').className.split(/\s+/))
-            .toEqual(expect.arrayContaining(['text-xs', 'font-medium', 'text-muted-foreground']));
+        expect(groupsList(dialog)).toBeNull();
+        expect(within(dialog).queryByText('Группы не выбраны')).toBeNull();
     });
     it.each([
         ['another member', otherMemberAuth],
         ['an administrator', adminAuth]
-    ])('UI-051 UI-061 hides the Группы section from %s viewing someone else\'s recipe', async (_label, auth) => {
-        const dialog = await openDetail(makeRecipe({ created_by: 'member-1' }), auth());
-        expect(within(dialog).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Пирог', 'Описание', 'Тип блюда', 'Ингредиенты', 'Ссылки']);
-        expect(within(dialog).queryByRole('region', { name: 'Группы' })).toBeNull();
+    ])('UI-051 recipe-page-0-5-0 UI-044 hides the groups from %s viewing someone else\'s recipe', async (_label, auth) => {
+        const dialog = await openDetail(makeRecipe({ created_by: 'member-1', groups: [week] }), auth());
+        expect(groupsList(dialog)).toBeNull();
+        expect(within(dialog).queryByText('Группы · видны только вам')).toBeNull();
     });
 });

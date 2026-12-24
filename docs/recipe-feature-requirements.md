@@ -156,7 +156,7 @@ Authenticated clients receive approved-only RLS SELECT on recipe/dictionary/rela
 
 | RPC | Input | Result |
 | --- | --- | --- |
-| `get_recipe` | `p_recipe_id: uuid` | `jsonb` Recipe object, or null if missing |
+| `get_recipe` | `p_recipe_id: uuid` | `jsonb` Recipe object (since issue #147 with facts, `author_username`, `steps`, `ingredient_groups` and extended ingredients; `Recipe` in `src/types/recipes.ts`), or null if missing or unreadable |
 | `save_recipe` | `p_recipe_id: uuid or null`, `p_title: text`, `p_description: text`, `p_category_ids: text[]`, `p_ingredient_ids: uuid[]`, `p_links: jsonb` array of `{url,label}` | UUID of the saved recipe; null input ID means create |
 | `delete_recipe` | `p_recipe_id: uuid` | true after successful deletion |
 | `create_ingredient` | `p_name: text` | `jsonb` Ingredient object; an existing normalized match returns the existing identity |

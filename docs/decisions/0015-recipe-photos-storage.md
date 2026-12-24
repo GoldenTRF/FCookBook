@@ -100,6 +100,14 @@ These live in the service layer.
   - **Placement (second owner review, same day; replaces separate desktop and mobile placements):** one image for every width, inside the page block as a card with 5 px rounding and the block's standard padding, after the "Назад"/menu row and before the title, with a 26 px gap above the title; the recipe title is centred. The whole image is shown, never cropped, at its own proportions within limits: the frame's aspect ratio is clamped to 3:4 (tall) .. 2:1 (wide), and beyond those limits the image is letterboxed on the muted background. Maximum frame height is `min(60svh, 480px)` on phones and `min(70svh, 560px)` from `sm`; a frame that would be taller narrows and stays centred. Before the image loads the frame is 4:3. Card thumbnails are unchanged.
   - **No photo, or a failed load:** no image block on the page.
 
+## Amendment 2026-12-24 (recipe page 0.5.0, issue #147)
+
+Replaces the placement and "no photo" bullets of the 2026-12-10 amendment for the recipe page, following the owner-accepted Figma design (section «05 · Страница рецепта») and the frozen spec `docs/ui-specs/recipe-page-0-5-0.md` UI-010, UI-011.
+
+- **Frame:** a fixed 4:3 frame with the standard radius (14 px), 720 px wide and centred on desktop, the full column width on phones and tablets. The image is still shown whole and never cropped; beyond 4:3 it is letterboxed on the muted background. The clamping to 3:4 .. 2:1 and the height limits are retired. The image `alt` is the recipe title.
+- **No photo, or a failed load after the one re-sign:** the same frame shows the card's photo placeholder (muted fill, `utensils` icon hidden from assistive technology) instead of no image block.
+- Storage, signing, caching and the single re-sign on a load error are unchanged.
+
 ## Out of scope now
 
 - A designed photo UI with cropping, drag and drop or upload progress.

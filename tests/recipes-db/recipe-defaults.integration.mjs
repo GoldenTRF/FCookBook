@@ -8,6 +8,8 @@ import { assertTestContainer, sql, uid, asUser, helpers, literal, selections } f
 
 const container = process.env.RECIPE_DEFAULTS_TEST_CONTAINER;
 const target = '20261224110000_recipe_card_fact_defaults.sql';
+// Issue #147 replaces get_recipe; its own suite (recipe-page-read) covers that, so the replay here stops before it.
+const pageRead = '20261225100000_recipe_page_read.sql';
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
 // legacy.sql accounts: 1, 2 approved members; 3 approved admin.
@@ -68,7 +70,7 @@ before(() => {
     for (const name of migrations.filter(name => name < target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     // A missing target migration is an observable failure of the assertions below, never a missing file/import failure.
     const applyTarget = () => {
-        for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+        for (const name of migrations.filter(name => name >= target && name < pageRead)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     };
     sql(container, `BEGIN;
         INSERT INTO public.recipes(id, title, description, created_by, updated_at, cooking_time_minutes, servings, difficulty) VALUES

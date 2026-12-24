@@ -91,8 +91,8 @@ const checkableRehypePlugins = [rehypeTaskItems];
  * Description Markdown (UI-047, UI-048): GFM without raw HTML (shown as text) and without images. Task-list checkboxes
  * are disabled unless `taskList` makes them checkable (M-15, recipe card only).
  */
-export function RecipeMarkdown({ children, taskList }: { children: string; taskList?: TaskList }) {
-    return <div data-slot="recipe-markdown" className={markdownClass}>
+export function RecipeMarkdown({ children, taskList, className }: { children: string; taskList?: TaskList; className?: string }) {
+    return <div data-slot="recipe-markdown" className={cn(markdownClass, className)}>
         <TaskListContext value={taskList ?? null}>
             <Markdown remarkPlugins={remarkPlugins} remarkRehypeOptions={remarkRehypeOptions} urlTransform={urlTransform} disallowedElements={disallowedElements}
                 components={taskList ? checkableComponents : components} rehypePlugins={taskList ? checkableRehypePlugins : undefined}>

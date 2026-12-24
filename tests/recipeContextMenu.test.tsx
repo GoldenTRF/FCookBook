@@ -45,10 +45,11 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         open(`/recipes/${recipeId}`, as(id, role));
         expect(recipeActionsTrigger(await page('Пирог'))).toBeTruthy();
     });
-    it('UI-004 renders no trigger for another approved user', async () => {
+    // recipe-page-0-5-0 UI-018, UI-047 supersede UI-004 for other users: ⋯ is shown with «Поделиться» only.
+    it('recipe-page-0-5-0 UI-047 shows the trigger with only «Поделиться» to another approved user', async () => {
         open(`/recipes/${recipeId}`, as('other', 'member'));
-        await page('Пирог');
-        expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
+        await userEvent.setup().click(recipeActionsTrigger(await page('Пирог')));
+        expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поделиться']);
     });
     it('UI-004 renders no trigger while loading, on not-found and on error', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe> | null>(); service.getRecipe.mockReturnValue(pending.promise);
@@ -56,13 +57,13 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         await page('Загрузка рецепта');
         expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
         await act(async () => pending.resolve(null));
-        await page('Просмотр рецепта');
+        await page('Рецепт не найден');
         expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
     });
     it('UI-004 renders no trigger on the load error', async () => {
         service.getRecipe.mockRejectedValue(new Error('x'));
         open(`/recipes/${recipeId}`);
-        await page('Ошибка загрузки рецепта');
+        await page('Не удалось загрузить данные');
         expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
     });
     it('UI-004 keeps the trigger on the page behind the edit dialog', async () => {
@@ -70,23 +71,22 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
         expect(screen.getByRole('button', { name: recipeActionsLabel, hidden: true })).toBeTruthy();
     });
-    it('UI-001 places the trigger at the end of the Назад row, above the title', async () => {
+    // recipe-page-0-5-0 UI-014 supersedes UI-001: the trigger ends the author row under the title.
+    it('recipe-page-0-5-0 UI-014 places the trigger at the end of the author row, after the title', async () => {
         open(`/recipes/${recipeId}`);
         const block = await page('Пирог');
         const trigger = recipeActionsTrigger(block);
-        const back = within(block).getByRole('button', { name: 'Назад' });
-        const row = trigger.parentElement as HTMLElement;
-        expect(back.parentElement).toBe(row);
-        expect(row.lastElementChild).toBe(trigger);
-        expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between']));
-        expect(row.compareDocumentPosition(within(block).getByRole('heading', { level: 1 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const row = trigger.closest('[data-slot="recipe-author-row"]') as HTMLElement;
+        expect(row).not.toBeNull();
+        expect(row.lastElementChild?.lastElementChild).toBe(trigger);
+        expect(within(block).getByRole('heading', { level: 1 }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
-    it('UI-002 UI-003 UI-005 is an outlined 44px icon button with menu-button semantics and a hidden ellipsis', async () => {
+    // recipe-page-0-5-0 UI-016 supersedes the look of UI-002 and UI-003; the semantics of UI-005 stay.
+    it('UI-005 recipe-page-0-5-0 UI-016 is an outlined icon button with menu-button semantics and a hidden ellipsis', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const trigger = recipeActionsTrigger(await page('Пирог'));
         expect(trigger.getAttribute('data-variant')).toBe('outline');
-        expect(trigger.getAttribute('data-size')).toBe('icon');
-        expect(classes(trigger)).toEqual(expect.arrayContaining(['size-11', 'rounded-(--radius-control)', 'bg-transparent']));
+        expect(classes(trigger)).toEqual(expect.arrayContaining(['size-11', 'lg:size-9', 'rounded-(--radius-control)', 'bg-card', 'border-input']));
         expect(trigger.textContent).toBe('');
         const icon = trigger.querySelector('svg') as SVGElement;
         expect(icon.getAttribute('aria-hidden')).toBe('true');
@@ -96,59 +96,36 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
         await user.click(trigger);
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
-        expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(3);
+        expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(4);
     });
 });
 
-describe('menu items (UI-007..UI-010)', () => {
+describe('menu items (UI-007..UI-010, as superseded by recipe-page-0-5-0)', () => {
     async function openMenu() {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         await user.click(recipeActionsTrigger(await page('Пирог')));
         return { user, menu: await screen.findByRole('menu') };
     }
-    it('UI-008 v2 UI-019 lists Изменить, the publication item, Удалить with their icons and nothing else', async () => {
+    // recipe-page-0-5-0 UI-047, UI-048 supersede UI-006..UI-010: «Поделиться» first, «Скрыть» / «Опубликовать» with eye
+    // icons, a separator before «Удалить», the 288px popover and 32/44px items (tests/recipePageRedesign.test.tsx).
+    it('UI-008 recipe-page-0-5-0 UI-047 lists Поделиться, Изменить, the publication item, Удалить with hidden icons', async () => {
         const { menu } = await openMenu();
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.map(item => item.textContent)).toEqual(['Изменить', 'Отозвать', 'Удалить']);
-        expect(items.map(item => item.querySelector('svg')?.getAttribute('class'))).toEqual([
-            expect.stringContaining('lucide-pencil'), expect.stringContaining('lucide-globe-off'), expect.stringContaining('lucide-trash-2')
-        ]);
+        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Изменить', 'Скрыть', 'Удалить']);
         expect(items.every(item => item.querySelector('svg')?.getAttribute('aria-hidden') === 'true')).toBe(true);
-        expect(menu.querySelector('[role="separator"]')).toBeNull();
+        expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
     });
-    it('UI-010 gives Изменить the Default type and Удалить the Destructive type', async () => {
+    it('UI-010 recipe-page-0-5-0 UI-048 keeps the Default and Destructive types with one layout and no ring', async () => {
         const { menu } = await openMenu();
         const edit = within(menu).getByRole('menuitem', { name: 'Изменить' });
         const remove = within(menu).getByRole('menuitem', { name: 'Удалить' });
         expect(edit.getAttribute('data-type')).toBe('default');
         expect(remove.getAttribute('data-type')).toBe('destructive');
-        expect(classes(edit)).toEqual(expect.arrayContaining(['text-foreground', 'focus:text-foreground', 'focus:bg-background']));
-        expect(classes(remove)).toEqual(expect.arrayContaining(['text-destructive', 'focus:text-destructive', 'focus:bg-background']));
+        expect(classes(edit)).toEqual(expect.arrayContaining(['text-popover-foreground', 'focus:bg-accent', 'h-11', 'lg:h-8']));
+        expect(classes(remove)).toEqual(expect.arrayContaining(['text-destructive', 'focus:text-destructive', 'focus:bg-accent']));
         // ADR 0017: menu items draw no focus ring (the shadcn item hides the outline); the highlight is the indicator.
         for (const item of [edit, remove]) expect(classes(item)).toContain('outline-hidden');
-        // The shadcn highlight colours must not apply; its `data-[variant=destructive]:` classes stay inert.
-        for (const item of [edit, remove]) {
-            expect(item.getAttribute('data-variant')).not.toBe('destructive');
-            const active = classes(item).filter(name => !/^(dark:)?data-\[variant=destructive\]:/.test(name));
-            expect(active.some(name => /accent|destructive\/|rounded-md/.test(name))).toBe(false);
-        }
-    });
-    it('UI-009 lays out both types identically: 44px minimum height, square highlight, 20px icon, 8px gap, 12px inset', async () => {
-        const { menu } = await openMenu();
-        const edit = within(menu).getByRole('menuitem', { name: 'Изменить' });
-        const remove = within(menu).getByRole('menuitem', { name: 'Удалить' });
-        const layout = (item: HTMLElement) => classes(item).filter(name => !/^(focus:)?text-(foreground|destructive)$|\*\*:text-/.test(name));
-        expect(layout(edit)).toEqual(layout(remove));
-        expect(classes(edit)).toEqual(expect.arrayContaining(['min-h-11', 'rounded-(--radius-control)', 'gap-2', 'px-3', 'text-sm', 'whitespace-nowrap']));
-        expect(edit.querySelector('svg')?.getAttribute('class')).toContain('size-5');
-    });
-    it('UI-006 UI-007 opens a 200px end-aligned panel 8px below the trigger with the designed border, radius and padding', async () => {
-        const { menu } = await openMenu();
-        expect(menu.getAttribute('data-align')).toBe('end');
-        expect(classes(menu)).toEqual(expect.arrayContaining(['w-[200px]', 'rounded-(--radius-control)', 'border', 'border-border', 'bg-popover', 'px-[3px]', 'py-[5px]', 'ring-0']));
-        expect(classes(menu).some(name => name.startsWith('shadow-['))).toBe(true);
-        expect(classes(menu)).not.toContain('rounded-lg');
-        expect(classes(menu)).not.toContain('shadow-md');
+        for (const item of [edit, remove]) expect(item.getAttribute('data-variant')).not.toBe('destructive');
     });
 });
 
@@ -209,12 +186,14 @@ describe('actions (UI-011, UI-012, UI-014, UI-015)', () => {
 });
 
 describe('keyboard (UI-013, UI-016)', () => {
-    it('UI-013 opens by Enter with Изменить focused, moves by arrows and closes by Escape onto the trigger', async () => {
+    it('UI-013 opens by Enter with the first item focused, moves by arrows and closes by Escape onto the trigger', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const trigger = recipeActionsTrigger(await page('Пирог'));
         trigger.focus();
         await user.keyboard('{Enter}');
         const menu = await screen.findByRole('menu');
+        // recipe-page-0-5-0 UI-047: «Поделиться» is the first item, but disabled for now (owner, 2026-12-24), so the
+        // first enabled item takes focus; disabled items and the separator are skipped.
         await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
         await user.keyboard('{ArrowDown}{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Удалить' }));
@@ -229,7 +208,9 @@ describe('keyboard (UI-013, UI-016)', () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         recipeActionsTrigger(await page('Пирог')).focus();
         await user.keyboard('{Enter}');
-        await screen.findByRole('menu');
+        const menu = await screen.findByRole('menu');
+        // The disabled «Поделиться» is skipped: «Изменить» is focused first (owner, 2026-12-24).
+        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
         await user.keyboard('{Enter}');
         expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(location()).toBe(`/recipes/${recipeId}/edit`);
@@ -243,18 +224,5 @@ describe('keyboard (UI-013, UI-016)', () => {
         await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
         expect(document.activeElement).toBe(trigger);
     });
-    // From the focused title the next Tab stop is the first content link (the header row precedes the title);
-    // Shift+Tab walks back through the trigger to Назад.
-    it('UI-016 orders the Tab stops Назад, trigger, content links', async () => {
-        open(`/recipes/${recipeId}`); const user = userEvent.setup();
-        const block = await page('Пирог');
-        await waitFor(() => expect(document.activeElement).toBe(within(block).getByRole('heading', { level: 1 })));
-        within(block).getByRole('button', { name: 'Назад' }).focus();
-        await user.tab();
-        expect(document.activeElement).toBe(recipeActionsTrigger(block));
-        await user.tab();
-        expect(document.activeElement).toBe(within(block).getByRole('link', { name: 'Рецепт бабушки' }));
-        await user.tab({ shift: true });
-        expect(document.activeElement).toBe(recipeActionsTrigger(block));
-    });
+    // The Tab order (UI-016) is superseded by recipe-page-0-5-0 UI-072 (tests/recipePageRedesign.test.tsx).
 });

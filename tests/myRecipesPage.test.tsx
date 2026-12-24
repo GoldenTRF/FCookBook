@@ -140,7 +140,7 @@ describe('My Recipes detail (issue #48)', () => {
         open(); const user = userEvent.setup();
         await user.click(await main().findByRole('link', { name: /Пирог/ }));
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        await user.click(within(dialog).getByRole('button', { name: 'Назад' }));
+        await user.click(within(dialog).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
         expect(screen.queryByRole('article')).toBeNull();
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: /Пирог/ })));
@@ -209,10 +209,10 @@ describe('My Recipes editor (issue #48)', () => {
     it('AC-6 shows a missing recipe at /my-recipes/:id/edit as the page not-found state with Назад to My Recipes', async () => {
         service.getRecipe.mockResolvedValue(null);
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
-        const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
+        const missing = await screen.findByRole('article', { name: 'Рецепт не найден' });
         expect(within(missing).getByText('Рецепт не найден')).toBeTruthy();
         expect(screen.queryByRole('dialog')).toBeNull();
-        await user.click(within(missing).getByRole('button', { name: 'Назад' }));
+        await user.click(within(missing).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
     });
 });
@@ -252,9 +252,9 @@ describe('All Recipes stays unscoped (issue #48 AC-7)', () => {
     it('AC-7 shows a missing recipe at /recipes/:id/edit as the page not-found state with Назад to All Recipes', async () => {
         service.getRecipe.mockResolvedValue(null);
         open(`/recipes/${recipeId}/edit`); const user = userEvent.setup();
-        const missing = await screen.findByRole('article', { name: 'Просмотр рецепта' });
+        const missing = await screen.findByRole('article', { name: 'Рецепт не найден' });
         expect(screen.queryByRole('dialog')).toBeNull();
-        await user.click(within(missing).getByRole('button', { name: 'Назад' }));
+        await user.click(within(missing).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/recipes'));
         expect(service.listRecipesByCreator).not.toHaveBeenCalled();
     });
@@ -525,7 +525,7 @@ describe('My Recipes groups filter (issue #91)', () => {
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');
         expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [] }));
-        await user.click(within(await screen.findByRole('article', { name: 'Пирог' })).getByRole('button', { name: 'Назад' }));
+        await user.click(within(await screen.findByRole('article', { name: 'Пирог' })).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
         expect(trigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1');

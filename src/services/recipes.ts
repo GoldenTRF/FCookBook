@@ -3,7 +3,7 @@ import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
 import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
 import type {
-    Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
     RecipeSummary
 } from '../types/recipes';
 
@@ -142,11 +142,15 @@ function optionalFact<T>(value: unknown, isValid: (value: unknown) => value is T
 function cardFactsOf(row: Partial<CardFactsColumns>): RecipeCardFacts {
     const count = row.ingredient_count;
     if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) malformedCardFacts();
+    return { ...recipeFactsOf(row), ingredient_count: count };
+}
+
+/** Time, servings and difficulty of a listed row or of the detail; the same rules as the card facts above. */
+function recipeFactsOf(row: Partial<Record<keyof RecipeFacts, unknown>>): RecipeFacts {
     return {
         cooking_time_minutes: optionalFact(row.cooking_time_minutes, isPositiveInteger),
         servings: requiredFact(row.servings, isPositiveInteger),
-        difficulty: requiredFact(row.difficulty, isDifficulty),
-        ingredient_count: count
+        difficulty: requiredFact(row.difficulty, isDifficulty)
     };
 }
 
@@ -189,13 +193,34 @@ async function listRecipesByCreator(creatorId: string): Promise<MyRecipeListItem
     })));
 }
 
-function hasValidIngredientAmounts(recipe: Recipe): boolean {
-    return Array.isArray(recipe.ingredients) && recipe.ingredients.every(ingredient => {
-        if (typeof ingredient !== 'object' || ingredient === null) return false;
-        const { quantity, unit } = ingredient;
-        return typeof quantity === 'number' && Number.isFinite(quantity) && quantity > 0 &&
-        typeof unit === 'string' && unit !== '';
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+/** Every element is an object whose listed fields are strings. */
+function isListOf(value: unknown, fields: string[]): value is Record<string, string>[] {
+    return Array.isArray(value) && value.every(item => isRecord(item) && fields.every(field => isString(item[field])));
+}
+
+/**
+ * Issue #147: a quantity is positive, a unit is non-empty, either may be absent; «по вкусу» has no amount. The schema
+ * allows a quantity without a unit and a group outside the recipe's groups (the page shows such an ingredient as
+ * ungrouped), so both pass through.
+ */
+function hasValidIngredients(recipe: Record<string, unknown>): boolean {
+    return Array.isArray(recipe.ingredients) && recipe.ingredients.every((ingredient: unknown) => {
+        if (!isRecord(ingredient)) return false;
+        const { id, name, quantity, unit, group_id: group, note, is_optional: optional, is_to_taste: toTaste } = ingredient;
+        const validQuantity = quantity === null || (typeof quantity === 'number' && Number.isFinite(quantity) && quantity > 0);
+        const validUnit = unit === null || (isString(unit) && unit !== '');
+        return isString(id) && isString(name) && validQuantity && validUnit
+            && typeof toTaste === 'boolean' && (!toTaste || (quantity === null && unit === null))
+            && typeof optional === 'boolean' && isString(note) && (group === null || isString(group));
     });
+}
+
+function authorOf(value: unknown): string | null {
+    if (value === null || (isString(value) && value !== '')) return value;
+    throw new Error('Recipe author is malformed');
 }
 
 function hasValidGroups(recipe: Recipe): boolean {
@@ -207,10 +232,20 @@ async function getRecipe(id: string): Promise<Recipe | null> {
     const { data, error } = await supabase.rpc('get_recipe', { p_recipe_id: id });
     if (error) throw error;
     if (data === null) return null;
-    if (!hasValidIngredientAmounts(data)) throw new Error('Recipe ingredients are malformed');
-    if (!hasValidGroups(data)) throw new Error('Recipe groups are malformed');
+    if (!isRecord(data)) throw new Error('Recipe is malformed');
+    const facts = recipeFactsOf(data);
+    const author_username = authorOf(data.author_username);
+    if (!isListOf(data.steps, ['id', 'title', 'body'])) throw new Error('Recipe steps are malformed');
+    if (!isListOf(data.ingredient_groups, ['id', 'name'])) throw new Error('Recipe ingredient groups are malformed');
+    if (!hasValidIngredients(data)) throw new Error('Recipe ingredients are malformed');
+    // The other fields pass through unvalidated, as before issue #147 (the RPC result is untyped).
+    const recipe = data as unknown as Recipe;
+    if (!hasValidGroups(recipe)) throw new Error('Recipe groups are malformed');
     const paths = imagePathsOf(data);
-    return { ...data, is_published: publicationOf(data), ...paths, thumb_url: await getThumbUrl(paths.image_thumb_path) };
+    return {
+        ...recipe, ...facts, author_username, is_published: publicationOf(data), ...paths,
+        thumb_url: await getThumbUrl(paths.image_thumb_path)
+    };
 }
 
 /** The current user's recipe groups, by position. Row-level security returns only the caller's own groups. */

@@ -1,37 +1,36 @@
-import { useRecipeRead, canModifyRecipe } from './recipe-state';
+import { useRecipeRead, canModifyRecipe, displayableLinks } from './recipe-state';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode, RefObject } from 'react';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { AlertDialog } from 'radix-ui';
-import { ChevronLeft, Globe, GlobeOff, Pencil, Trash2 } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { ArrowLeft, CircleAlert, Eye, EyeOff, Folder, Link as LinkIcon, Pencil, Trash2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { ActionMenu, ActionMenuItem } from '@/components/common/ActionMenu';
+import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from '@/components/common/ActionMenu';
 import { recipeService } from '@/services/recipes';
 import { getThumbUrl } from '@/services/recipe-images';
 import type { Recipe } from '@/types/recipes';
-import { IngredientRows, NamePills, ReadError, RecipeLinks } from './recipe-ui';
+import { RecipeLinks, TagGroup } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
 import { RecipeEditor } from './RecipeEditor';
-import { recipeDialogSidePadding } from './recipe-dialog';
 import { recipeScopes } from './recipe-scope';
 import type { RecipeScope } from './recipe-scope';
 import { recipeEntryState } from './recipe-history';
-
-const sidePadding = recipeDialogSidePadding;
-const sectionHeading = 'text-sm/5 font-medium text-muted-foreground';
-// Page block in the content area (recipe-page UI-001..UI-003): edge to edge below `sm`, cancelling the `main` padding
-// (`p-4`, app-shell-margins UI-005) and filling the viewport under the app top bar (56px, mobile-top-bar-sheet UI-003, UI-020); from
-// `sm` a bordered, rounded, shadowless block at the container width that hugs its content. Depends on the top bar
-// height (src/components/common/MobileTopBar.tsx) and the `main` padding (AppShell.tsx); keep them in sync. `overflow-clip` keeps the
-// content inside the rounded corners without creating a scroll container (UI-007).
-const pageBlockClass = '-m-4 flex min-h-[calc(100svh-56px)] flex-col overflow-clip bg-card text-card-foreground sm:m-0 sm:min-h-0 sm:rounded-3xl sm:border';
+import { PhotoPlaceholder, RecipeFactsLine } from './recipe-card-parts';
+import { RecipeAuthorRow } from './RecipeAuthorRow';
+import { RecipeIngredients } from './RecipeIngredients';
+import { RecipeSteps } from './RecipeSteps';
+import { SectionHeading } from './recipe-page-parts';
+import { RecipeLoadError, RecipeLoadingState, RecipeNotFound } from './RecipePageStates';
+import { RecipeSectionBar } from './RecipeSectionBar';
+import { ScrollTopButton } from './ScrollTopButton';
+import { useFitsViewport } from './useFitsViewport';
 
 interface RecipeDetailProps {
     id: string;
     /** Shows the edit dialog over the page (<path>/:id/edit, recipe-page-v2 UI-019) once the recipe is loaded. */
     editing: boolean;
-    /** "Назад": back to the same-scope list (recipe-page-v2 UI-017). */
+    /** The back link and «К списку рецептов»: back to the same-scope list (recipe-page-v2 UI-017). */
     onBack: () => void;
     /** Отмена, Escape or the no-permission close of the edit dialog: back to the recipe page (recipe-page-v2 UI-019). */
     onCloseEditor: () => void;
@@ -46,8 +45,9 @@ interface RecipeDetailProps {
 }
 
 /**
- * Recipe page at /recipes/:id or /my-recipes/:id (docs/ui-specs/recipe-page.md; card content per dish-detail-v2).
- * The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save returned.
+ * Recipe page at /recipes/:id or /my-recipes/:id (docs/ui-specs/recipe-page-0-5-0.md; history behaviour per
+ * recipe-page-v2). The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save
+ * returned.
  */
 export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, scope = 'all' }: RecipeDetailProps) {
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
@@ -58,14 +58,19 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
     // The status a publication request stored replaces the held one, again without a re-read (ADR 0016 "Client").
     const recipe = held && publication.stored !== null ? { ...held, is_published: publication.stored } : held;
     const heading = useRef<HTMLHeadingElement>(null);
-    // Edit and delete live in the header menu (recipe-context-menu); its trigger gets focus back after their dialogs (UI-014).
+    // Edit and delete live in the ⋯ menu; its trigger gets focus back after their dialogs (recipe-context-menu UI-014).
     const actionsTrigger = useRef<HTMLButtonElement>(null);
-    const listPath = recipeScopes[scope].path;
+    const list = recipeScopes[scope];
     const titleId = useId();
-    // The title is the page h1 and receives focus when the page opens (UI-012); the component is keyed by recipe id.
+    // The title is the page h1 and receives focus when the page opens (recipe-page UI-012); the component is keyed by recipe id.
     useEffect(() => { heading.current?.focus(); }, []);
+    // Each state has its own h1 (UI-068..UI-070). When the state changes, the new h1 takes the focus the replaced content
+    // dropped; focus the user or a dialog has placed elsewhere stays where it is.
+    const phase = recipe ? 'recipe' : data.loading ? 'loading' : data.error ? 'error' : 'missing';
+    useEffect(() => {
+        if (document.activeElement === null || document.activeElement === document.body) heading.current?.focus();
+    }, [phase]);
     const photo = useRecipePhoto(recipe?.image_full_path ?? null, recipe?.title ?? '');
-    const title = recipe?.title ?? (data.loading ? 'Загрузка рецепта' : data.error ? 'Ошибка загрузки рецепта' : 'Просмотр рецепта');
     // Runs for every stored save, also one that completes after the dialog was closed (e.g. by history Back), so the
     // page never keeps showing the recipe from before that save (recipe-page-v2 UI-019).
     function persisted(stored?: Recipe) {
@@ -75,30 +80,89 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
         if (!stored) data.retry();
         onPersisted();
     }
-    return <><article aria-labelledby={titleId} className={pageBlockClass}>
-        <div className={`${sidePadding} py-4`}>
-            <div className="flex items-center justify-between gap-3">
-                <Button variant="ghost" onClick={onBack} className="-ml-2 gap-2 px-2 text-[13px]/[22px]"><ChevronLeft aria-hidden="true" />Назад</Button>
-                {recipe && <RecipeActions recipe={recipe} listPath={listPath} onDeleted={onDeleted} triggerRef={actionsTrigger}
-                    publishing={publication.pending} onPublish={publication.setPublished} />}
-            </div>
-            {publication.failure && <p role="alert" className="mt-2 text-sm text-destructive">{publicationFailureText[publication.failure]}</p>}
-            {photo && <RecipePhoto photo={photo} />}
-            <h1 id={titleId} ref={heading} tabIndex={-1} className="mt-2 outline-none break-words text-center font-serif text-[28px]/9 font-bold">{title}</h1>
+    const stateProps = { headingRef: heading, headingId: titleId };
+    return <><article aria-labelledby={titleId} className={`mx-auto w-full max-w-[720px] xl:max-w-[1040px] ${recipe ? pagePaddingClass : ''}`}>
+        <div id="about" className="flex flex-col">
+            <BackLink to={list.path} label={list.title} onBack={onBack} />
+            {publication.failure && <PublicationNotice>{publicationFailureText[publication.failure]}</PublicationNotice>}
+            {phase === 'recipe' && recipe ? <>
+                <RecipePhoto photo={photo} />
+                <h1 id={titleId} ref={heading} tabIndex={-1}
+                    className="mt-4 text-center font-serif text-2xl/8 font-semibold text-foreground outline-none wrap-anywhere lg:mx-auto lg:max-w-[720px] lg:text-3xl/[37.5px] lg:tracking-[-0.75px]">{recipe.title}</h1>
+                <div className="mt-4"><RecipeFactsLine facts={recipe} /></div>
+                <div className="mt-4">
+                    <RecipeAuthorRow username={recipe.author_username} published={recipe.is_published}
+                        actions={<RecipeActions recipe={recipe} listPath={list.path} onDeleted={onDeleted} triggerRef={actionsTrigger}
+                            publishing={publication.pending} onPublish={publication.setPublished} />} />
+                </div>
+                {recipe.description.trim() && <div className="mt-8 lg:mt-10">
+                    <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description}
+                        className="text-base/[26px] lg:text-sm/[22.75px]" />
+                </div>}
+            </> : phase === 'loading' ? <RecipeLoadingState {...stateProps} />
+                : phase === 'error' ? <RecipeLoadError {...stateProps} onRetry={data.retry} />
+                : <RecipeNotFound {...stateProps} onBack={onBack} />}
         </div>
-        {recipe ? <RecipeContent recipe={recipe} />
-            : data.loading ? <Body><p role="status">Загрузка рецепта…</p></Body>
-            : data.error ? <Body><ReadError retry={data.retry} /></Body>
-            : <Body><p>Рецепт не найден</p></Body>}
+        {recipe && <RecipeSections recipe={recipe} />}
     </article>
-    {/* Loading, error and not-found stay on the page without a dialog. */}
+    {recipe && <><RecipeSectionBar links={displayableLinks(recipe.links).length > 0} /><ScrollTopButton /></>}
     {editing && recipe && <RecipeEditor recipe={recipe} onClose={onCloseEditor} returnFocus={actionsTrigger} fallbackFocus={heading}
         onPersisted={persisted} onSaved={(_id, notice) => onSaved(notice)} />}</>;
+}
+// Below 1280px the content ends above the fixed «Разделы рецепта» bar (56px and the safe area, UI-058); from 1280px it
+// ends 64px below the last content together with the `main` padding (UI-006).
+const pagePaddingClass = 'pb-[calc(56px+env(safe-area-inset-bottom))] xl:pb-8';
+
+/** «← Мои рецепты» / «← Все рецепты» (UI-008, UI-009): a link to the list that leaves like recipe-page-v2 UI-017. */
+function BackLink({ to, label, onBack }: { to: string; label: string; onBack: () => void }) {
+    function click(event: MouseEvent<HTMLAnchorElement>) {
+        // A modified click opens the list elsewhere as a plain link would.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        onBack();
+    }
+    return <Link to={to} onClick={click}
+        className="inline-flex h-11 items-center gap-2 self-start rounded-(--radius-control) px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-hover active:bg-accent-pressed focus-visible:ring-2 focus-visible:ring-ring lg:h-9">
+        <ArrowLeft aria-hidden="true" className="size-4" />{label}
+    </Link>;
+}
+
+/** The publish or hide failure between the back link and the photo (UI-055). */
+function PublicationNotice({ children }: { children: ReactNode }) {
+    return <div role="alert" className="mt-4 flex items-start gap-3 rounded-[12px] bg-destructive-soft p-4">
+        <CircleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
+        <p className="text-sm font-semibold text-foreground">{children}</p>
+    </div>;
+}
+
+/** The ingredients, steps (with dish types and groups) and links blocks: one column, two from 1280px (UI-002, UI-006). */
+function RecipeSections({ recipe }: { recipe: Recipe }) {
+    const { profile } = useAuth();
+    const linksHeadingId = useId();
+    // Groups are personal: shown only to the recipe's creator, administrators included (recipe-groups UI-051, ADR 0014).
+    const own = recipe.created_by !== null && recipe.created_by === profile?.id;
+    const links = displayableLinks(recipe.links);
+    // UI-007: from 1280px the column sticks 24px below the viewport top while it fits, else it scrolls with the page.
+    const column = useFitsViewport(24);
+    return <div className="mt-8 flex flex-col gap-8 lg:mt-10 xl:grid xl:grid-cols-[400px_minmax(0,1fr)] xl:items-start xl:gap-12">
+        <RecipeIngredients recipeId={recipe.id} ingredients={recipe.ingredients} groups={recipe.ingredient_groups} servings={recipe.servings}
+            panelRef={column.ref} className={column.fits ? 'xl:sticky xl:top-6' : undefined} />
+        <div className="flex min-w-0 flex-col gap-8 xl:gap-12">
+            <RecipeSteps recipeId={recipe.id} steps={recipe.steps} className="xl:pt-6">
+                {recipe.categories.length > 0 && <div className="mt-8 xl:mt-12"><TagGroup label="Тип блюда" items={recipe.categories} /></div>}
+                {own && recipe.groups.length > 0 && <div className="mt-4"><TagGroup label="Группы · видны только вам" items={recipe.groups} icon={Folder} /></div>}
+            </RecipeSteps>
+            {links.length > 0 && <section id="links" aria-labelledby={linksHeadingId} className="flex flex-col gap-4">
+                <SectionHeading id={linksHeadingId}>Ссылки</SectionHeading>
+                <RecipeLinks links={links} />
+            </section>}
+        </div>
+    </div>;
 }
 type PublicationFailure = 'publish' | 'withdraw';
 const publicationFailureText: Record<PublicationFailure, string> = {
     publish: 'Не удалось опубликовать рецепт. Попробуйте ещё раз.',
-    withdraw: 'Не удалось отозвать рецепт. Попробуйте ещё раз.'
+    withdraw: 'Не удалось скрыть рецепт. Попробуйте ещё раз.'
 };
 /**
  * Publish or withdraw from the recipe page (recipe-context-menu-v2 UI-022..UI-026, ADR 0016 "Client"). One request at a
@@ -157,44 +221,16 @@ function useRecipePhoto(path: string | null, title: string): Photo | null {
                 : { ...previous, url: fresh && fresh !== failed ? fresh : null });
         });
     }
-    return { url, alt: `Фото: ${title}`, onError };
+    return { url, alt: title, onError };
 }
-// The photo's frame: the image's own proportions, limited to 3:4 (tall) .. 2:1 (wide); 4:3 until the image is loaded.
-const photoRatio = { min: 3 / 4, max: 2, initial: 4 / 3 };
-const photoFrameClass = 'mx-auto mt-2 mb-[18px] aspect-(--recipe-photo-ratio) overflow-hidden rounded-[5px] bg-muted '
-    // Height limit per breakpoint; a frame that would be taller narrows instead and stays centred.
-    + '[--recipe-photo-max-h:min(60svh,480px)] sm:[--recipe-photo-max-h:min(70svh,560px)] '
-    + 'w-[min(100%,calc(var(--recipe-photo-max-h)*var(--recipe-photo-ratio)))]';
-// A card inside the page block on every width, between the top row and the title; mb-[18px] plus the title's mt-2
-// make a 26 px gap before the centred title (owner, 2026-12-10). The whole image
-// is shown, never cropped: inside the ratio limits it fills the frame exactly, beyond them it is letterboxed on the
-// muted background. Not lazy: above the fold.
-function RecipePhoto({ photo }: { photo: Photo }) {
-    const [ratio, setRatio] = useState(photoRatio.initial);
-    function loaded(image: HTMLImageElement) {
-        if (image.naturalWidth > 0 && image.naturalHeight > 0)
-            setRatio(Math.min(photoRatio.max, Math.max(photoRatio.min, image.naturalWidth / image.naturalHeight)));
-    }
-    return <div className={photoFrameClass} style={{ '--recipe-photo-ratio': ratio } as CSSProperties}>
-        <img src={photo.url} alt={photo.alt} decoding="async" className="block size-full object-contain"
-            onLoad={event => loaded(event.currentTarget)} onError={() => photo.onError(photo.url)} />
+// The 4:3 frame of the photo and its placeholder (UI-010, UI-011): 720px wide and centred from 1024px, the column width
+// below. The whole image stays visible (owner, 2026-12-10), letterboxed on --muted. Not lazy: above the fold.
+const photoFrameClass = 'mx-auto mt-4 aspect-[4/3] w-full overflow-hidden rounded-lg bg-muted lg:w-[720px]';
+function RecipePhoto({ photo }: { photo: Photo | null }) {
+    if (!photo) return <div data-slot="recipe-photo-placeholder" className={photoFrameClass}><PhotoPlaceholder /></div>;
+    return <div className={photoFrameClass}>
+        <img src={photo.url} alt={photo.alt} decoding="async" className="block size-full object-contain" onError={() => photo.onError(photo.url)} />
     </div>;
-}
-function Body({ children }: { children: ReactNode }) {
-    return <div className={`flex-1 ${sidePadding} pb-6`}>{children}</div>;
-}
-function RecipeContent({ recipe }: { recipe: Recipe }) {
-    const { profile } = useAuth();
-    // Groups are personal: shown only to the recipe's creator, administrators included (recipe-groups UI-051, ADR 0014).
-    const own = recipe.created_by !== null && recipe.created_by === profile?.id;
-    return <Body><div className="flex flex-col gap-5">
-        <section aria-label="Описание" className="flex flex-col gap-1"><h2 className={sectionHeading}>Описание</h2>{recipe.description.trim() ? <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description} /> : <p className="text-sm/[22.75px]">Описание не добавлено</p>}</section>
-        {own && <section aria-label="Группы" className="flex flex-col gap-2"><h2 className={sectionHeading}>Группы</h2>{recipe.groups.length > 0
-            ? <NamePills items={recipe.groups} /> : <p className="text-xs font-medium text-muted-foreground">Группы не выбраны</p>}</section>}
-        <section aria-label="Тип блюда" className="flex flex-col gap-2"><h2 className={sectionHeading}>Тип блюда</h2><NamePills items={recipe.categories} /></section>
-        <section aria-label="Ингредиенты" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ингредиенты</h2><IngredientRows ingredients={recipe.ingredients} /></section>
-        <section aria-label="Ссылки" className="flex flex-col gap-2"><h2 className={sectionHeading}>Ссылки</h2><RecipeLinks links={recipe.links} />{recipe.links.length === 0 && <p className="text-sm text-muted-foreground">Ссылки не добавлены</p>}</section>
-    </div></Body>;
 }
 interface RecipeActionsProps {
     recipe: Recipe;
@@ -206,26 +242,31 @@ interface RecipeActionsProps {
     onPublish: (published: boolean) => void;
 }
 /**
- * The header "⋯" menu (recipe-context-menu UI-004, UI-008, UI-011, UI-012; v2 UI-019..UI-022). Each item has its own
- * right; without any item there is no trigger. The delete confirmation lives outside the menu content, which unmounts
- * when the menu closes.
+ * The ⋯ menu of the author row (recipe-page-0-5-0 UI-047..UI-054): «Поделиться» for everyone (disabled for now); «Изменить», the publication
+ * item and «Удалить» with the edit right (presentation only). The delete confirmation lives outside the menu content,
+ * which unmounts when the menu closes.
  */
 function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish }: RecipeActionsProps) {
     const { profile } = useAuth();
     const navigate = useNavigate();
     const [deleting, setDeleting] = useState(false);
-    const canEdit = canModifyRecipe(profile, recipe.created_by);
-    const canDelete = canModifyRecipe(profile, recipe.created_by);
-    if (!canEdit && !canDelete) return null;
+    const canModify = canModifyRecipe(profile, recipe.created_by);
     return <>
         <ActionMenu label="Действия с рецептом" triggerRef={triggerRef}>
-            {canEdit && <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}>Изменить</ActionMenuItem>}
-            {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
-            {canEdit && <ActionMenuItem icon={recipe.is_published ? GlobeOff : Globe} disabled={publishing}
-                onSelect={() => onPublish(!recipe.is_published)}>{recipe.is_published ? 'Отозвать' : 'Опубликовать'}</ActionMenuItem>}
-            {canDelete && <ActionMenuItem type="destructive" icon={Trash2} onSelect={() => setDeleting(true)}>Удалить</ActionMenuItem>}
+            {/* Disabled like the card's item (recipe-card-0-5-0 UI-025) until issue #154 (owner, 2026-12-24); the
+                behaviour is ready in recipe-share.ts. */}
+            <ActionMenuItem icon={LinkIcon} disabled
+                description={recipe.is_published ? undefined : 'Рецепт скрыт — ссылка откроется только у вас'}>Поделиться</ActionMenuItem>
+            {canModify && <>
+                <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}>Изменить</ActionMenuItem>
+                {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
+                <ActionMenuItem icon={recipe.is_published ? EyeOff : Eye} disabled={publishing}
+                    onSelect={() => onPublish(!recipe.is_published)}>{recipe.is_published ? 'Скрыть' : 'Опубликовать'}</ActionMenuItem>
+                <ActionMenuSeparator />
+                <ActionMenuItem type="destructive" icon={Trash2} onSelect={() => setDeleting(true)}>Удалить</ActionMenuItem>
+            </>}
         </ActionMenu>
-        {canDelete && <DeleteRecipe recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}
+        {canModify && <DeleteRecipe recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}
     </>;
 }
 interface DeleteRecipeProps {
@@ -249,14 +290,20 @@ function DeleteRecipe({ recipe, open, onOpenChange, onDeleted, returnFocus }: De
         finally { pending.current = false; if (active.current) setBusy(false); }
     }
     return <AlertDialog.Root open={open} onOpenChange={next => { if (!busy) { onOpenChange(next); setError(false); } }}>
-        <AlertDialog.Portal><AlertDialog.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
-            {/* Opened from the menu, which has already unmounted: focus goes back to its trigger (UI-014). */}
-            <AlertDialog.Content onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }} className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-5 overflow-y-auto rounded-3xl border bg-card p-6 text-card-foreground shadow-xl">
-                <AlertDialog.Title className="break-words text-xl font-semibold">Удалить «{recipe.title}»?</AlertDialog.Title>
-                <AlertDialog.Description className="text-sm text-muted-foreground">Рецепт будет удалён, вы уверены?</AlertDialog.Description>
-                {error && <p role="alert" className="text-sm text-destructive">Не удалось удалить рецепт. Попробуйте ещё раз.</p>}
-                <div className="flex justify-between gap-3"><AlertDialog.Cancel asChild><Button variant="outline" disabled={busy}>Отмена</Button></AlertDialog.Cancel><Button variant="destructive" disabled={busy} onClick={() => void remove()}>Удалить</Button></div>
-                {busy && <p role="status">Удаление…</p>}
+        <AlertDialog.Portal><AlertDialog.Overlay data-slot="recipe-delete-overlay" className="fixed inset-0 z-50 bg-overlay" />
+            {/* Opened from the menu, which has already unmounted: focus goes back to its trigger (recipe-context-menu UI-014). */}
+            <AlertDialog.Content onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}
+                className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg bg-popover p-6 text-popover-foreground shadow-(--shadow-menu) md:w-[440px]">
+                <AlertDialog.Title className="text-lg font-semibold break-words text-popover-foreground">Удалить «{recipe.title}»?</AlertDialog.Title>
+                <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">Рецепт будет удалён, вы уверены?</AlertDialog.Description>
+                {error && <p role="alert" className="mt-4 text-sm text-destructive">Не удалось удалить рецепт. Попробуйте ещё раз.</p>}
+                {/* UI-056: «Удалить» above «Отмена» below 768px, «Отмена» then «Удалить» at the right from 768px. */}
+                <div className="mt-6 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+                    <AlertDialog.Cancel asChild><Button variant="outline" disabled={busy} className="w-full md:w-auto">Отмена</Button></AlertDialog.Cancel>
+                    <Button disabled={busy} onClick={() => void remove()}
+                        className="w-full bg-destructive text-primary-foreground hover:bg-destructive-hover md:w-auto">Удалить</Button>
+                </div>
+                {busy && <p role="status" className="mt-4 text-sm">Удаление…</p>}
             </AlertDialog.Content>
         </AlertDialog.Portal>
     </AlertDialog.Root>;

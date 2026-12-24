@@ -145,7 +145,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
             onBack={() => leave('list', list.path)} onCloseEditor={() => leave(editorOrigin, editorExit(id))}
             onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', editorOrigin, editorExit(id))}
             // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
-            onPublished={published => { patchPublished(id, published); notify(published ? 'Рецепт опубликован' : 'Рецепт отозван'); }}
+            onPublished={published => { patchPublished(id, published); notify(published ? 'Рецепт опубликован' : 'Рецепт скрыт'); }}
             onDeleted={() => startTransition(() => {
                 // The list re-reads once; the page reads by recipe id only, so the deleted recipe is never re-read.
                 setRevision(value => value + 1);

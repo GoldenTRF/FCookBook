@@ -38,13 +38,18 @@ export function isEmptyLink(link: LinkRowValue) {
     return !link.url.trim() && !link.label.trim();
 }
 
+// A stored ingredient may have no quantity or unit (issue #147, «по вкусу»); until the editor redesign (step 07) such a row
+// opens with an empty quantity and the default unit.
+function storedIngredientRow(item: RecipeIngredient, key: number): IngredientRowValue {
+    return { key, name: item.name, quantity: item.quantity === null ? '' : formatIngredientAmount(item.quantity, ''),
+        unit: item.unit ?? DEFAULT_RECIPE_UNIT, stored: item };
+}
 export function initialRecipeFormValues(recipe?: Recipe): RecipeFormValues {
     const stored = recipe?.ingredients ?? [];
     const links = recipe?.links.length ? recipe.links : [{ url: '', label: '' }];
     return {
         title: recipe?.title ?? '', description: recipe?.description ?? '', categories: recipe?.categories ?? [],
-        ingredients: [...stored.map((item, key) => ({ key, name: item.name, quantity: formatIngredientAmount(item.quantity, ''), unit: item.unit, stored: item })),
-            emptyIngredient(stored.length)],
+        ingredients: [...stored.map((item, key) => storedIngredientRow(item, key)), emptyIngredient(stored.length)],
         links: links.map((link, key) => ({ key, url: link.url, label: link.label })),
         groups: recipe?.groups ?? []
     };
