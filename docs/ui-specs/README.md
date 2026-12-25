@@ -15,14 +15,14 @@ Cross-cutting replacements that apply to every spec written before them:
 - **Colour tokens and field borders.** [ADR 0020](../decisions/0020-redesign-color-tokens-and-field-borders.md) (issue #128): the 0.5.0 tokens replace the colour values of older specs. Field borders are on `--input`, and the colour parts of create-dish-v2-v2 UI-031…036 are replaced.
 - **Dish types.** Issue #78 ([requirements.md](../requirements.md), Recipes): «Категории» reads «Тип блюда» everywhere, with the `Utensils` icon.
 
-Updated 2026-12-24.
+Updated 2026-12-25.
 
 ## Navigation and app shell
 
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
-| [sidebar-desktop](sidebar-desktop.md) | #132 | Partly superseded | UI-054 (below `lg`) → [mobile-top-bar-sheet](mobile-top-bar-sheet.md), [mobile-bottom-bar](mobile-bottom-bar.md), [account-page](account-page.md) (#133) |
-| [mobile-top-bar-sheet](mobile-top-bar-sheet.md) | #133 | Partly superseded | <ul><li>UI-011 «plain text» clause → [top-bar-title-scroll](top-bar-title-scroll.md)</li><li>UI-047 «title is not focusable» → [top-bar-title-scroll](top-bar-title-scroll.md)</li><li>UI-009 on recipe pages only → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-064</li></ul> |
+| [sidebar-desktop](sidebar-desktop.md) | #132 | Partly superseded | <ul><li>UI-054 (below `lg`) → [mobile-top-bar-sheet](mobile-top-bar-sheet.md), [mobile-bottom-bar](mobile-bottom-bar.md), [account-page](account-page.md) (#133)</li><li>UI-014, UI-021, UI-026, only for the «Группы» item → [groups-page](groups-page.md) UI-002, UI-003</li></ul> |
+| [mobile-top-bar-sheet](mobile-top-bar-sheet.md) | #133 | Partly superseded | <ul><li>UI-011 «plain text» clause → [top-bar-title-scroll](top-bar-title-scroll.md)</li><li>UI-047 «title is not focusable» → [top-bar-title-scroll](top-bar-title-scroll.md)</li><li>UI-009 on recipe pages only → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-064</li><li>UI-033, UI-035, UI-041, only for the «Группы» item → [groups-page](groups-page.md) UI-003…005</li></ul> |
 | [mobile-bottom-bar](mobile-bottom-bar.md) | #133 | In force | |
 | [account-page](account-page.md) | #133 | In force | |
 | [top-bar-title-scroll](top-bar-title-scroll.md) | #145 | Partly superseded | UI-012 «recipe section headings do not enter the bar» and its acceptance → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-064, UI-065 |
@@ -36,6 +36,13 @@ Updated 2026-12-24.
 | [recipe-card-0-5-0](recipe-card-0-5-0.md) | #138 | Partly superseded | <ul><li>UI-001 column count → [app-shell-margins-v2](app-shell-margins-v2.md) UI-008</li><li>UI-007 Details line, UI-009, UI-010, UI-011, UI-013 → [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) UI-035…039</li></ul> |
 | [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) | #146 | In force | |
 | [my-recipes-groups-filter](my-recipes-groups-filter.md) | #91 | Partly superseded | UI-011 (create route) → [requirements.md](../requirements.md), «Create a recipe from any page» |
+
+## Recipe groups
+
+| Spec | Task | Status | Superseded IDs → by |
+| --- | --- | --- | --- |
+| [groups-page](groups-page.md) | #150 | Partly superseded | UI-008, UI-018, UI-019, UI-055, UI-064 → [groups-page-v2](groups-page-v2.md). Replaces [requirements.md](../requirements.md) GM-01…GM-09, GM-12 and the GM-10 copy (UI-062). Data dependency: the group colour must be stored (service task). |
+| [groups-page-v2](groups-page-v2.md) | #150 | In force | |
 
 ## Recipe page
 

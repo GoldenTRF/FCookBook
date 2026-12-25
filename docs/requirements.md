@@ -101,6 +101,8 @@ Owner decisions of 2026-12-10. No Figma design. They supersede the create-route 
 
 Owner decisions of 2026-12-10, recorded in the [ADR 0014 amendment for group management](decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-group-management). No Figma design; the UI reuses existing components, Warm/Cozy tokens and the modal pattern of the recipe editor.
 
+> Superseded 2026-12-25 (issue #150): GM-01…GM-09 and GM-12 (the «Мои группы» dialog and its «Настроить группы» button) are replaced by the «Группы» page, [groups-page](ui-specs/groups-page.md) and [groups-page-v2](ui-specs/groups-page-v2.md). The GM-10 copy is replaced by groups-page UI-062. GM-11 stays in force. In GC-03, «the group summaries read of the «Мои группы» dialog» now means the same group summaries read used by the «Группы» page.
+
 - GM-01 On **Мои рецепты**, directly after the «Группы» filter and 4px from it, an icon-only button with the accessible name «Настроить группы» (`Settings` icon, the ghost icon style of «Выйти» and the theme switcher; owner change 2026-12-10) opens the dialog «Мои группы». From 640px the «Группы» field stays a quarter of the list width, as «Категории»; below that the field and the button share one row. All Recipes and the recipe form have no entry point.
 - GM-02 The dialog lists the user's groups by position. Each row shows the name, the number of recipes («3 рецепта», with Russian plural forms) and the buttons «Переименовать группу «<name>»» and «Удалить группу «<name>»» (accessible names; icons may be visual).
 - GM-03 Loading shows «Загрузка групп…»; a failed read shows «Не удалось загрузить группы» with «Повторить»; no groups shows «У вас пока нет групп».
