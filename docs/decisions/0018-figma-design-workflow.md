@@ -77,3 +77,11 @@ Variant explorations get their own page so that the release page holds only chos
 - One run covers one section or about 80 Figma write calls; a partial run ends with a state note (`Remaining:` in the report) and a fresh instance continues (ADR 0012 item 16).
 - Standing owner design rules move from the architect's notes into `figma-design`, so briefs no longer repeat them: strokes only on controls, no near-duplicate shades, no chips for growing lists, delete only nodes the agent created, place a new section next to its named neighbour and bring it into view.
 - The fonts in `figma-design` follow ADR 0021 (Inter, Lora).
+
+## Amendment 2026-12-25 (owner-approved): design issue closes on hand-off to implementation
+
+A design issue stayed open after its design was accepted, so it was unclear whether design work was still pending (first case: #150, implemented by #173).
+
+- A design issue (`figma` label) is closed as completed once the owner has accepted the design and its section has moved to `<release> — Реализация`. The closing comment names the section and the implementation issue.
+- At the same time an implementation issue is opened, unless one already exists. It has no `figma` label, links the design issue in its body and is marked in GitHub as *blocked by* the design issue (issue dependencies), so the link stays visible after the design issue is closed.
+- The architect does both; the step is in the `architect-workflow` skill (step 0).

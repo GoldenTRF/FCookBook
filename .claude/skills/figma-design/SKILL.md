@@ -31,7 +31,7 @@ On conflict, this skill, `AGENTS.md` and [ADR 0018](../../../docs/decisions/0018
 | `Design System` | Tokens, shared components, icons, typography. New reusable components go here, in the section of their area. | Only items the brief names |
 | `Application Screens`, `App Screens V2` | History of earlier releases; frozen specs point here. | Read-only |
 | `<release>` (for example `0.5.0`) | Work in progress and reference of that release: chosen designs, decision history, palette, notes. New variants for a choice go to `Предложения`. Create the page if missing (check first, never duplicate). | Write |
-| `<release> — Реализация` | Owner-accepted mockups only, stacked top to bottom in implementation order (ADR 0018, amendment 2026-12-22). The architect moves sections here after acceptance. | Only items the brief names |
+| `<release> — Реализация` | Owner-accepted mockups only, stacked top to bottom in implementation order (ADR 0018, amendment 2026-12-22). The architect moves sections here after acceptance and then closes the design issue (ADR 0018, amendment 2026-12-25). | Only items the brief names |
 | `Предложения` | Proposals only: competing UI/UX variants for a page or element while the owner chooses (ADR 0018, amendment 2026-12-24). Often empty, which is intended. | Write, within the brief |
 
 On `Предложения`:
