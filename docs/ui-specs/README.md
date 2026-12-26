@@ -15,7 +15,7 @@ Cross-cutting replacements that apply to every spec written before them:
 - **Colour tokens and field borders.** [ADR 0020](../decisions/0020-redesign-color-tokens-and-field-borders.md) (issue #128): the 0.5.0 tokens replace the colour values of older specs. Field borders are on `--input`, and the colour parts of create-dish-v2-v2 UI-031…036 are replaced.
 - **Dish types.** Issue #78 ([requirements.md](../requirements.md), Recipes): «Категории» reads «Тип блюда» everywhere, with the `Utensils` icon.
 
-Updated 2026-12-25.
+Updated 2026-12-26.
 
 ## Navigation and app shell
 
@@ -76,3 +76,5 @@ The 0.5.0 create-recipe wizard has no spec yet. Until it does, the form is defin
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
 | [news-v2](news-v2.md) | #61 | In force (colours and fonts per ADR 0020, ADR 0021) | |
+| [login-register](login-register.md) | #181 | In force | UI-001…007 are the shared auth shell (also `AccountStatusPage`, `NotFoundPage`). Derived frames → Figma in #182. |
+| [account-status](account-status.md) | #181 | In force | Uses the shell of login-register UI-001…007. Derived frames → Figma in #182. |
