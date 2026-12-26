@@ -33,8 +33,8 @@ Updated 2026-12-25.
 
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
-| [recipe-card-0-5-0](recipe-card-0-5-0.md) | #138 | Partly superseded | <ul><li>UI-001 column count → [app-shell-margins-v2](app-shell-margins-v2.md) UI-008</li><li>UI-007 Details line, UI-009, UI-010, UI-011, UI-013 → [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) UI-035…039</li></ul> |
-| [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) | #146 | In force | |
+| [recipe-card-0-5-0](recipe-card-0-5-0.md) | #138 | Partly superseded | <ul><li>UI-001 column count → [app-shell-margins-v2](app-shell-margins-v2.md) UI-008</li><li>UI-007 Details line, UI-009, UI-010, UI-011, UI-013 → [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) UI-035…039</li><li>UI-023 item list, order and Acceptance → [recipe-reactions](recipe-reactions.md) UI-018</li></ul> |
+| [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) | #146 | Partly superseded | UI-035 sentence on which body rows exist → [recipe-reactions](recipe-reactions.md) UI-012 |
 | [my-recipes-groups-filter](my-recipes-groups-filter.md) | #91 | Partly superseded | UI-011 (create route) → [requirements.md](../requirements.md), «Create a recipe from any page» |
 
 ## Recipe groups
@@ -48,8 +48,9 @@ Updated 2026-12-25.
 
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
-| [recipe-page-0-5-0](recipe-page-0-5-0.md) | #147 | Partly superseded | Clauses of UI-026, UI-035, UI-036, UI-050, UI-072, and all of UI-038 → [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) |
-| [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) | #147 | In force | |
+| [recipe-page-0-5-0](recipe-page-0-5-0.md) | #147 | Partly superseded | <ul><li>Clauses of UI-026, UI-035, UI-036, UI-050, UI-072, and all of UI-038 → [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md)</li><li>UI-002 content order; the «facts line → 16 → author row» step of UI-003 and UI-006 (only when reactions exist); UI-047 item lists and Acceptance → [recipe-reactions](recipe-reactions.md) UI-013, UI-019</li></ul> |
+| [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) | #147 | Partly superseded | UI-086 Tab sequence (chips between the back link and ♥; «Tab … focuses ♥» Acceptance only without reactions) → [recipe-reactions](recipe-reactions.md) UI-036 |
+| [recipe-reactions](recipe-reactions.md) | #77 | In force | Card entry point for other users' recipes: #177. Toast redesign: #178. |
 | [recipe-page](recipe-page.md) | #70 | Partly superseded | <ul><li>UI-006, UI-008, UI-009 → [recipe-page-v2](recipe-page-v2.md)</li><li>UI-002, UI-003, UI-005, UI-007, UI-014, UI-016, parts of UI-001 and UI-012 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>UI-011 (create route) → requirements.md, «Create a recipe from any page»</li><li>In force: UI-004, UI-010, UI-013, UI-015, the rest of UI-001 and UI-012</li></ul> |
 | [recipe-page-v2](recipe-page-v2.md) | #82 | Partly superseded | UI-017 «look of the control unchanged» clause → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-008, UI-009 |
 | [recipe-context-menu](recipe-context-menu.md) | #69 | Partly superseded | <ul><li>UI-008, UI-004 item count → [recipe-context-menu-v2](recipe-context-menu-v2.md)</li><li>UI-001…010, UI-016, UI-017, the dialog look of UI-012 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>In force: UI-011, UI-012 behaviour, UI-013, UI-014, UI-015, UI-018</li></ul> |
