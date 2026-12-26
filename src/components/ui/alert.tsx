@@ -10,6 +10,11 @@ const alertVariants = cva(
         default: "bg-card text-card-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        // login-register UI-018..UI-020: tonal form alerts with no border.
+        "destructive-soft":
+          "rounded-[8px] border-0 bg-destructive-soft px-4 py-3 text-destructive *:data-[slot=alert-description]:text-destructive",
+        success:
+          "rounded-[8px] border-0 bg-sidebar-active-item px-4 py-3 text-foreground *:data-[slot=alert-description]:text-foreground",
       },
     },
     defaultVariants: {
