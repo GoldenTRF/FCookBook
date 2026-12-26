@@ -9,7 +9,7 @@ export function ThemeSwitcher() {
     const Icon = options.find(option => option.value === theme)!.icon;
     return <DropdownMenu>
         <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Выбрать тему"><Icon aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon" aria-label="Выбрать тему" className="rounded-(--radius-control) text-foreground"><Icon aria-hidden="true" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuRadioGroup value={theme} onValueChange={value => { if (isTheme(value)) setTheme(value); }}>

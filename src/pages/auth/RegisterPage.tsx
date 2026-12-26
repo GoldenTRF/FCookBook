@@ -2,11 +2,11 @@ import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Link, Navigate, useLocation } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { registrationSchema } from '@/lib/auth-schemas';
 import { authErrorMessage } from '@/lib/auth-errors';
-import { AuthCard } from '@/components/common/AuthCard';
+import { AuthCard, AuthSwitchRow } from '@/components/common/AuthCard';
 import { AuthField } from '@/components/common/AuthField';
 import { PasswordInput } from '@/components/common/PasswordInput';
 import { Input } from '@/components/ui/input';
@@ -38,12 +38,13 @@ export function RegisterPage() {
         const from = state && typeof state === 'object' && 'from' in state ? state.from : undefined;
         return <Navigate to="/login" state={{ from, registrationComplete: true }} replace />;
     }
-    return <AuthCard title="Создание аккаунта" description="После регистрации ваша заявка будет отправлена администратору. Вы сможете пользоваться приложением после её одобрения.">
+    return <AuthCard title="Создание аккаунта" description="После регистрации ваша заявка будет отправлена администратору. Вы сможете пользоваться приложением после её одобрения."
+        footer={<AuthSwitchRow lead="Уже есть аккаунт?" linkLabel="Войти" to="/login" state={location.state} />}>
         <form aria-label="Форма регистрации" noValidate aria-busy={busy} onSubmit={event => void handleSubmit(submit)(event)} className="space-y-5">
             {isLoading && <p role="status" className="text-sm text-muted-foreground">Проверяем сессию…</p>}
-            {errors.root?.message && <Alert variant="destructive"><AlertDescription>{errors.root.message}</AlertDescription></Alert>}
+            {errors.root?.message && <Alert variant="destructive-soft"><AlertDescription>{errors.root.message}</AlertDescription></Alert>}
             <AuthField id="register-username" label="Имя пользователя" error={errors.username?.message}>
-                <Input id="register-username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required disabled={busy}
+                <Input variant="auth" id="register-username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required disabled={busy}
                     aria-invalid={!!errors.username} aria-describedby={errors.username ? 'register-username-error' : undefined} {...register('username')} />
             </AuthField>
             <AuthField id="register-password" label="Пароль" error={errors.password?.message}>
@@ -54,10 +55,7 @@ export function RegisterPage() {
                 <PasswordInput id="register-confirm" visibilityLabel="подтверждение пароля" autoComplete="new-password" required disabled={busy}
                     aria-invalid={!!errors.confirmPassword} aria-describedby={errors.confirmPassword ? 'register-confirm-error' : undefined} {...register('confirmPassword')} />
             </AuthField>
-            <Button type="submit" disabled={busy} className="h-12 w-full text-base">{submitting ? 'Создаём аккаунт…' : 'Создать аккаунт'}</Button>
+            <Button type="submit" disabled={busy} className="h-11 w-full rounded-(--radius-control) text-sm sm:h-10">{submitting ? 'Создаём аккаунт…' : 'Создать аккаунт'}</Button>
         </form>
-        <p className="mt-6 text-center text-sm text-muted-foreground">Уже есть аккаунт?{' '}
-            <Link to="/login" state={location.state} className="rounded-sm font-medium text-primary underline-offset-4 hover:underline">Войти</Link>
-        </p>
     </AuthCard>;
 }
