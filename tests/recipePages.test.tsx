@@ -140,12 +140,12 @@ describe('recipe list and detail', () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ created_by: creator }));
         open(`/recipes/${recipeId}`, memberAuth({ profile: makeProfile({ id, role, status }), isAdmin: role === 'admin', isApproved: status === 'approved' }));
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
-        // recipe-page-0-5-0 UI-047: everyone gets ⋯ with «Поделиться»; the edit right adds Изменить, the publication item
-        // (published fixture: «Скрыть») and Удалить.
+        // recipe-page-0-5-0 UI-047 as superseded by recipe-reactions UI-019: everyone gets ⋯ with «Поделиться», «Поставить
+        // реакцию»; the edit right adds Изменить, the publication item (published fixture: «Скрыть») and Удалить.
         expect(within(dialog).queryByRole('button', { name: /^(Удалить|Редактировать|Изменить)$/ })).toBeNull();
         await userEvent.setup().click(recipeActionsTrigger(dialog));
         expect((await screen.findAllByRole('menuitem')).map(item => item.textContent))
-            .toEqual(allowed ? ['Поделиться', 'Изменить', 'Скрыть', 'Удалить'] : ['Поделиться']);
+            .toEqual(allowed ? ['Поделиться', 'Поставить реакцию', 'Изменить', 'Скрыть', 'Удалить'] : ['Поделиться', 'Поставить реакцию']);
     });
     it('rechecks visible controls when profile approval is revoked', async () => {
         const user = userEvent.setup();
@@ -155,7 +155,7 @@ describe('recipe list and detail', () => {
         await user.keyboard('{Escape}');
         rerenderAuth(memberAuth({ profile: makeProfile({ status: 'blocked' }), isApproved: false }));
         await user.click(await screen.findByRole('button', { name: recipeActionsLabel }));
-        await waitFor(async () => expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поделиться']));
+        await waitFor(async () => expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию']));
     });
     it('opens a prefilled editor from the detail action', async () => {
         open(`/recipes/${recipeId}`); const user = userEvent.setup();

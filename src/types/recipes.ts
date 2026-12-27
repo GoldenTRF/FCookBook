@@ -9,11 +9,20 @@ export interface RecipeSummary extends RecipeImagePaths {
     is_published: boolean;
 }
 export interface Category { id: string; name: string }
+/** Reaction codes (issue #179, ADR 0022), in display order: 👍 👎 ❤️ 💀 ⭐. */
+export const RECIPE_REACTIONS = ['like', 'dislike', 'love', 'skull', 'star'] as const;
+export type RecipeReaction = typeof RECIPE_REACTIONS[number];
+/**
+ * Reactions of one recipe (ADR 0022). `counts` always has all five keys, with 0 for a reaction nobody gave; `own` is the
+ * current user's reaction or null. The summary never identifies who reacted.
+ */
+export interface RecipeReactionSummary { counts: Record<RecipeReaction, number>; own: RecipeReaction | null }
 /** Fields shared by the list items and the recipe detail. */
 export interface RecipeBase extends RecipeSummary {
     categories: Category[];
     /** A signed URL of the thumbnail, valid for about an hour; null without a photo or when signing failed. */
     thumb_url: string | null;
+    reactions: RecipeReactionSummary;
 }
 export type RecipeDifficulty = 'easy' | 'medium' | 'hard';
 /**

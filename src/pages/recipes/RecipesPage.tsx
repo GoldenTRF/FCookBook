@@ -14,7 +14,8 @@ import { recipeScopes } from '@/components/recipes/recipe-scope';
 import type { RecipeScope } from '@/components/recipes/recipe-scope';
 import { Button } from '@/components/ui/button';
 import { ReadError } from '@/components/recipes/recipe-ui';
-import { SuccessToast } from '@/components/recipes/SuccessToast';
+import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
+import { useRecipeReactions } from '@/components/recipes/useRecipeReactions';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import { createdRecipeNotice, samePath } from '@/components/recipes/create-recipe-navigation';
 import { isOpenedFrom, recipeEntryState, useLeaveRecipeEntry } from '@/components/recipes/recipe-history';
@@ -66,6 +67,9 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // (issue #53 T-12): to the list after create and delete, to the recipe page after an edit (recipe-page UI-010, UI-011; recipe-page-v2 UI-018, UI-019).
     const [notice, setNotice] = useState<SuccessNotice | null>(null);
     const notify = (message: string) => setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
+    // Reaction changes from the recipe page (and the picker) live here, so the card shows them too (recipe-reactions UI-030..UI-033).
+    const [reactionError, setReactionError] = useState<SuccessNotice | null>(null);
+    const reactionsOf = useRecipeReactions(data.value, () => setReactionError(current => ({ id: (current?.id ?? 0) + 1, message: 'Не удалось сохранить реакцию' })));
     // A success leaves its entry by going back or by a replace (recipe-page-v2 UI-017..UI-019). The notice waits for
     // the location to change and is set while rendering that change, so its text reaches the live region in the same
     // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
@@ -125,7 +129,9 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
         onPublished: value => {
             patchPublished(recipe.id, value);
             notify(value ? 'Рецепт опубликован' : 'Рецепт скрыт');
-        }
+        },
+        // recipe-reactions UI-029: the card picker saves through the same list-level reactions as the recipe page.
+        onReact: reaction => { reactionsOf(recipe.id, recipe.reactions).choose(reaction); }
     };
     useEffect(() => {
         const element = container.current;
@@ -146,6 +152,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
             onPersisted={() => setRevision(value => value + 1)} onSaved={notice => succeed(notice ?? 'Успешно сохранено', editorOrigin, editorExit(id))}
             // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
             onPublished={published => { patchPublished(id, published); notify(published ? 'Рецепт опубликован' : 'Рецепт скрыт'); }}
+            reactionsOf={read => reactionsOf(id, read)}
             onDeleted={() => startTransition(() => {
                 // The list re-reads once; the page reads by recipe id only, so the deleted recipe is never re-read.
                 setRevision(value => value + 1);
@@ -176,11 +183,13 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 {/* recipe-card-0-5-0 UI-001 with app-shell-margins-v2 UI-008: one column, two from 768px, three from 1280px,
                     four from 1600px (viewport breakpoints). */}
                 {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} scope={scope} actions={ownActions(recipe)}
+                    reactions={reactionsOf(recipe.id, recipe.reactions)}
                     onClick={() => { openedFrom.current = { id: recipe.id, target: 'link' }; }} />)}
             </div>}
         </section>}
     </div>
-    <SuccessToast notice={notice} onDismiss={dismissed => setNotice(current => current?.id === dismissed ? null : current)} /></>;
+    <SuccessToast notice={notice} onDismiss={dismissed => setNotice(current => current?.id === dismissed ? null : current)} />
+    <ErrorToast notice={reactionError} onDismiss={dismissed => setReactionError(current => current?.id === dismissed ? null : current)} /></>;
 }
 
 function AddRecipeButton() {

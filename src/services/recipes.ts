@@ -2,9 +2,10 @@ import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
 import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
+import { RECIPE_REACTIONS } from '../types/recipes';
 import type {
     Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
-    RecipeSummary
+    RecipeReaction, RecipeReactionSummary, RecipeSummary
 } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
@@ -69,7 +70,7 @@ async function collectPages<T>(
 type CardFactsColumns = Record<keyof RecipeCardFacts, unknown>;
 
 interface RecipeListRow extends Omit<RecipeSummary, keyof RecipeImagePaths | 'is_published'>, Partial<CardFactsColumns> {
-    image_thumb_path?: unknown; image_full_path?: unknown; is_published?: unknown;
+    image_thumb_path?: unknown; image_full_path?: unknown; is_published?: unknown; reactions?: unknown;
     recipe_category_memberships: { category: Category | null }[];
 }
 
@@ -81,6 +82,8 @@ const RECIPE_LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_
     'image_thumb_path,image_full_path,' +
     // ingredient_count is the computed field public.ingredient_count(recipes): a count only, for readable recipes.
     'cooking_time_minutes,servings,difficulty,ingredient_count,' +
+    // reactions is the computed field public.reactions(recipes): counts and the caller's own reaction (ADR 0022).
+    'reactions,' +
     'recipe_category_memberships(category:recipe_categories(id,name))';
 // A to-many embed is aggregated per recipe, so it neither repeats recipe rows nor changes the exact count. Row-level
 // security returns only memberships of the caller's own groups (ADR 0014).
@@ -115,6 +118,8 @@ function publicationOf(value: { is_published?: unknown }): boolean {
     return value.is_published;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const isString = (value: unknown): value is string => typeof value === 'string';
 const isPositiveInteger = (value: unknown): value is number =>
     typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 const isDifficulty = (value: unknown): value is RecipeDifficulty => value === 'easy' || value === 'medium' || value === 'hard';
@@ -154,9 +159,34 @@ function recipeFactsOf(row: Partial<Record<keyof RecipeFacts, unknown>>): Recipe
     };
 }
 
+const isReaction = (value: unknown): value is RecipeReaction => RECIPE_REACTIONS.some(code => code === value);
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+function malformedReactions(): never {
+    throw new Error('Recipe reactions are malformed');
+}
+
+/**
+ * The reactions summary of the list field, get_recipe and set_recipe_reaction (ADR 0022). A missing count reads as 0
+ * and count keys other than the five codes are ignored, so a later code added by the database does not break a
+ * released build. Every present count of a known code must be an integer >= 0, and `own` one of the codes or null;
+ * anything else fails the read.
+ */
+function reactionsOf(value: unknown): RecipeReactionSummary {
+    if (!isRecord(value) || !isRecord(value.counts) || Array.isArray(value.counts)) malformedReactions();
+    const { counts, own } = value;
+    if (own !== null && !isReaction(own)) malformedReactions();
+    const read = (code: RecipeReaction) => {
+        const count = counts[code];
+        return count === undefined ? 0 : isCount(count) ? count : malformedReactions();
+    };
+    return { counts: { like: read('like'), dislike: read('dislike'), love: read('love'), skull: read('skull'), star: read('star') }, own };
+}
+
 function toListItem({ recipe_category_memberships, ...recipe }: RecipeListRow): RecipeListItem {
     return {
         ...recipe, is_published: publicationOf(recipe), ...imagePathsOf(recipe), ...cardFactsOf(recipe), thumb_url: null,
+        reactions: reactionsOf(recipe.reactions),
         categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
     };
 }
@@ -193,8 +223,6 @@ async function listRecipesByCreator(creatorId: string): Promise<MyRecipeListItem
     })));
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-const isString = (value: unknown): value is string => typeof value === 'string';
 
 /** Every element is an object whose listed fields are strings. */
 function isListOf(value: unknown, fields: string[]): value is Record<string, string>[] {
@@ -244,6 +272,7 @@ async function getRecipe(id: string): Promise<Recipe | null> {
     const paths = imagePathsOf(data);
     return {
         ...recipe, ...facts, author_username, is_published: publicationOf(data), ...paths,
+        reactions: reactionsOf(data.reactions),
         thumb_url: await getThumbUrl(paths.image_thumb_path)
     };
 }
@@ -433,6 +462,20 @@ async function setRecipePublished(id: string, published: boolean): Promise<boole
     return data;
 }
 
+/**
+ * Sets the current user's reaction to a recipe (issue #179, ADR 0022); `null` removes it. Sends the target state, so
+ * repeated calls are safe. Resolves to the server's new summary of the recipe, including other users' reactions made
+ * meanwhile. Rejects before any call on an empty recipe id or an unknown code, with the backend error (42501 for a
+ * recipe the caller cannot read or an unapproved caller, 22023 for an unknown code), or on a malformed response.
+ */
+async function setRecipeReaction(recipeId: string, reaction: RecipeReaction | null): Promise<RecipeReactionSummary> {
+    if (!recipeId) throw new Error('Recipe is required');
+    if (reaction !== null && !isReaction(reaction)) throw new Error('Recipe reaction is unknown');
+    const { data, error } = await supabase.rpc('set_recipe_reaction', { p_recipe_id: recipeId, p_reaction: reaction });
+    if (error) throw error;
+    return reactionsOf(data);
+}
+
 export const recipeService = {
     listRecipes,
     listRecipesByCreator,
@@ -447,5 +490,6 @@ export const recipeService = {
         saveRecipe(null, draft, photo, options?.publish === true),
     updateRecipe: (id: string, draft: RecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> => saveRecipe(id, draft, photo),
     deleteRecipe,
-    setRecipePublished
+    setRecipePublished,
+    setRecipeReaction
 };

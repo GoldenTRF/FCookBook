@@ -59,11 +59,12 @@ describe('item set, rights, label and icon (UI-019, UI-020, UI-021, UI-028, UI-0
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const menu = await openMenu(user, await page());
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Изменить', 'Опубликовать', 'Удалить']);
-        expect(iconOf(items[2])).toBe('lucide-eye');
-        expect(items[2].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        expect(items[2].getAttribute('data-type')).toBe('default');
-        expect(items[2].getAttribute('aria-disabled')).toBeNull();
+        // recipe-reactions UI-019: «Поставить реакцию» follows «Поделиться».
+        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию', 'Изменить', 'Опубликовать', 'Удалить']);
+        expect(iconOf(items[3])).toBe('lucide-eye');
+        expect(items[3].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        expect(items[3].getAttribute('data-type')).toBe('default');
+        expect(items[3].getAttribute('aria-disabled')).toBeNull();
     });
     it('UI-021 UI-028 reads Отозвать with a crossed-out globe for a published recipe; the name is the label', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ is_published: true }));
@@ -152,9 +153,9 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
         trigger.focus();
         await user.keyboard('{Enter}');
         const menu = await screen.findByRole('menu');
-        // The disabled «Поделиться» is skipped: «Изменить» is focused first (owner, 2026-12-24).
-        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
-        await user.keyboard('{ArrowDown}');
+        // The disabled «Поделиться» is skipped: «Поставить реакцию» is focused first (recipe-reactions UI-019).
+        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Поставить реакцию' })));
+        await user.keyboard('{ArrowDown}{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Опубликовать' }));
         await user.keyboard('{Enter}');
         await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());

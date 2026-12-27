@@ -75,7 +75,8 @@ function queryRows(rows: unknown[]) {
 const row = (id: string, thumb: string | null, full: string | null = thumb && `${thumb}-full`) => ({
     id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true,
     image_thumb_path: thumb, image_full_path: full, recipe_category_memberships: [], recipe_group_memberships: [],
-    cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0
+    cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0,
+    reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }
 });
 /** Storage call order across the bucket, for flow assertions. */
 const storageCalls = () => [

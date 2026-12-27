@@ -73,7 +73,7 @@ describe('own-recipe actions (UI-019, UI-023)', () => {
         open('/my-recipes'); const user = userEvent.setup();
         await cardLink();
         await user.click(actionsOf());
-        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поделиться', 'Изменить', 'Группы…', 'Скрыть']);
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Скрыть']);
     });
 });
 

@@ -11,6 +11,8 @@ import { CardCategories, CardMeta, FavouriteButton, HiddenBadge, PhotoPlaceholde
 import { RecipeCardActions } from './RecipeCardActions';
 import type { RecipeCardActionHandlers } from './RecipeCardActions';
 import { recipeCardActionsId } from './recipe-card-ids';
+import { CardReactions } from './RecipeReactions';
+import type { ReactionView } from './RecipeReactions';
 
 // docs/ui-specs/recipe-card-0-5-0.md. The card is the query container of its own parts (UI-012) and the hover/focus
 // group of ♥ (UI-017). The keyboard ring is drawn by the card around the link (UI-021): the clipped card would cut a
@@ -25,13 +27,16 @@ interface RecipeCardProps {
     scope?: RecipeScope;
     /** Only on the current user's own recipes (UI-019); without it the card has no ⋯. */
     actions?: RecipeCardActionHandlers;
+    /** The summary to show instead of the listed one, e.g. while the viewer's change saves (recipe-reactions UI-030, UI-031). */
+    reactions?: ReactionView;
 }
 
-export function RecipeCard({ recipe, onClick, scope = 'all', actions }: RecipeCardProps) {
+export function RecipeCard({ recipe, onClick, scope = 'all', actions, reactions }: RecipeCardProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const titleId = `recipe-card-${recipe.id}-title`;
     const categoryListId = recipe.categories.length ? `recipe-card-${recipe.id}-categories` : undefined;
     const photoUrl = useCardPhoto(recipe);
+    const shownReactions = reactions ?? { summary: recipe.reactions, pending: false };
     // ♥ and ⋯ are buttons over the card after the link, never inside it (UI-003): Tab goes link, ♥, ⋯.
     return <div className={cardClass}>
         {/* The pushed recipe page entry is marked as opened from the list (recipe-page-v2 UI-017). */}
@@ -47,13 +52,15 @@ export function RecipeCard({ recipe, onClick, scope = 'all', actions }: RecipeCa
                 <h2 id={titleId} className={cn('line-clamp-2 text-lg font-semibold leading-6 text-card-foreground wrap-anywhere', actions && 'pr-9')}>{recipe.title}</h2>
                 <CardMeta facts={recipe} />
                 {categoryListId && <CardCategories id={categoryListId} categories={recipe.categories} />}
+                {/* recipe-reactions UI-011, UI-012: the last body row, only with reactions. */}
+                <CardReactions {...shownReactions} />
             </div>
         </Link>
         <FavouriteButton title={recipe.title} menuOpen={menuOpen} />
         {/* At the right end of the title row (UI-008): below the 4:3 photo (75% of the card width), the 28px button centred on
             the first 24px title line that starts after the body's 12px top padding. */}
         {actions && <div className="absolute top-[calc(75cqw+10px)] right-4">
-            <RecipeCardActions {...actions} recipeId={recipe.id} title={recipe.title} published={recipe.is_published} triggerId={recipeCardActionsId(recipe.id)}
+            <RecipeCardActions {...actions} recipeId={recipe.id} title={recipe.title} published={recipe.is_published} ownReaction={shownReactions.summary.own} triggerId={recipeCardActionsId(recipe.id)}
                 onOpenChange={setMenuOpen} />
         </div>}
     </div>;
