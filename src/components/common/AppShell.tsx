@@ -6,7 +6,7 @@ import { CreateRecipeProvider } from '@/components/recipes/CreateRecipeProvider'
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileBottomBar } from './MobileBottomBar';
 import { MobileTopBar } from './MobileTopBar';
-import { bottomBarPaths } from './navigation';
+import { showsBottomBar } from './navigation';
 
 export function AppShell({ admin = false }: { admin?: boolean }) {
     return <CreateRecipeProvider><ShellFrame admin={admin} /></CreateRecipeProvider>;
@@ -18,7 +18,7 @@ function ShellFrame({ admin }: { admin: boolean }) {
     const viewport = useViewport();
     const { openCreateRecipe } = useCreateRecipe();
     const { pathname } = useLocation();
-    const bottomBar = viewport === 'phone' && bottomBarPaths.has(pathname);
+    const bottomBar = viewport === 'phone' && showsBottomBar(pathname);
     return <div className="min-h-svh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
         {viewport === 'desktop' && <aside className="sticky top-0 hidden h-svh lg:block"><DesktopSidebar admin={admin} onAddRecipe={openCreateRecipe} /></aside>}

@@ -19,6 +19,9 @@ vi.mock('../src/services/recipes', async () => {
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
         listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), listRecipesByCreator: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
         listCategories: vi.fn().mockResolvedValue(categories),
+        listGroupSummaries: vi.fn().mockResolvedValue([{ id: 'group-1', name: 'Дачное', recipe_count: 2, color: 7 }]),
+        getGroup: vi.fn().mockResolvedValue({ id: 'group-1', name: 'Дачное', recipe_count: 1, color: 7 }),
+        listGroupRecipes: vi.fn().mockResolvedValue([makeRecipe()]),
         createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });
@@ -46,6 +49,31 @@ describe('complete application route structure', () => {
         expect(main.queryByText('FCookBook')).toBeNull();
         expect(screen.getByTestId('location').textContent).toBe('/news');
     });
+    // groups-page UI-001: the list and the group page live inside the member shell.
+    it.each([[1280, 'navigation', 'Основная навигация'], [390, 'button', 'Открыть меню']] as const)('groups-page UI-001 renders /groups in the shell at %s px', async (width, role, name) => {
+        setViewport(width);
+        renderWithAuth(<AppRoutes />, memberAuth(), '/groups');
+        const main = within(screen.getByRole('main'));
+        expect(main.getByRole('heading', { level: 1, name: 'Группы' })).toBeTruthy();
+        expect(await main.findByRole('link', { name: /^Дачное/ })).toBeTruthy();
+        expect(screen.getByRole(role, { name })).toBeTruthy();
+    });
+    it('groups-page UI-001 resolves the tile link /groups/:groupId inside the shell', async () => {
+        const user = userEvent.setup();
+        renderWithAuth(<AppRoutes />, memberAuth(), '/groups');
+        await user.click(await screen.findByRole('link', { name: /^Дачное/ }));
+        expect(screen.getByTestId('location').textContent).toBe('/groups/group-1');
+        expect(await within(screen.getByRole('main')).findByRole('heading', { level: 1, name: 'Дачное' })).toBeTruthy();
+        expect(screen.getByRole('complementary')).toBeTruthy();
+        expect(screen.queryByText('Страница не найдена')).toBeNull();
+    });
+    // Owner decision 2026-12-27 (issue #173): a group's recipe and its edit form open inside the group.
+    it.each([[`/groups/group-1/${recipeId}`, 'article', 'Пирог'], [`/groups/group-1/${recipeId}/edit`, 'dialog', 'Редактировать блюдо']] as const)(
+        'resolves %s inside the shell', async (path, role, name) => {
+            renderWithAuth(<AppRoutes />, memberAuth(), path);
+            expect(await screen.findByRole(role, { name })).toBeTruthy();
+            expect(screen.queryByText('Страница не найдена')).toBeNull();
+        });
     // UN-09 (owner revision): the approved root redirects to the single canonical All recipes URL.
     it('UN-09 redirects the approved member root to All recipes', async () => {
         renderWithAuth(<AppRoutes />, memberAuth(), '/');
@@ -134,7 +162,7 @@ describe('complete application route structure', () => {
     // page h1 is programmatically focusable, outside the Tab order and without a visible outline.
     it.each([
         ['/recipes', false], ['/my-recipes', false], ['/recipes/pie', false], ['/news', false], ['/account', false],
-        ['/random', false], ['/admin', true], ['/admin/users', true]
+        ['/random', false], ['/admin', true], ['/admin/users', true], ['/groups', false], ['/groups/abc', false]
     ])('top-bar-title-scroll UI-009 makes the first h1 in the content of %s focusable by script only', async (path, admin) => {
         setViewport(390); // the account page exists below 1024 px only (account-page UI-001)
         renderWithAuth(<AppRoutes />, admin ? memberAuth({ isAdmin: true, profile: makeProfile({ role: 'admin' }) }) : memberAuth(), path);

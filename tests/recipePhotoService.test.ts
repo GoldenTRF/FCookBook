@@ -155,6 +155,12 @@ describe('recipe photo listing', () => {
         expect(item.thumb_url).toBe(signed('a/1/thumb.webp'));
         expect(item.group_ids).toEqual([]);
     });
+    it('adds signed thumbnails to the recipes of a group (#173)', async () => {
+        queryRows([row('a', 'a/1/thumb.webp'), row('b', null)]);
+        const items = await recipeService.listGroupRecipes('40000000-0000-4000-8000-00000000000a');
+        expect(items.map(item => item.thumb_url)).toEqual([signed('a/1/thumb.webp'), null]);
+        expect(items.every(item => !('recipe_group_memberships' in item))).toBe(true);
+    });
     it('signs a single thumbnail from the shared cache, and returns null without a path or on failure', async () => {
         expect(await getThumbUrl(null)).toBeNull();
         expect(bucket.createSignedUrls).not.toHaveBeenCalled();

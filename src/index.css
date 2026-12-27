@@ -46,6 +46,15 @@
   --sidebar-foreground: #4F483E;
   --sidebar-hover: #ECE4D5;
   --sidebar-active-item: #E4EED3;
+  /* Group colours (groups-page UI-063): glyphs, dots and swatches only; N is the stored group colour. */
+  --group-1: #F04438;
+  --group-2: #12B5A5;
+  --group-3: #FB8A1E;
+  --group-4: #8B5CF6;
+  --group-5: #34C25A;
+  --group-6: #EC4899;
+  --group-7: #FFC727;
+  --group-8: #2F8CFF;
   --radius: 0.875rem;
   color-scheme: light;
 }
@@ -85,6 +94,14 @@
   --sidebar-foreground: #F2ECE2;
   --sidebar-hover: #3A352E;
   --sidebar-active-item: #2D432E;
+  --group-1: #FF5A4F;
+  --group-2: #2DD4BF;
+  --group-3: #FF9F43;
+  --group-4: #A78BFA;
+  --group-5: #4ADE80;
+  --group-6: #F472B6;
+  --group-7: #FFD43B;
+  --group-8: #4DA3FF;
   color-scheme: dark;
 }
 
@@ -120,6 +137,14 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-hover: var(--sidebar-hover);
   --color-sidebar-active-item: var(--sidebar-active-item);
+  --color-group-1: var(--group-1);
+  --color-group-2: var(--group-2);
+  --color-group-3: var(--group-3);
+  --color-group-4: var(--group-4);
+  --color-group-5: var(--group-5);
+  --color-group-6: var(--group-6);
+  --color-group-7: var(--group-7);
+  --color-group-8: var(--group-8);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

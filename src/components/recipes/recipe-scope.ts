@@ -5,3 +5,9 @@ export const recipeScopes = {
 } as const;
 
 export type RecipeScope = keyof typeof recipeScopes;
+
+/**
+ * The list a recipe page or edit form belongs to: cards link to `<path>/:id`, the back link shows `title` and returns to
+ * `path`. One of the scopes above, or a group page (`/groups/:groupId`, owner decision 2026-12-27, issue #173).
+ */
+export interface RecipeListPlace { path: string; title: string }

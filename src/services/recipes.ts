@@ -1,10 +1,11 @@
 import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
+import { DEFAULT_RECIPE_GROUP_COLOR, isRecipeGroupColor, isRecipeGroupId } from '../lib/recipe-group-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
 import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
 import { RECIPE_REACTIONS } from '../types/recipes';
 import type {
-    Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
     RecipeReaction, RecipeReactionSummary, RecipeSummary
 } from '../types/recipes';
 
@@ -40,6 +41,13 @@ export class RecipeGroupNotFoundError extends Error {
 /** Group create or rename: the trimmed name is empty or longer than 30 characters (database 22023). */
 export class RecipeGroupNameInvalidError extends Error {
     constructor(cause: unknown) { super('Invalid group name', { cause }); }
+}
+/**
+ * Group create or colour change: the colour is not one of 1-8 (issue #173). Checked before any request, and the database
+ * rejection 22003 maps here too; never reported as RecipeGroupNameInvalidError.
+ */
+export class RecipeGroupColorInvalidError extends Error {
+    constructor(cause: unknown) { super('Invalid group color', { cause }); }
 }
 /** Recipe save: a selected group no longer exists or is not the caller's, e.g. deleted in another tab (GM-11). */
 export class RecipeGroupUnavailableError extends Error {
@@ -88,13 +96,19 @@ const RECIPE_LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_
 // A to-many embed is aggregated per recipe, so it neither repeats recipe rows nor changes the exact count. Row-level
 // security returns only memberships of the caller's own groups (ADR 0014).
 const MY_RECIPE_LIST_COLUMNS = `${RECIPE_LIST_COLUMNS},recipe_group_memberships(group_id)`;
+// The inner embed keeps only recipes with a membership matching the group filter; the membership policy admits only the
+// caller's own groups and readable recipes (ADR 0014, ADR 0016). One membership per recipe and group (primary key).
+const GROUP_RECIPE_LIST_COLUMNS = `${RECIPE_LIST_COLUMNS},recipe_group_memberships!inner(group_id)`;
 
 function compareCategories(a: Category, b: Category) {
     return RECIPE_CATEGORY_IDS.findIndex(id => id === a.id) - RECIPE_CATEGORY_IDS.findIndex(id => id === b.id);
 }
 
-/** "All recipes" reads the published recipes (ADR 0016); "My recipes" reads all recipes of one creator. */
-type RecipeRowFilter = ['is_published', true] | ['created_by', string];
+/**
+ * "All recipes" reads the published recipes (ADR 0016); "My recipes" reads all recipes of one creator; a group page reads
+ * the members of one group.
+ */
+type RecipeRowFilter = ['is_published', true] | ['created_by', string] | ['recipe_group_memberships.group_id', string];
 
 function readRecipeRows<T extends RecipeListRow>(columns: string, [column, value]: RecipeRowFilter): Promise<T[]> {
     return collectPages<T>((from, to) => supabase.from('recipes').select(columns, { count: 'exact' })
@@ -291,21 +305,41 @@ function errorCodeOf(error: unknown): unknown {
     return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
 }
 
-const groupErrors: Record<string, new (cause: unknown) => Error> = {
+type GroupErrors = Record<string, new (cause: unknown) => Error>;
+
+const groupErrors: GroupErrors = {
     '23505': RecipeGroupNameTakenError, '54000': RecipeGroupLimitError,
-    'P0002': RecipeGroupNotFoundError, '22023': RecipeGroupNameInvalidError
+    'P0002': RecipeGroupNotFoundError, '22023': RecipeGroupNameInvalidError, '22003': RecipeGroupColorInvalidError
+};
+
+// set_recipe_group_color raises only these; any other code, including the name error 22023, passes through unchanged.
+const groupColorErrors: GroupErrors = {
+    'P0002': RecipeGroupNotFoundError, '22003': RecipeGroupColorInvalidError
 };
 
 /** Calls a group management RPC; known rejections become typed errors, anything else is rethrown unchanged. */
-async function callGroupRpc(name: string, args: Record<string, string>): Promise<unknown> {
+async function callGroupRpc(
+    name: string, args: Record<string, string | number>, errors: GroupErrors = groupErrors
+): Promise<unknown> {
     const { data, error } = await supabase.rpc(name, args);
     if (error) {
         const code = errorCodeOf(error);
-        const TypedError = typeof code === 'string' && Object.hasOwn(groupErrors, code) ? groupErrors[code] : undefined;
+        const TypedError = typeof code === 'string' && Object.hasOwn(errors, code) ? errors[code] : undefined;
         throw TypedError ? new TypedError(error) : error;
     }
     return data;
 }
+
+/**
+ * The stored colour, or yellow for anything outside 1-8 (UI-058): the database guarantees 1-8, and a later widening of
+ * the set must not break the group reads of a released build.
+ */
+function colorOf(value: object): RecipeGroupColor {
+    const color = 'color' in value ? value.color : undefined;
+    return isRecipeGroupColor(color) ? color : DEFAULT_RECIPE_GROUP_COLOR;
+}
+
+const GROUP_SUMMARY_COLUMNS = 'id,name,color,recipe_group_memberships(count)';
 
 function toGroupSummary(value: unknown): RecipeGroupSummary {
     if (typeof value === 'object' && value !== null && 'id' in value && 'name' in value && 'recipe_group_memberships' in value) {
@@ -314,7 +348,7 @@ function toGroupSummary(value: unknown): RecipeGroupSummary {
         const count = typeof aggregate === 'object' && aggregate !== null && 'count' in aggregate ? aggregate.count : null;
         if (typeof id === 'string' && typeof name === 'string' && typeof count === 'number' && Number.isSafeInteger(count) &&
             count >= 0) {
-            return { id, name, recipe_count: count };
+            return { id, name, recipe_count: count, color: colorOf(value) };
         }
     }
     throw new Error('Recipe group summaries are malformed');
@@ -327,21 +361,61 @@ function toGroupSummary(value: unknown): RecipeGroupSummary {
 async function listGroupSummaries(): Promise<RecipeGroupSummary[]> {
     const rows = await collectPages<unknown>((from, to) => supabase
         .from('recipe_groups')
-        .select('id,name,recipe_group_memberships(count)', { count: 'exact' })
+        .select(GROUP_SUMMARY_COLUMNS, { count: 'exact' })
         .order('position', { ascending: true })
         .range(from, to)
         .overrideTypes<unknown[], { merge: false }>());
     return rows.map(toGroupSummary);
 }
 
-/** Creates a group after the user's last one; the database trims and validates the name. */
-async function createGroup(name: string): Promise<RecipeGroup> {
-    const data = await callGroupRpc('create_recipe_group', { p_name: name });
+/**
+ * Creates a group after the user's last one in the given colour (default yellow 7) and returns it with recipe_count 0;
+ * the database trims and validates the name. Errors: RecipeGroupNameTakenError, RecipeGroupLimitError,
+ * RecipeGroupNameInvalidError, RecipeGroupColorInvalidError (no request); anything else is rethrown.
+ */
+async function createGroup(name: string, color?: RecipeGroupColor): Promise<RecipeGroupSummary> {
+    if (color !== undefined && !isRecipeGroupColor(color)) throw new RecipeGroupColorInvalidError(color);
+    // Without a colour the one-argument RPC applies the database default.
+    const data = await callGroupRpc('create_recipe_group', color === undefined ? { p_name: name } : { p_name: name, p_color: color });
     if (typeof data !== 'object' || data === null || !('id' in data) || !('name' in data) ||
         typeof data.id !== 'string' || typeof data.name !== 'string') {
         throw new Error('Recipe group creation was not confirmed');
     }
-    return { id: data.id, name: data.name };
+    return { id: data.id, name: data.name, recipe_count: 0, color: colorOf(data) };
+}
+
+/**
+ * Changes the colour of one of the caller's groups. Errors: RecipeGroupNotFoundError for an unknown or foreign group
+ * (including a malformed id), RecipeGroupColorInvalidError (no request); anything else is rethrown.
+ */
+async function setGroupColor(id: string, color: RecipeGroupColor): Promise<void> {
+    if (!isRecipeGroupColor(color)) throw new RecipeGroupColorInvalidError(color);
+    if (!isRecipeGroupId(id)) throw new RecipeGroupNotFoundError(id);
+    await callGroupRpc('set_recipe_group_color', { p_group_id: id, p_color: color }, groupColorErrors);
+}
+
+/**
+ * One of the caller's groups with its visible recipe count and colour; null for an unknown, foreign or malformed
+ * (non-UUID) id. Any other failure rejects.
+ */
+async function getGroup(id: string): Promise<RecipeGroupSummary | null> {
+    // A non-UUID id would fail the uuid cast (22P02) instead of matching no row.
+    if (!isRecipeGroupId(id)) return null;
+    const { data, error } = await supabase.from('recipe_groups').select(GROUP_SUMMARY_COLUMNS).eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data === null ? null : toGroupSummary(data);
+}
+
+/**
+ * The recipes of one group that the caller can read, as list items (same fields, card facts, signed thumbnails and
+ * order as the other lists: newest first), in one complete paginated read by membership. An unknown, foreign or
+ * malformed group id gives an empty list; any failure rejects the whole read.
+ */
+async function listGroupRecipes(groupId: string): Promise<RecipeListItem[]> {
+    if (!isRecipeGroupId(groupId)) return [];
+    const rows = await readRecipeRows<MyRecipeListRow>(GROUP_RECIPE_LIST_COLUMNS, ['recipe_group_memberships.group_id', groupId]);
+    // The membership embed only filters; it is not part of a list item.
+    return withThumbUrls(rows.map(({ recipe_group_memberships: membership, ...row }) => { void membership; return toListItem(row); }));
 }
 
 async function renameGroup(id: string, name: string): Promise<void> {
@@ -484,6 +558,9 @@ export const recipeService = {
     listGroups,
     listGroupSummaries,
     createGroup,
+    setGroupColor,
+    getGroup,
+    listGroupRecipes,
     renameGroup,
     deleteGroup,
     createRecipe: (draft: RecipeDraft, photo?: RecipePhotoChange, options?: RecipeCreateOptions): Promise<Recipe> =>

@@ -1,15 +1,12 @@
 import { CircleAlert, RefreshCw } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/common/Skeleton';
 
 // Loading, load error and not-found states of the recipe page (recipe-page-0-5-0 UI-068..UI-070). The page renders the
 // back link above each of them; the state title is the page h1, which takes focus on opening (recipe-page UI-012).
 
 interface StateProps { headingRef: Ref<HTMLHeadingElement>; headingId: string }
-
-function Skeleton({ className }: { className: string }) {
-    return <div data-slot="skeleton" className={`rounded-(--radius-control) bg-muted ${className}`} />;
-}
 
 /** UI-068: a still skeleton of the page in a busy status region; the h1 is visually hidden. */
 export function RecipeLoadingState({ headingRef, headingId }: StateProps) {

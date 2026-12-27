@@ -32,7 +32,7 @@ const groups: RecipeGroup[] = [
 ];
 const [week, favourite] = groups;
 // Issue #89 GC-03: the form menu reads the group summaries; the counts are the stored numbers of recipes per group.
-const summaries: RecipeGroupSummary[] = groups.map((group, index) => ({ ...group, recipe_count: [3, 1, 0, 21][index] }));
+const summaries: RecipeGroupSummary[] = groups.map((group, index) => ({ ...group, recipe_count: [3, 1, 0, 21][index], color: 7 }));
 const adminAuth = () => memberAuth({ profile: makeProfile({ id: 'admin-1', role: 'admin' }), isAdmin: true });
 const otherMemberAuth = () => memberAuth({ profile: makeProfile({ id: 'other' }) });
 
@@ -212,13 +212,13 @@ describe('recipe groups in the form', () => {
         expect(await screen.findByRole('option', { name: 'Любимые' })).toBeTruthy();
         expect(service.listGroupSummaries).toHaveBeenCalledTimes(2);
     });
-    // GM-10 (docs/requirements.md, group management) replaces the UI-057 empty text in the form.
-    it('UI-057 UI-059 GM-10 shows the empty text pointing to My Recipes and still saves with an empty group list', async () => {
+    // groups-page UI-062 replaces the GM-10 text, which replaced the UI-057 empty text in the form.
+    it('UI-057 UI-059 groups-page UI-062 shows the empty text pointing to «Группы» and still saves with an empty group list', async () => {
         service.listGroupSummaries.mockResolvedValue([]);
         open(createEntry); const user = userEvent.setup();
         await createDialog();
         await user.click(groupsTrigger());
-        const empty = await screen.findByText('Групп пока нет. Создайте их в разделе «Мои рецепты».');
+        const empty = await screen.findByText('Групп пока нет. Создайте их в разделе «Группы».');
         expect(empty.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
         expect(screen.queryAllByRole('option')).toHaveLength(0);
         await user.keyboard('{Escape}');

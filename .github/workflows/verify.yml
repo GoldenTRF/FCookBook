@@ -99,6 +99,7 @@ jobs:
               node tests/recipes-db/run-recipe-defaults.mjs --container "$container"
               node tests/recipes-db/run-recipe-page-read.mjs --container "$container"
               node tests/recipes-db/run-reactions.mjs --container "$container"
+              node tests/recipes-db/run-group-colors.mjs --container "$container"
               exit 0
             fi
             sleep 1

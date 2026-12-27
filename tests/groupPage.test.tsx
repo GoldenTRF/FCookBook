@@ -1,0 +1,529 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useNavigate } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRoutes } from '@/app/router';
+import { groupRenameState } from '@/components/groups/group-navigation';
+import { recipeService } from '../src/services/recipes';
+import type { RecipeGroupSummary, RecipeReactionSummary } from '../src/types/recipes';
+import { deferred } from './authFixtures';
+import {
+    categories, makeRecipe, MockRecipeGroupNameTakenError, MockRecipeGroupNotFoundError
+} from './recipeFixtures';
+import { chooseRecipeAction, recipeActionsTrigger } from './recipeActions';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setViewport } from './viewport';
+
+// docs/ui-specs/groups-page.md UI-001, UI-039..UI-058, UI-064..UI-068 and groups-page-v2.md UI-055, UI-064, UI-071, with
+// the owner decisions of 2026-12-27 (issue #173): recipes open inside the group, the «Тип блюда» filter is not stored.
+// Flows run through the real application routes; the recipe service is the mocked boundary. jsdom has no layout, so
+// sizes are class contracts.
+vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
+vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
+vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
+vi.mock('../src/services/recipes', async () => {
+    const fixtures = await import('./recipeFixtures');
+    return {
+        RecipeSavedReadError: fixtures.MockRecipeSavedReadError, RecipePhotoSaveError: fixtures.MockRecipePhotoSaveError,
+        RecipeGroupNameTakenError: fixtures.MockRecipeGroupNameTakenError, RecipeGroupLimitError: fixtures.MockRecipeGroupLimitError,
+        RecipeGroupNotFoundError: fixtures.MockRecipeGroupNotFoundError, RecipeGroupNameInvalidError: fixtures.MockRecipeGroupNameInvalidError,
+        RecipeGroupUnavailableError: fixtures.MockRecipeGroupUnavailableError, RecipeGroupColorInvalidError: class extends Error {},
+        recipeService: {
+            listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
+            createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(),
+            listGroupSummaries: vi.fn(), createGroup: vi.fn(), setGroupColor: vi.fn(), getGroup: vi.fn(), listGroupRecipes: vi.fn(),
+            renameGroup: vi.fn(), deleteGroup: vi.fn(), setRecipeReaction: vi.fn()
+        }
+    };
+});
+const service = vi.mocked(recipeService);
+type User = ReturnType<typeof userEvent.setup>;
+
+const groupId = 'group-dacha';
+const dacha: RecipeGroupSummary = { id: groupId, name: 'Дачное', recipe_count: 2, color: 2 };
+const [soup, dessert] = [categories[1], categories[5]];
+const borscht = makeRecipe({ id: 'recipe-borscht', title: 'Борщ', categories: [soup] });
+const pie = makeRecipe({ id: 'recipe-pie', title: 'Пирог', categories: [dessert] });
+const groupPagePath = `/groups/${groupId}`;
+
+const location = () => screen.getByTestId('location').textContent;
+const main = () => within(screen.getByRole('main', { hidden: true }));
+const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
+const successToast = () => document.querySelector('[data-slot="success-toast"]')?.textContent ?? null;
+const errorToast = () => document.querySelector('[data-slot="error-toast"]')?.textContent ?? null;
+const title = () => main().findByRole('heading', { level: 1, name: 'Дачное' });
+const cardTitles = () => main().queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent);
+const backLink = () => main().getByRole('link', { name: 'Группы' });
+const renameButton = () => main().getByRole('button', { name: 'Переименовать группу' });
+const pageActions = () => main().getByRole('button', { name: 'Действия с группой' });
+const field = () => main().getByRole<HTMLInputElement>('textbox', { name: 'Название группы' });
+const saveButton = () => main().getByRole<HTMLButtonElement>('button', { name: 'Сохранить название' });
+const cancelButton = () => main().getByRole<HTMLButtonElement>('button', { name: 'Отменить переименование' });
+const categoryFilter = () => main().getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ });
+const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+    .map(id => document.getElementById(id)?.textContent);
+
+// The browser Back button, outside the application.
+function HistoryBack() {
+    const navigate = useNavigate();
+    return <button type="button" onClick={() => void navigate(-1)}>История назад</button>;
+}
+function open(entry: string | { pathname: string; state: unknown } = groupPagePath) {
+    const user = userEvent.setup();
+    const rendered = renderWithAuth(<AppRoutes />, memberAuth(), entry);
+    return { user, ...rendered };
+}
+async function chooseCategory(user: User, name: string) {
+    await user.click(categoryFilter());
+    await user.click(await screen.findByRole('option', { name }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+}
+async function choosePageAction(user: User, item: 'Переименовать' | 'Удалить') {
+    await user.click(pageActions());
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: item }));
+}
+async function enterEditMode(user: User) {
+    await title();
+    await user.click(renameButton());
+    return field();
+}
+
+beforeEach(() => {
+    vi.resetAllMocks();
+    localStorage.clear();
+    service.getGroup.mockResolvedValue(dacha);
+    service.listGroupRecipes.mockResolvedValue([borscht, pie]);
+    service.listCategories.mockResolvedValue(categories);
+    service.listGroups.mockResolvedValue([]);
+    service.listRecipesByCreator.mockResolvedValue([]);
+    service.listGroupSummaries.mockResolvedValue([]);
+    service.getRecipe.mockImplementation(async id => id === pie.id ? pie : borscht);
+    service.renameGroup.mockResolvedValue(undefined);
+    service.deleteGroup.mockResolvedValue(undefined);
+    service.deleteRecipe.mockResolvedValue(undefined);
+    service.updateRecipe.mockImplementation(async id => id === pie.id ? pie : borscht);
+});
+
+describe('group page header (groups-page UI-039..UI-043, UI-058)', () => {
+    it('UI-001 UI-039 renders the page in the shell with the back link «Группы» to /groups', async () => {
+        open();
+        await title();
+        expect(backLink().getAttribute('href')).toBe('/groups');
+        expect(backLink().querySelector('svg.lucide-arrow-left')?.getAttribute('aria-hidden')).toBe('true');
+        expect(service.getGroup).toHaveBeenCalledExactlyOnceWith(groupId);
+        expect(service.listGroupRecipes).toHaveBeenCalledExactlyOnceWith(groupId);
+    });
+    it('UI-040 UI-058 shows the group name as the h1 after a dot in the group colour', async () => {
+        open();
+        const heading = await title();
+        const dot = heading.parentElement?.querySelector('[data-slot="group-color-dot"]');
+        expect(dot?.getAttribute('aria-hidden')).toBe('true');
+        expect(classes(dot)).toContain('bg-group-2');
+    });
+    it('UI-058 shows yellow --group-7 for a group with the default colour', async () => {
+        service.getGroup.mockResolvedValue({ ...dacha, color: 7 });
+        open();
+        const heading = await title();
+        expect(classes(heading.parentElement?.querySelector('[data-slot="group-color-dot"]'))).toContain('bg-group-7');
+    });
+    it('UI-041 UI-042 UI-068 offers the rename button and the page ⋯ with 44px targets below 1024px', async () => {
+        open();
+        await title();
+        expect(classes(renameButton())).toEqual(expect.arrayContaining(['size-11', 'lg:size-8']));
+        expect(renameButton().querySelector('svg.lucide-pencil')).not.toBeNull();
+        expect(classes(pageActions())).toEqual(expect.arrayContaining(['size-11', 'lg:size-10']));
+        expect(classes(backLink())).toEqual(expect.arrayContaining(['h-11', 'lg:h-6']));
+    });
+    it('UI-042 UI-067 opens the page menu with exactly «Переименовать» and «Удалить»; Esc returns focus to ⋯', async () => {
+        const { user } = open();
+        await title();
+        await user.click(pageActions());
+        const menu = await screen.findByRole('menu');
+        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Переименовать', 'Удалить']);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(document.activeElement).toBe(pageActions()));
+    });
+    it.each([[0, '0 рецептов'], [1, '1 рецепт'], [6, '6 рецептов']])('UI-043 describes %s recipes as «%s»', async (count, text) => {
+        service.listGroupRecipes.mockResolvedValue(Array.from({ length: count }, (_, index) => makeRecipe({ id: `r${index}`, title: `Рецепт ${index}` })));
+        open();
+        await title();
+        expect(main().getByText(text)).toBeTruthy();
+    });
+});
+
+describe('group page content and states (groups-page UI-051..UI-057, v2 UI-055)', () => {
+    it('UI-051 shows the «Тип блюда» filter without a «Группы» filter and narrows the group recipes', async () => {
+        const { user } = open();
+        await title();
+        expect(main().queryByRole('button', { name: /^Группы, выбрано/ })).toBeNull();
+        expect(classes(categoryFilter().parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
+        await chooseCategory(user, 'Суп');
+        expect(cardTitles()).toEqual(['Борщ']);
+        expect(service.listGroupRecipes).toHaveBeenCalledTimes(1);
+    });
+    it('owner decision 2: the «Тип блюда» selection is not stored, so a new visit starts unfiltered', async () => {
+        const first = open();
+        await title();
+        await chooseCategory(first.user, 'Суп');
+        expect(cardTitles()).toEqual(['Борщ']);
+        expect(localStorage.length).toBe(0);
+        first.unmount();
+        open();
+        await title();
+        expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
+        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+    });
+    it('UI-052 shows the recipe cards in the «Мои рецепты» grid, linked inside the group', async () => {
+        open();
+        await title();
+        const card = main().getByRole('link', { name: 'Борщ' });
+        expect(card.getAttribute('href')).toBe(`${groupPagePath}/${borscht.id}`);
+        expect(classes(card.parentElement?.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'md:grid-cols-2', 'xl:grid-cols-3',
+            'min-[100rem]:grid-cols-4']));
+        expect(main().getByRole('button', { name: 'Действия: Борщ' })).toBeTruthy();
+    });
+    it('UI-053 keeps the back link and the toolbar while loading, with skeletons instead of the title', async () => {
+        const pending = deferred<RecipeGroupSummary | null>();
+        service.getGroup.mockReturnValue(pending.promise);
+        open();
+        expect(backLink()).toBeTruthy();
+        expect(main().queryByRole('heading', { level: 1 })?.textContent ?? '').not.toContain('Дачное');
+        const busy = main().getAllByRole('status').find(region => region.getAttribute('aria-busy') === 'true');
+        expect(busy?.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(categoryFilter()).toBeTruthy();
+        expect(main().queryByRole('link', { name: 'Борщ' })).toBeNull();
+        await act(async () => pending.resolve(dacha));
+        expect(await title()).toBeTruthy();
+    });
+    it('UI-054 shows the empty block without the toolbar and links to «Мои рецепты»', async () => {
+        service.listGroupRecipes.mockResolvedValue([]);
+        const { user } = open();
+        await title();
+        expect(main().getByText('0 рецептов')).toBeTruthy();
+        expect(renameButton()).toBeTruthy();
+        expect(pageActions()).toBeTruthy();
+        expect(main().getByRole('heading', { level: 2, name: 'В группе пока нет рецептов' })).toBeTruthy();
+        expect(main().getByText('Откройте рецепт, нажмите ⋯ и выберите «Группы…», чтобы добавить его сюда.')).toBeTruthy();
+        expect(main().queryByRole('button', { name: /^Тип блюда/ })).toBeNull();
+        const link = main().getByRole('link', { name: 'Перейти в Мои рецепты' });
+        expect(link.querySelector('svg.lucide-arrow-right')).not.toBeNull();
+        await user.click(link);
+        await waitFor(() => expect(location()).toBe('/my-recipes'));
+    });
+    it('v2 UI-055 shows the filters-only no-results text and «Сбросить фильтры» restores the full list', async () => {
+        const { user } = open();
+        await title();
+        await chooseCategory(user, 'Салат');
+        expect(main().getByText('В группе «Дачное» нет рецептов по выбранным фильтрам.')).toBeTruthy();
+        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
+        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+    });
+    it('UI-056 shows «Группа не найдена» without the back link and header, with a button to /groups', async () => {
+        service.getGroup.mockResolvedValue(null);
+        const { user } = open();
+        expect(await main().findByText('Группа не найдена')).toBeTruthy();
+        expect(main().getByText('Возможно, её удалили или ссылка устарела.')).toBeTruthy();
+        expect(main().queryByRole('link', { name: 'Группы' })).toBeNull();
+        expect(main().queryByRole('button', { name: 'Переименовать группу' })).toBeNull();
+        expect(main().queryByRole('heading', { level: 1, name: 'Дачное' })).toBeNull();
+        await user.click(main().getByRole('link', { name: 'Ко всем группам' }));
+        await waitFor(() => expect(location()).toBe('/groups'));
+    });
+    it.each(['group', 'recipes'] as const)('UI-057 shows the load error when the %s read fails and «Повторить» reads the group again', async failing => {
+        if (failing === 'group') service.getGroup.mockRejectedValueOnce(new Error('offline'));
+        else service.listGroupRecipes.mockRejectedValueOnce(new Error('offline'));
+        const { user } = open();
+        expect(await main().findByText('Не удалось загрузить группу')).toBeTruthy();
+        expect(main().getByText('Проверьте подключение к интернету и попробуйте ещё раз.')).toBeTruthy();
+        expect(backLink()).toBeTruthy();
+        await user.click(main().getByRole('button', { name: 'Повторить' }));
+        expect(await title()).toBeTruthy();
+        expect(service.getGroup).toHaveBeenCalledTimes(2);
+        expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
+    });
+});
+
+describe('deleting the group from its page (groups-page UI-031..UI-034, UI-042)', () => {
+    it('UI-033 deletes from the page menu, replaces the entry with /groups and shows the delete toast there', async () => {
+        service.listGroupSummaries.mockResolvedValue([dacha]);
+        const user = userEvent.setup();
+        renderWithAuth(<><AppRoutes /><HistoryBack /></>, memberAuth(), '/groups');
+        await user.click(await main().findByRole('link', { name: /^Дачное/ }));
+        await title();
+        await choosePageAction(user, 'Удалить');
+        const dialog = await screen.findByRole('alertdialog', { name: 'Удалить группу «Дачное»?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+        await waitFor(() => expect(location()).toBe('/groups'));
+        expect(service.deleteGroup).toHaveBeenCalledExactlyOnceWith(groupId);
+        await waitFor(() => expect(successToast()).toBe('Группа «Дачное» удалена'));
+        // Back skips the deleted group: its entry was replaced, so the entry before it is the list.
+        service.getGroup.mockClear();
+        await user.click(screen.getByRole('button', { name: 'История назад' }));
+        expect(location()).toBe('/groups');
+        expect(service.getGroup).not.toHaveBeenCalled();
+        expect(main().queryByText('Группа не найдена')).toBeNull();
+    });
+    it('UI-034 UI-064 keeps the page and shows the delete error toast on failure', async () => {
+        service.deleteGroup.mockRejectedValue(new Error('offline'));
+        const { user } = open();
+        await title();
+        await choosePageAction(user, 'Удалить');
+        const dialog = await screen.findByRole('alertdialog', { name: 'Удалить группу «Дачное»?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+        await waitFor(() => expect(errorToast()).toBe('Не удалось удалить группу. Попробуйте ещё раз.'));
+        expect(location()).toBe(groupPagePath);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(await title()).toBeTruthy();
+    });
+});
+
+describe('recipes opened inside the group (owner decision 1, 2026-12-27)', () => {
+    it('opens a card at /groups/:groupId/:recipeId and «Назад» returns to the group with focus on the card', async () => {
+        const { user } = open();
+        await title();
+        await user.click(main().getByRole('link', { name: 'Борщ' }));
+        const article = await screen.findByRole('article', { name: 'Борщ' });
+        expect(location()).toBe(`${groupPagePath}/${borscht.id}`);
+        const back = within(article).getByRole('link', { name: 'Дачное' });
+        expect(back.getAttribute('href')).toBe(groupPagePath);
+        await user.click(back);
+        await waitFor(() => expect(location()).toBe(groupPagePath));
+        await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: 'Борщ' })));
+        expect(service.getGroup).toHaveBeenCalledTimes(1);
+    });
+    it('opens the card ⋯ «Изменить» at /groups/:groupId/:recipeId/edit and closing returns focus to that ⋯', async () => {
+        const { user } = open();
+        await title();
+        await user.click(main().getByRole('button', { name: 'Действия: Борщ' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Изменить' }));
+        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        expect(location()).toBe(`${groupPagePath}/${borscht.id}/edit`);
+        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        await waitFor(() => expect(location()).toBe(groupPagePath));
+        await waitFor(() => expect(document.activeElement).toBe(main().getByRole('button', { name: 'Действия: Борщ' })));
+    });
+    it('re-reads the group recipes once after a delete on the recipe page; the list and the count follow', async () => {
+        const { user } = open(`${groupPagePath}/${borscht.id}`);
+        const article = await screen.findByRole('article', { name: 'Борщ' });
+        service.listGroupRecipes.mockResolvedValue([pie]);
+        await chooseRecipeAction(user, article, 'Удалить');
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Удалить/ }));
+        await waitFor(() => expect(location()).toBe(groupPagePath));
+        await waitFor(() => expect(cardTitles()).toEqual(['Пирог']));
+        expect(main().getByText('1 рецепт')).toBeTruthy();
+        expect(successToast()).toBe('Успешно удалено');
+        expect(service.listGroupRecipes).toHaveBeenCalledTimes(2);
+    });
+    it.each(['', '/edit'])('UI-056 shows «Группа не найдена» instead of the recipe at a missing group\'s recipe path%s', async suffix => {
+        service.getGroup.mockResolvedValue(null);
+        open(`${groupPagePath}/${borscht.id}${suffix}`);
+        expect(await main().findByRole('heading', { level: 1, name: 'Группа не найдена' })).toBeTruthy();
+        expect(main().getByRole('link', { name: 'Ко всем группам' }).getAttribute('href')).toBe('/groups');
+        await act(async () => {});
+        expect(screen.queryByRole('article', { hidden: true })).toBeNull();
+        expect(screen.queryByRole('dialog', { name: 'Редактировать блюдо' })).toBeNull();
+    });
+    it('UI-053 shows the group loading state on a recipe path until the group is read, then the recipe with its name as «Назад»', async () => {
+        const read = deferred<RecipeGroupSummary | null>();
+        service.getGroup.mockReturnValue(read.promise);
+        open(`${groupPagePath}/${borscht.id}`);
+        expect(await main().findByText('Загрузка группы…')).toBeTruthy();
+        await act(async () => {});
+        expect(screen.queryByRole('article', { hidden: true })).toBeNull();
+        expect(main().queryByRole('link', { name: 'Группа' })).toBeNull();
+        await act(async () => read.resolve(dacha));
+        const article = await screen.findByRole('article', { name: 'Борщ' });
+        expect(within(article).getByRole('link', { name: 'Дачное' }).getAttribute('href')).toBe(groupPagePath);
+    });
+    it('UI-057 shows the group load error on a recipe path and «Повторить» then opens the recipe', async () => {
+        service.getGroup.mockRejectedValueOnce(new Error('offline'));
+        const { user } = open(`${groupPagePath}/${borscht.id}`);
+        expect(await main().findByText('Не удалось загрузить группу')).toBeTruthy();
+        expect(screen.queryByRole('article', { hidden: true })).toBeNull();
+        await user.click(main().getByRole('button', { name: 'Повторить' }));
+        expect(await screen.findByRole('article', { name: 'Борщ' })).toBeTruthy();
+        expect(service.getGroup).toHaveBeenCalledTimes(2);
+    });
+    it('keeps «Группы» the current navigation item on a recipe inside the group', async () => {
+        open(`${groupPagePath}/${borscht.id}`);
+        await screen.findByRole('article', { name: 'Борщ' });
+        expect(screen.getAllByRole('link', { name: 'Группы', current: 'page' }).length).toBeGreaterThan(0);
+    });
+});
+
+// docs/ui-specs/recipe-reactions.md UI-029..UI-033 inside a group: the group page owns the reactions of its list like «Мои
+// рецепты», so the card picker and the recipe page inside the group save them and the card shows the change.
+describe('reactions on the group page (recipe-reactions UI-029..UI-033, issue #173 with #179)', () => {
+    const summary = (counts: Partial<RecipeReactionSummary['counts']>, own: RecipeReactionSummary['own'] = null): RecipeReactionSummary =>
+        ({ counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0, ...counts }, own });
+    const cardGroup = () => within(main().getByRole('link', { name: 'Борщ' })).getByRole('group', { name: 'Реакции' });
+    const cardTrigger = () => main().getByRole('button', { name: 'Действия: Борщ' });
+
+    it('UI-029 UI-030 UI-032 sets a reaction from the card ⋯ picker and shows it on the card, then the server summary', async () => {
+        setViewport(1440);
+        const save = deferred<RecipeReactionSummary>();
+        service.setRecipeReaction.mockReturnValue(save.promise);
+        service.listGroupRecipes.mockResolvedValue([{ ...borscht, reactions: summary({ like: 2 }) }, pie]);
+        const { user } = open();
+        await title();
+        await user.click(cardTrigger());
+        await user.click(await screen.findByRole('menuitem', { name: 'Поставить реакцию' }));
+        await user.click(within(screen.getByRole('radiogroup', { name: 'Реакция' })).getByRole('radio', { name: 'Люблю' }));
+        expect(service.setRecipeReaction).toHaveBeenCalledExactlyOnceWith(borscht.id, 'love');
+        expect(within(cardGroup()).getByText('Люблю: 1, ваша реакция')).toBeTruthy();
+        await act(async () => save.resolve(summary({ like: 3, love: 1 }, 'love')));
+        expect(within(cardGroup()).getByText('Нравится: 3')).toBeTruthy();
+    });
+    it('UI-030 shows a change made on the recipe page inside the group on its card after «Назад»', async () => {
+        setViewport(1440);
+        service.setRecipeReaction.mockResolvedValue(summary({ like: 12, love: 1 }, 'love'));
+        service.listGroupRecipes.mockResolvedValue([{ ...borscht, reactions: summary({ like: 12 }) }, pie]);
+        service.getRecipe.mockResolvedValue({ ...borscht, reactions: summary({ like: 12 }) });
+        const { user } = open(`${groupPagePath}/${borscht.id}`);
+        const article = await screen.findByRole('article', { name: 'Борщ' });
+        const chip = within(within(article).getByRole('group', { name: 'Реакции' })).getByRole('button', { name: 'Нравится: 12' });
+        expect(chip.getAttribute('aria-pressed')).toBe('false');
+        await user.click(recipeActionsTrigger(article));
+        await user.click(await screen.findByRole('menuitem', { name: 'Поставить реакцию' }));
+        await user.click(within(screen.getByRole('radiogroup', { name: 'Реакция' })).getByRole('radio', { name: 'Люблю' }));
+        await waitFor(() => expect(service.setRecipeReaction).toHaveBeenCalledExactlyOnceWith(borscht.id, 'love'));
+        await user.click(within(article).getByRole('link', { name: 'Дачное' }));
+        await waitFor(() => expect(within(cardGroup()).getByText('Люблю: 1, ваша реакция')).toBeTruthy());
+    });
+    it('UI-033 restores the card summary and shows the reaction error toast when the save fails', async () => {
+        setViewport(1440);
+        service.setRecipeReaction.mockRejectedValue(new Error('network'));
+        service.listGroupRecipes.mockResolvedValue([{ ...borscht, reactions: summary({ like: 2 }) }, pie]);
+        const { user } = open();
+        await title();
+        await user.click(cardTrigger());
+        await user.click(await screen.findByRole('menuitem', { name: 'Поставить реакцию' }));
+        await user.click(within(screen.getByRole('radiogroup', { name: 'Реакция' })).getByRole('radio', { name: 'Люблю' }));
+        await waitFor(() => expect(errorToast()).toBe('Не удалось сохранить реакцию'));
+        expect(within(cardGroup()).queryByText(/Люблю/)).toBeNull();
+        expect(within(cardGroup()).getByText('Нравится: 2')).toBeTruthy();
+    });
+});
+
+describe('renaming on the group page (groups-page UI-044..UI-050, v2 UI-071)', () => {
+    it('UI-041 UI-044 UI-045 enters edit mode from the rename button with the whole name selected', async () => {
+        const { user } = open();
+        const input = await enterEditMode(user);
+        expect(document.activeElement).toBe(input);
+        expect(input.value).toBe('Дачное');
+        expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'Дачное'.length]);
+        expect(input.maxLength).toBe(30);
+        expect(classes(input)).toEqual(expect.arrayContaining(['lg:w-[480px]', 'h-11', 'lg:h-10']));
+        expect(main().queryByRole('heading', { level: 1, name: 'Дачное' })).toBeNull();
+        expect(main().queryByRole('button', { name: 'Переименовать группу' })).toBeNull();
+        expect(main().queryByRole('button', { name: 'Действия с группой' })).toBeNull();
+        expect(cancelButton().querySelector('svg.lucide-x')).not.toBeNull();
+        expect(saveButton().querySelector('svg.lucide-check')).not.toBeNull();
+        expect(classes(saveButton())).toEqual(expect.arrayContaining(['size-11', 'lg:size-10']));
+        expect(backLink()).toBeTruthy();
+        expect(main().getByText('2 рецепта')).toBeTruthy();
+    });
+    it('UI-042 UI-045 enters edit mode from the page menu «Переименовать»', async () => {
+        const { user } = open();
+        await title();
+        await choosePageAction(user, 'Переименовать');
+        await waitFor(() => expect(document.activeElement).toBe(field()));
+        expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Дачное'.length]);
+    });
+    it('UI-019 UI-045 arrives from the folder menu in edit mode once', async () => {
+        const { user } = open({ pathname: groupPagePath, state: groupRenameState });
+        await waitFor(() => expect(document.activeElement).toBe(field()));
+        expect([field().selectionStart, field().selectionEnd]).toEqual([0, 'Дачное'.length]);
+        await user.keyboard('{Escape}');
+        await user.click(main().getByRole('link', { name: 'Борщ' }));
+        await user.click(within(await screen.findByRole('article', { name: 'Борщ' })).getByRole('link', { name: 'Дачное' }));
+        expect(await title()).toBeTruthy();
+        expect(main().queryByRole('textbox', { name: 'Название группы' })).toBeNull();
+    });
+    it('UI-046 UI-071 cancels with Esc without a request and focuses the rename button', async () => {
+        const { user } = open();
+        await enterEditMode(user);
+        await user.type(field(), 'Новое');
+        await user.keyboard('{Escape}');
+        expect(await title()).toBeTruthy();
+        expect(document.activeElement).toBe(renameButton());
+        expect(service.renameGroup).not.toHaveBeenCalled();
+    });
+    it('UI-046 UI-071 cancels with ✕ without a request and focuses the rename button', async () => {
+        const { user } = open();
+        await enterEditMode(user);
+        await user.type(field(), 'Новое');
+        await user.click(cancelButton());
+        expect(await title()).toBeTruthy();
+        expect(document.activeElement).toBe(renameButton());
+        expect(service.renameGroup).not.toHaveBeenCalled();
+    });
+    it('UI-047 shows «Введите название» for an empty name and sends nothing', async () => {
+        const { user } = open();
+        await enterEditMode(user);
+        await user.clear(field());
+        await user.type(field(), '   ');
+        await user.click(saveButton());
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(describedText(field())).toContain('Введите название');
+        expect(service.renameGroup).not.toHaveBeenCalled();
+    });
+    it('UI-047 UI-071 closes without a request when the trimmed name is unchanged and focuses the rename button', async () => {
+        const { user } = open();
+        await enterEditMode(user);
+        await user.type(field(), '  ');
+        await user.click(saveButton());
+        expect(await title()).toBeTruthy();
+        expect(document.activeElement).toBe(renameButton());
+        expect(service.renameGroup).not.toHaveBeenCalled();
+    });
+    it('UI-047 shows the duplicate error returned by the server', async () => {
+        service.renameGroup.mockRejectedValue(new MockRecipeGroupNameTakenError('taken'));
+        const { user } = open();
+        await enterEditMode(user);
+        await user.clear(field());
+        await user.type(field(), 'Любимые{Enter}');
+        await waitFor(() => expect(describedText(field())).toContain('Группа с таким названием уже есть'));
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(errorToast()).toBeNull();
+    });
+    it('UI-048 disables the field and both buttons and shows a spinner while the rename runs', async () => {
+        const pending = deferred<void>();
+        service.renameGroup.mockReturnValue(pending.promise);
+        const { user } = open();
+        await enterEditMode(user);
+        await user.clear(field());
+        await user.type(field(), 'Дача{Enter}');
+        expect(field().disabled).toBe(true);
+        expect(saveButton().disabled).toBe(true);
+        expect(cancelButton().disabled).toBe(true);
+        expect(saveButton().querySelector('svg.animate-spin')).not.toBeNull();
+        expect(saveButton().querySelector('svg.lucide-check')).toBeNull();
+        await act(async () => pending.resolve());
+    });
+    it('UI-049 UI-071 saves with Enter, shows the new name without a toast and focuses the rename button', async () => {
+        const { user } = open();
+        await enterEditMode(user);
+        await user.clear(field());
+        await user.type(field(), '  Дача  {Enter}');
+        expect(await main().findByRole('heading', { level: 1, name: 'Дача' })).toBeTruthy();
+        expect(service.renameGroup).toHaveBeenCalledExactlyOnceWith(groupId, 'Дача');
+        expect(document.activeElement).toBe(renameButton());
+        expect(successToast()).toBeNull();
+        expect(errorToast()).toBeNull();
+    });
+    it.each([['a failure', new Error('offline')], ['a missing group', new MockRecipeGroupNotFoundError('gone')]])(
+        'UI-050 UI-064 keeps edit mode with the value and shows the rename error toast after %s', async (_name, error) => {
+            service.renameGroup.mockRejectedValue(error);
+            const { user } = open();
+            await enterEditMode(user);
+            await user.clear(field());
+            await user.type(field(), 'Дача{Enter}');
+            await waitFor(() => expect(errorToast()).toBe('Не удалось переименовать группу. Попробуйте ещё раз.'));
+            expect(field().value).toBe('Дача');
+            expect(field().disabled).toBe(false);
+            expect(field().getAttribute('aria-invalid')).toBeNull();
+        });
+});

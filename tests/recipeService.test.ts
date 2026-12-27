@@ -470,7 +470,8 @@ describe('recipe reactions (issue #179)', () => {
         ...noFacts };
     const listings = [
         ['"All recipes"', () => recipeService.listRecipes()],
-        ['"My recipes"', () => recipeService.listRecipesByCreator('member-1')]
+        ['"My recipes"', () => recipeService.listRecipesByCreator('member-1')],
+        ['a group page', () => recipeService.listGroupRecipes('40000000-0000-4000-8000-00000000000a')]
     ] as const;
     const full = { counts: { like: 2, dislike: 0, love: 1, skull: 0, star: 7 }, own: 'star' };
     const malformed: [string, unknown][] = [

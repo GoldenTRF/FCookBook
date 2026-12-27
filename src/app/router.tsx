@@ -11,6 +11,8 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PlaceholderPage } from '@/pages/PlaceholderPage';
 import { UsersPage } from '@/pages/admin/UsersPage';
 import { RecipesPage } from '@/pages/recipes/RecipesPage';
+import { GroupsPage } from '@/pages/groups/GroupsPage';
+import { GroupPage } from '@/pages/groups/GroupPage';
 import { createRecipeRequest } from '@/components/recipes/create-recipe-navigation';
 import { NewsPage } from '@/pages/news/NewsPage';
 import { newsReleases } from '@/content/news';
@@ -62,6 +64,11 @@ export function AppRoutes() {
                     <Route path="/my-recipes/new" element={<CreateRecipeRedirect />} />
                     <Route path="/my-recipes/:id" element={<RecipesPage scope="mine" />} />
                     <Route path="/my-recipes/:id/edit" element={<RecipesPage scope="mine" editor />} />
+                    {/* groups-page UI-001; a group's recipes open inside it (owner decision 2026-12-27, issue #173). */}
+                    <Route path="/groups" element={<GroupsPage />} />
+                    <Route path="/groups/:groupId" element={<GroupPage />} />
+                    <Route path="/groups/:groupId/:id" element={<GroupPage />} />
+                    <Route path="/groups/:groupId/:id/edit" element={<GroupPage editor />} />
                 </Route>
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
