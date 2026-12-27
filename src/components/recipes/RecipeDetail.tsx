@@ -2,14 +2,14 @@ import { useRecipeRead, canModifyRecipe, displayableLinks } from './recipe-state
 import { useEffect, useId, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { AlertDialog } from 'radix-ui';
-import { ArrowLeft, CircleAlert, Eye, EyeOff, Folder, Link as LinkIcon, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Eye, EyeOff, Folder, Link as LinkIcon, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from '@/components/common/ActionMenu';
 import { recipeService } from '@/services/recipes';
 import { getThumbUrl } from '@/services/recipe-images';
-import type { Recipe } from '@/types/recipes';
+import type { Recipe, RecipeReaction, RecipeReactionSummary } from '@/types/recipes';
 import { RecipeLinks, TagGroup } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
 import { RecipeEditor } from './RecipeEditor';
@@ -25,6 +25,10 @@ import { RecipeLoadError, RecipeLoadingState, RecipeNotFound } from './RecipePag
 import { RecipeSectionBar } from './RecipeSectionBar';
 import { ScrollTopButton } from './ScrollTopButton';
 import { useFitsViewport } from './useFitsViewport';
+import { PageReactions } from './RecipeReactions';
+import { hasReactions } from './recipe-reactions';
+import type { RecipeReactions } from './useRecipeReactions';
+import { ReactionPicker } from './ReactionPicker';
 
 interface RecipeDetailProps {
     id: string;
@@ -41,6 +45,8 @@ interface RecipeDetailProps {
     onSaved: (notice?: string) => void;
     /** A publication change succeeded while the page was shown; `published` is the stored status (recipe-context-menu-v2 UI-024). */
     onPublished: (published: boolean) => void;
+    /** The shown reactions for the read summary and the way to change them; owned by the list, so the card shows changes too. */
+    reactionsOf: (read: RecipeReactionSummary) => RecipeReactions;
     scope?: RecipeScope;
 }
 
@@ -49,7 +55,7 @@ interface RecipeDetailProps {
  * recipe-page-v2). The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save
  * returned.
  */
-export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, scope = 'all' }: RecipeDetailProps) {
+export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, reactionsOf, scope = 'all' }: RecipeDetailProps) {
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
     // The recipe returned by the last save replaces the read one (owner, 2026-12-10: no re-read after saving).
     const [saved, setSaved] = useState<Recipe | null>(null);
@@ -71,6 +77,7 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
         if (document.activeElement === null || document.activeElement === document.body) heading.current?.focus();
     }, [phase]);
     const photo = useRecipePhoto(recipe?.image_full_path ?? null, recipe?.title ?? '');
+    const reactions = recipe ? reactionsOf(recipe.reactions) : null;
     // Runs for every stored save, also one that completes after the dialog was closed (e.g. by history Back), so the
     // page never keeps showing the recipe from before that save (recipe-page-v2 UI-019).
     function persisted(stored?: Recipe) {
@@ -90,10 +97,15 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
                 <h1 id={titleId} ref={heading} tabIndex={-1}
                     className="mt-4 text-center font-serif text-2xl/8 font-semibold text-foreground outline-none wrap-anywhere lg:mx-auto lg:max-w-[720px] lg:text-3xl/[37.5px] lg:tracking-[-0.75px]">{recipe.title}</h1>
                 <div className="mt-4"><RecipeFactsLine facts={recipe} /></div>
+                {/* recipe-reactions UI-013: 16px after the facts line and before the author row, only with reactions. */}
+                {reactions && hasReactions(reactions.summary) && <div className="mt-4">
+                    <PageReactions summary={reactions.summary} pending={reactions.pending} onChoose={reactions.choose} fallbackFocus={actionsTrigger} />
+                </div>}
                 <div className="mt-4">
                     <RecipeAuthorRow username={recipe.author_username} published={recipe.is_published}
                         actions={<RecipeActions recipe={recipe} listPath={list.path} onDeleted={onDeleted} triggerRef={actionsTrigger}
-                            publishing={publication.pending} onPublish={publication.setPublished} />} />
+                            publishing={publication.pending} onPublish={publication.setPublished}
+                            ownReaction={reactions?.summary.own ?? null} onReact={reaction => { reactions?.choose(reaction); }} />} />
                 </div>
                 {recipe.description.trim() && <div className="mt-8 lg:mt-10">
                     <CheckableRecipeMarkdown key={recipe.description} recipeId={recipe.id} description={recipe.description}
@@ -240,16 +252,21 @@ interface RecipeActionsProps {
     /** A publication request runs: its item stays visible but disabled (recipe-context-menu-v2 UI-023). */
     publishing: boolean;
     onPublish: (published: boolean) => void;
+    /** The viewer's reaction, checked in the picker, and their choice there (recipe-reactions UI-024, UI-029). */
+    ownReaction: RecipeReaction | null;
+    onReact: (reaction: RecipeReaction | null) => void;
 }
 /**
- * The ⋯ menu of the author row (recipe-page-0-5-0 UI-047..UI-054): «Поделиться» for everyone (disabled for now); «Изменить», the publication
- * item and «Удалить» with the edit right (presentation only). The delete confirmation lives outside the menu content,
- * which unmounts when the menu closes.
+ * The ⋯ menu of the author row (recipe-page-0-5-0 UI-047..UI-054 with the order of recipe-reactions UI-019): «Поделиться»
+ * (disabled for now) and «Поставить реакцию» for everyone; «Изменить», the publication item and «Удалить» with the edit
+ * right (presentation only). The delete confirmation and the reaction picker live outside the menu content, which
+ * unmounts when the menu closes.
  */
-function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish }: RecipeActionsProps) {
+function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish, ownReaction, onReact }: RecipeActionsProps) {
     const { profile } = useAuth();
     const navigate = useNavigate();
     const [deleting, setDeleting] = useState(false);
+    const [picking, setPicking] = useState(false);
     const canModify = canModifyRecipe(profile, recipe.created_by);
     return <>
         <ActionMenu label="Действия с рецептом" triggerRef={triggerRef}>
@@ -257,6 +274,7 @@ function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, on
                 behaviour is ready in recipe-share.ts. */}
             <ActionMenuItem icon={LinkIcon} disabled
                 description={recipe.is_published ? undefined : 'Рецепт скрыт — ссылка откроется только у вас'}>Поделиться</ActionMenuItem>
+            <ActionMenuItem icon={SmilePlus} onSelect={() => setPicking(true)}>Поставить реакцию</ActionMenuItem>
             {canModify && <>
                 <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}>Изменить</ActionMenuItem>
                 {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
@@ -267,6 +285,7 @@ function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, on
             </>}
         </ActionMenu>
         {canModify && <DeleteRecipe recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}
+        <ReactionPicker open={picking} onClose={() => setPicking(false)} anchor={triggerRef} title={recipe.title} own={ownReaction} onChoose={onReact} />
     </>;
 }
 interface DeleteRecipeProps {

@@ -20,7 +20,8 @@ const page = (data: unknown[], count = data.length) => ({ data, count, error: nu
 const row = (id: string, is_published: unknown) => ({
     id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published,
     image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [],
-    cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0
+    cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0,
+    reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }
 });
 const malformed = [['a missing status', undefined], ['a null status', null], ['a string status', 'true'], ['a numeric status', 1]] as const;
 

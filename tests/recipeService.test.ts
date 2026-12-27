@@ -30,16 +30,18 @@ function queryPages(pages: { data: unknown; count?: number | null; error: unknow
 const page = (data: unknown[], count: number | null = data.length) => ({ data, count, error: null });
 // Listing rows without photo columns read as recipes without a photo (ADR 0015).
 const noPhoto = { image_thumb_path: null, image_full_path: null, thumb_url: null };
+// The reactions summary of a recipe nobody reacted to (ADR 0022).
+const noReactions = { reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null } };
 // Card facts of a recipe saved before 0.5.0 (issues #138, #146): no time, the database defaults for servings (1) and
 // difficulty (medium), no ingredients.
 const noFacts = { cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0 };
 const LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,' +
-    'cooking_time_minutes,servings,difficulty,ingredient_count,recipe_category_memberships(category:recipe_categories(id,name))';
+    'cooking_time_minutes,servings,difficulty,ingredient_count,reactions,recipe_category_memberships(category:recipe_categories(id,name))';
 beforeEach(() => vi.resetAllMocks());
 
 describe('recipe browser service', () => {
     it('collects each recipe with its categories across shorter pages in stable order', async () => {
-        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true, ...noFacts };
+        const metadata = { description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true, ...noFacts, ...noReactions };
         const a = { ...metadata, id: recipeId, title: 'Пирог' };
         const b = { ...metadata, id: 'second', title: 'Рис' };
         const c = { ...metadata, id: 'third', title: 'Суп' };
@@ -52,9 +54,9 @@ describe('recipe browser service', () => {
         ]);
 
         expect(await recipeService.listRecipes()).toEqual([
-            { ...a, ...noPhoto, categories: [categories[0], categories[7]] },
-            { ...b, ...noPhoto, categories: [] },
-            { ...c, ...noPhoto, categories: [categories[3]] }
+            { ...a, ...noPhoto, ...noReactions, categories: [categories[0], categories[7]] },
+            { ...b, ...noPhoto, ...noReactions, categories: [] },
+            { ...c, ...noPhoto, ...noReactions, categories: [categories[3]] }
         ]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
@@ -324,7 +326,7 @@ describe('recipe groups', () => {
 
 describe('recipes by creator', () => {
     const creatorId = 'member-1';
-    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '', is_published: false, ...noFacts };
+    const metadata = { description: '', created_by: creatorId, created_at: '', updated_at: '', is_published: false, ...noFacts, ...noReactions };
     const noGroups = { recipe_group_memberships: [] };
 
     it('filters by the given creator and returns items with sorted categories', async () => {
@@ -333,7 +335,7 @@ describe('recipes by creator', () => {
             page([{ ...a, ...noGroups, recipe_category_memberships: [{ category: categories[5] }, { category: null }, { category: categories[1] }] }])
         ]);
 
-        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, categories: [categories[1], categories[5]], group_ids: [] }]);
+        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, ...noReactions, categories: [categories[1], categories[5]], group_ids: [] }]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
             `${LIST_COLUMNS},recipe_group_memberships(group_id)`,
@@ -414,7 +416,8 @@ describe('recipes by creator', () => {
 
 describe('recipe card facts (issue #138)', () => {
     const base = { id: recipeId, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '',
-        is_published: true, image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [] };
+        is_published: true, image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [],
+        ...noReactions };
     const facts = { cooking_time_minutes: 120, servings: 4, difficulty: 'medium', ingredient_count: 12 };
     const listings = [
         ['"All recipes"', () => recipeService.listRecipes()],
@@ -458,5 +461,79 @@ describe('recipe card facts (issue #138)', () => {
             queryPages([page([{ ...base, ...facts, ...override }])]);
             await expect(list()).rejects.toThrow('Recipe card facts are malformed');
         }
+    });
+});
+
+describe('recipe reactions (issue #179)', () => {
+    const base = { id: recipeId, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '',
+        is_published: true, image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [],
+        ...noFacts };
+    const listings = [
+        ['"All recipes"', () => recipeService.listRecipes()],
+        ['"My recipes"', () => recipeService.listRecipesByCreator('member-1')]
+    ] as const;
+    const full = { counts: { like: 2, dislike: 0, love: 1, skull: 0, star: 7 }, own: 'star' };
+    const malformed: [string, unknown][] = [
+        ['a missing summary', undefined], ['a null summary', null], ['a string summary', 'like'],
+        ['missing counts', { own: null }], ['null counts', { counts: null, own: null }], ['array counts', { counts: [1], own: null }],
+        ['a negative count', { counts: { like: -1 }, own: null }], ['a fractional count', { counts: { like: 1.5 }, own: null }],
+        ['a string count', { counts: { like: '2' }, own: null }], ['a null count', { counts: { like: null }, own: null }],
+        ['an unknown own reaction', { counts: {}, own: 'heart' }], ['a missing own reaction', { counts: {} }],
+        ['a numeric own reaction', { counts: {}, own: 1 }]
+    ];
+
+    it.each(listings)('%s returns each recipe\'s reactions from the same paginated read', async (_name, list) => {
+        const query = queryPages([page([{ ...base, reactions: full }, { ...base, id: 'second', ...noReactions }])]);
+        expect((await list()).map(({ id, reactions }) => ({ id, reactions }))).toEqual([
+            { id: recipeId, reactions: full }, { id: 'second', ...noReactions }
+        ]);
+        expect(query.select).toHaveBeenCalledWith(expect.stringContaining(',reactions,'), { count: 'exact' });
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('reads a missing count as 0 and ignores unknown count keys', async () => {
+        queryPages([page([{ ...base, reactions: { counts: { love: 3, heart: 9 }, own: 'love' } }])]);
+        expect((await recipeService.listRecipes())[0].reactions)
+            .toEqual({ counts: { like: 0, dislike: 0, love: 3, skull: 0, star: 0 }, own: 'love' });
+    });
+    it.each(malformed)('rejects a listing row with %s', async (_label, reactions) => {
+        for (const [, list] of listings) {
+            queryPages([page([{ ...base, reactions }])]);
+            await expect(list()).rejects.toThrow('Recipe reactions are malformed');
+        }
+    });
+    it('loads the reactions of the detail', async () => {
+        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), reactions: full }, error: null });
+        expect((await recipeService.getRecipe(recipeId))?.reactions).toEqual(full);
+    });
+    it.each(malformed)('rejects a detail with %s', async (_label, reactions) => {
+        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), reactions }, error: null });
+        await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe reactions are malformed');
+    });
+    it.each(['like', 'dislike', 'love', 'skull', 'star'] as const)('sets the reaction %s and returns the server summary', async code => {
+        sdk.rpc.mockResolvedValue({ data: full, error: null });
+        expect(await recipeService.setRecipeReaction(recipeId, code)).toEqual(full);
+        expect(sdk.rpc).toHaveBeenCalledWith('set_recipe_reaction', { p_recipe_id: recipeId, p_reaction: code });
+    });
+    it('removes the reaction with null and returns the summary with own null', async () => {
+        sdk.rpc.mockResolvedValue({ data: { counts: { like: 1 }, own: null }, error: null });
+        expect(await recipeService.setRecipeReaction(recipeId, null))
+            .toEqual({ counts: { like: 1, dislike: 0, love: 0, skull: 0, star: 0 }, own: null });
+        expect(sdk.rpc).toHaveBeenCalledWith('set_recipe_reaction', { p_recipe_id: recipeId, p_reaction: null });
+    });
+    it('rejects with the backend error', async () => {
+        const error = { code: '42501', message: 'Recipe reaction denied' };
+        sdk.rpc.mockResolvedValue({ data: null, error });
+        await expect(recipeService.setRecipeReaction(recipeId, 'like')).rejects.toBe(error);
+    });
+    it.each(malformed)('rejects a reaction response with %s', async (_label, data) => {
+        sdk.rpc.mockResolvedValue({ data, error: null });
+        await expect(recipeService.setRecipeReaction(recipeId, 'like')).rejects.toThrow('Recipe reactions are malformed');
+    });
+    it.each([
+        ['an empty recipe id', '', 'like'], ['an unknown code', recipeId, 'heart'], ['an empty code', recipeId, ''],
+        ['an inherited property name', recipeId, 'toString']
+    ])('rejects %s before calling the backend', async (_label, id, code) => {
+        await expect(recipeService.setRecipeReaction(id, code as 'like')).rejects.toThrow();
+        expect(sdk.rpc).not.toHaveBeenCalled();
     });
 });

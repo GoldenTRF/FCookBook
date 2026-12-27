@@ -22,7 +22,8 @@ export function makeRecipe(overrides: Partial<Recipe & RecipeCardFacts> = {}): R
         categories: [categories[5]], ingredients: [makeIngredient()], ingredient_groups: [], steps: [], author_username: 'marina',
         links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [],
         image_thumb_path: null, image_full_path: null, thumb_url: null,
-        cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 1, ...overrides };
+        cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 1,
+        reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }, ...overrides };
 }
 
 /** A recipe usable both as a "My recipes" listing item and as its detail. */

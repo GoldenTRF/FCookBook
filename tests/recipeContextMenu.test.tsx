@@ -45,11 +45,11 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         open(`/recipes/${recipeId}`, as(id, role));
         expect(recipeActionsTrigger(await page('Пирог'))).toBeTruthy();
     });
-    // recipe-page-0-5-0 UI-018, UI-047 supersede UI-004 for other users: ⋯ is shown with «Поделиться» only.
-    it('recipe-page-0-5-0 UI-047 shows the trigger with only «Поделиться» to another approved user', async () => {
+    // recipe-page-0-5-0 UI-018, UI-047 supersede UI-004 for other users; recipe-reactions UI-019 adds «Поставить реакцию».
+    it('recipe-page-0-5-0 UI-047 recipe-reactions UI-019 shows the trigger with «Поделиться», «Поставить реакцию» to another approved user', async () => {
         open(`/recipes/${recipeId}`, as('other', 'member'));
         await userEvent.setup().click(recipeActionsTrigger(await page('Пирог')));
-        expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поделиться']);
+        expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию']);
     });
     it('UI-004 renders no trigger while loading, on not-found and on error', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe> | null>(); service.getRecipe.mockReturnValue(pending.promise);
@@ -96,7 +96,7 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
         await user.click(trigger);
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
-        expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(4);
+        expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(5);
     });
 });
 
@@ -108,10 +108,10 @@ describe('menu items (UI-007..UI-010, as superseded by recipe-page-0-5-0)', () =
     }
     // recipe-page-0-5-0 UI-047, UI-048 supersede UI-006..UI-010: «Поделиться» first, «Скрыть» / «Опубликовать» with eye
     // icons, a separator before «Удалить», the 288px popover and 32/44px items (tests/recipePageRedesign.test.tsx).
-    it('UI-008 recipe-page-0-5-0 UI-047 lists Поделиться, Изменить, the publication item, Удалить with hidden icons', async () => {
+    it('UI-008 recipe-reactions UI-019 lists Поделиться, Поставить реакцию, Изменить, the publication item, Удалить with hidden icons', async () => {
         const { menu } = await openMenu();
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Изменить', 'Скрыть', 'Удалить']);
+        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию', 'Изменить', 'Скрыть', 'Удалить']);
         expect(items.every(item => item.querySelector('svg')?.getAttribute('aria-hidden') === 'true')).toBe(true);
         expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1);
     });
@@ -193,9 +193,9 @@ describe('keyboard (UI-013, UI-016)', () => {
         await user.keyboard('{Enter}');
         const menu = await screen.findByRole('menu');
         // recipe-page-0-5-0 UI-047: «Поделиться» is the first item, but disabled for now (owner, 2026-12-24), so the
-        // first enabled item takes focus; disabled items and the separator are skipped.
-        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
-        await user.keyboard('{ArrowDown}{ArrowDown}');
+        // first enabled item («Поставить реакцию», recipe-reactions UI-019) takes focus; disabled items and the separator are skipped.
+        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Поставить реакцию' })));
+        await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Удалить' }));
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -209,8 +209,10 @@ describe('keyboard (UI-013, UI-016)', () => {
         recipeActionsTrigger(await page('Пирог')).focus();
         await user.keyboard('{Enter}');
         const menu = await screen.findByRole('menu');
-        // The disabled «Поделиться» is skipped: «Изменить» is focused first (owner, 2026-12-24).
-        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' })));
+        // The disabled «Поделиться» is skipped: «Поставить реакцию» is focused first (recipe-reactions UI-019), then «Изменить».
+        await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Поставить реакцию' })));
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' }));
         await user.keyboard('{Enter}');
         expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(location()).toBe(`/recipes/${recipeId}/edit`);
