@@ -359,32 +359,32 @@ describe('dish types, groups and links (UI-043..UI-046)', () => {
 });
 
 describe('⋯ menu (UI-047..UI-055)', () => {
-    // recipe-reactions UI-019 supersedes the UI-047 item lists: «Поставить реакцию» after «Поделиться».
-    it('UI-047 UI-048 lists Поделиться, Поставить реакцию, Изменить, Опубликовать, separator, Удалить for the creator of a hidden recipe', async () => {
+    // recipe-action-menu UI-004 supersedes the UI-047 item lists.
+    it('UI-048 recipe-action-menu UI-004 lists Поставить реакцию, Поделиться, Изменить, Группы…, Опубликовать, separator, Удалить for the creator of a hidden recipe', async () => {
         const user = userEvent.setup();
         open(`/my-recipes/${recipeId}`);
         await page();
         const menu = await openMenu(user);
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию', 'Изменить', 'Опубликовать', 'Удалить']);
-        expect(items.map(iconOf)).toEqual(['lucide-link', 'lucide-smile-plus', 'lucide-pencil', 'lucide-eye', 'lucide-trash-2']);
+        expect(items.map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Опубликовать', 'Удалить']);
+        expect(items.map(iconOf)).toEqual(['lucide-smile-plus', 'lucide-link', 'lucide-pencil', 'lucide-folder', 'lucide-eye', 'lucide-trash-2']);
         const separator = within(menu).getByRole('separator');
-        expect(follows(items[3], separator) && follows(separator, items[4])).toBe(true);
+        expect(follows(items[4], separator) && follows(separator, items[5])).toBe(true);
         expect(classes(separator)).toEqual(expect.arrayContaining(['bg-border', 'my-1']));
         expect(classes(menu)).toEqual(expect.arrayContaining(['w-[288px]', 'bg-popover', 'rounded-(--radius-control)', 'p-1', 'shadow-(--shadow-menu)']));
         expect(classes(menu).some(name => name === 'border')).toBe(false);
         for (const item of items) expect(classes(item)).toEqual(expect.arrayContaining(['h-11', 'lg:h-8', 'px-2', 'gap-2', 'text-sm', 'focus:bg-accent']));
         expect(classes(items[0])).toContain('text-popover-foreground');
-        expect(classes(items[4])).toContain('text-destructive');
+        expect(classes(items[5])).toContain('text-destructive');
         expect(menu.getAttribute('data-align') ?? menu.closest('[data-align]')?.getAttribute('data-align')).toBe('end');
     });
-    it.each([['another user', otherUser]])('UI-047 recipe-reactions UI-019 lists Поделиться, Поставить реакцию for %s', async (_name, auth) => {
+    it.each([['another user', otherUser]])('recipe-action-menu UI-003 lists Поставить реакцию, Поделиться, Группы… for %s', async (_name, auth) => {
         const user = userEvent.setup();
         service.getRecipe.mockResolvedValue(fullRecipe({ is_published: true }));
         open(`/recipes/${recipeId}`, auth());
         await page();
         const menu = await openMenu(user);
-        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию']);
+        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Группы…']);
         expect(within(menu).queryByRole('separator')).toBeNull();
     });
     it('UI-047 gives an approved administrator the full menu', async () => {
@@ -393,7 +393,7 @@ describe('⋯ menu (UI-047..UI-055)', () => {
         open(`/recipes/${recipeId}`, admin());
         await page();
         const menu = await openMenu(user);
-        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поделиться', 'Поставить реакцию', 'Изменить', 'Скрыть', 'Удалить']);
+        expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Скрыть', 'Удалить']);
     });
     it('UI-051 describes Поделиться with the hidden-recipe hint, not as a menu item', async () => {
         const user = userEvent.setup();

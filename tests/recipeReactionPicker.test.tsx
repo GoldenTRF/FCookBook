@@ -69,7 +69,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
-describe('card menu item (UI-016..UI-018)', () => {
+// recipe-action-menu UI-004 and UI-015 supersede the card item lists of UI-018 and the own-only ⋯ of UI-017.
+describe('card menu item (UI-016, recipe-action-menu UI-004, UI-015)', () => {
     const cardTrigger = () => screen.getByRole('button', { name: 'Действия: Пирог', hidden: true });
     async function openCardMenu(published: boolean) {
         service.listRecipesByCreator.mockResolvedValue([makeMyRecipe({ is_published: published })]);
@@ -77,21 +78,25 @@ describe('card menu item (UI-016..UI-018)', () => {
         await userEvent.setup().click(await screen.findByRole('button', { name: 'Действия: Пирог' }));
         return menuItems();
     }
-    it('UI-016 UI-018 lists «Поставить реакцию» first in an own published card menu, enabled, with an aria-hidden icon', async () => {
+    it('UI-016 recipe-action-menu UI-004 lists «Поставить реакцию» first in an own published card menu, enabled, with an aria-hidden icon', async () => {
         const items = await openCardMenu(true);
-        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Изменить', 'Группы…', 'Скрыть']);
+        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Изменить', 'Группы…', 'Скрыть', 'Удалить']);
         expect(items[0].hasAttribute('data-disabled')).toBe(false);
         expect(items[0].querySelector('svg.lucide-smile-plus')?.getAttribute('aria-hidden')).toBe('true');
         expect(cardTrigger()).toBeTruthy();
     });
-    it('UI-018 ends an own unpublished card menu with «Опубликовать»', async () => {
+    it('recipe-action-menu UI-004 has «Опубликовать» in an own unpublished card menu', async () => {
         const items = await openCardMenu(false);
-        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Изменить', 'Группы…', 'Опубликовать']);
+        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Изменить', 'Группы…', 'Опубликовать', 'Удалить']);
     });
-    it('UI-017 gives another user\'s card no ⋯', async () => {
+    it('recipe-action-menu UI-015 gives another user\'s card ⋯ with «Поставить реакцию» enabled', async () => {
+        // The All Recipes fixture is created by 'other'; the default profile is another user.
         open('/recipes');
         await screen.findByRole('link', { name: 'Пирог' });
-        expect(screen.queryByRole('button', { name: /^Действия/ })).toBeNull();
+        await userEvent.setup().click(cardTrigger());
+        const items = await menuItems();
+        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Группы…']);
+        expect(items[0].hasAttribute('data-disabled')).toBe(false);
     });
 });
 
@@ -103,24 +108,26 @@ describe('page menu item (UI-016, UI-017, UI-019)', () => {
         await userEvent.setup().click(pageTrigger());
         return menuItems();
     }
-    it('UI-017 UI-019 lists «Поделиться», «Поставить реакцию» for another user', async () => {
+    // recipe-action-menu UI-003, UI-007 supersede UI-017, UI-019: «Поставить реакцию» first, then «Поделиться» and «Группы…».
+    it('recipe-action-menu UI-003 UI-007 lists «Поставить реакцию», «Поделиться», «Группы…» for another user', async () => {
         const items = await openPageMenu(as('other'), true);
-        expect(items.map(item => item.textContent)).toEqual(['Поделиться', reactName]);
-        expect(items[1].hasAttribute('data-disabled')).toBe(false);
-        expect(items[1].querySelector('svg.lucide-smile-plus')?.getAttribute('aria-hidden')).toBe('true');
+        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Группы…']);
+        expect(items[0].hasAttribute('data-disabled')).toBe(false);
+        expect(items[0].querySelector('svg.lucide-smile-plus')?.getAttribute('aria-hidden')).toBe('true');
     });
-    it.each([['creator', as('member-1')], ['approved administrator', as('other', 'admin')]] as const)(
-        'UI-019 puts the hint between «Поделиться» and «Поставить реакцию» on an unpublished recipe for the %s', async (_label, auth) => {
+    it.each([['creator', as('member-1'), 'Рецепт скрыт — ссылка откроется только у вас'],
+        ['approved administrator', as('other', 'admin'), 'Рецепт скрыт — ссылка откроется только у автора и администраторов']] as const)(
+        'recipe-action-menu UI-004 UI-006 puts the hint between «Поделиться» and «Изменить» on an unpublished recipe for the %s', async (_label, auth, text) => {
             const items = await openPageMenu(auth, false);
-            expect(items.map(item => item.textContent)).toEqual(['Поделиться', reactName, 'Изменить', 'Опубликовать', 'Удалить']);
-            const hint = within(screen.getByRole('menu')).getByText('Рецепт скрыт — ссылка откроется только у вас');
-            expect(follows(items[0], hint) && follows(hint, items[1])).toBe(true);
+            expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Изменить', 'Группы…', 'Опубликовать', 'Удалить']);
+            const hint = within(screen.getByRole('menu')).getByText(text);
+            expect(follows(items[1], hint) && follows(hint, items[2])).toBe(true);
             const separator = within(screen.getByRole('menu')).getByRole('separator');
-            expect(follows(items[3], separator) && follows(separator, items[4])).toBe(true);
+            expect(follows(items[4], separator) && follows(separator, items[5])).toBe(true);
         });
-    it('UI-019 lists «Скрыть» for the creator of a published recipe', async () => {
+    it('recipe-action-menu UI-004 lists «Скрыть» for the creator of a published recipe', async () => {
         const items = await openPageMenu(as('member-1'), true);
-        expect(items.map(item => item.textContent)).toEqual(['Поделиться', reactName, 'Изменить', 'Скрыть', 'Удалить']);
+        expect(items.map(item => item.textContent)).toEqual([reactName, 'Поделиться', 'Изменить', 'Группы…', 'Скрыть', 'Удалить']);
     });
 });
 

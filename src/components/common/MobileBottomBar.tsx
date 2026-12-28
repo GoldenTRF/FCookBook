@@ -20,7 +20,7 @@ function BottomTab({ to, label, icon: Icon }: { to: string; label: string; icon:
  */
 export function MobileBottomBar() {
     const { openCreateRecipe } = useCreateRecipe();
-    return <nav aria-label="Нижняя навигация" className="fixed inset-x-0 bottom-0 z-30 bg-popover pb-[env(safe-area-inset-bottom)] shadow-(--shadow-bar-up)">
+    return <nav data-slot="app-bottom-bar" aria-label="Нижняя навигация" className="fixed inset-x-0 bottom-0 z-30 bg-popover pb-[env(safe-area-inset-bottom)] shadow-(--shadow-bar-up)">
         <div className="flex h-14 items-center gap-3 p-1">
             <BottomTab to="/recipes" label="Все рецепты" icon={Compass} />
             <button type="button" aria-label="Добавить рецепт" aria-haspopup="dialog" onClick={event => openCreateRecipe(event.currentTarget)}

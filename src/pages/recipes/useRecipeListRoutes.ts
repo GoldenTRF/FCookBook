@@ -1,6 +1,5 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useAuth } from '@/hooks/useAuth';
 import { recipeCardActionsId } from '@/components/recipes/recipe-card-ids';
 import type { RecipeCardActionHandlers } from '@/components/recipes/RecipeCardActions';
 import { isOpenedFrom, recipeEntryState, useLeaveRecipeEntry } from '@/components/recipes/recipe-history';
@@ -18,7 +17,7 @@ interface RecipeListRoutesOptions<T extends RecipeListItem> {
     items: T[] | undefined;
     /** A list (re-)read is pending: focus returns to a card only once it settled. */
     loading: boolean;
-    /** A recipe was stored, deleted or (un)published from its page: the caller re-reads the list once. */
+    /** A recipe was stored, deleted or (un)published from its page, or deleted from a card: the caller re-reads the list once. */
     onListChanged: () => void;
 }
 
@@ -30,8 +29,7 @@ interface RecipeListRoutesOptions<T extends RecipeListItem> {
 export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor, items, loading, onListChanged }: RecipeListRoutesOptions<T>) {
     const navigate = useNavigate();
     const location = useLocation();
-    const { profile } = useAuth();
-    // A publication change from a card patches its status here, without a re-read (recipe-card-0-5-0 UI-032); the patches
+        // A publication change from a card patches its status here, without a re-read (recipe-card-0-5-0 UI-032); the patches
     // belong to one list read, so the next read drops them.
     const [published, setPublished] = useState<{ list: T[] | undefined; byId: Record<string, boolean> }>({ list: undefined, byId: {} });
     const patches = published.list === items ? published.byId : {};
@@ -76,6 +74,17 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
         openedFrom.current = null;
         (card ?? heading.current)?.focus();
     }, [id, editor, list.path, loading]);
+    // After a delete from a card the list re-reads once; once that read settled, focus goes to the ⋯ of the card that followed
+    // the deleted one, else the one before it, else the list h1 (recipe-action-menu UI-020).
+    const deletedFrom = useRef<{ read: T[] | undefined; candidates: string[] } | null>(null);
+    useEffect(() => {
+        const pending = deletedFrom.current;
+        if (!pending || loading || items === pending.read) return;
+        deletedFrom.current = null;
+        const card = pending.candidates.map(candidate => container.current?.querySelector<HTMLElement>(`[id="${recipeCardActionsId(candidate)}"]`))
+            .find(element => element);
+        (card ?? heading.current)?.focus();
+    }, [items, loading]);
     // The edit dialog sizes itself to the list block (recipe-dialog.ts).
     useEffect(() => {
         const element = container.current;
@@ -97,19 +106,27 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     const patchPublished = (recipeId: string, value: boolean) =>
         setPublished(current => ({ list: items, byId: { ...(current.list === items ? current.byId : {}), [recipeId]: value } }));
     const publishedNotice = (value: boolean) => notify(value ? 'Рецепт опубликован' : 'Рецепт скрыт');
-    // recipe-card-0-5-0 UI-019: the card ⋯ only on the current user's own recipes (administrators included).
-    const ownActions = (recipe: RecipeListItem): RecipeCardActionHandlers | undefined => recipe.created_by === null || recipe.created_by !== profile?.id ? undefined : {
+    // recipe-action-menu UI-015: ⋯ on every card; its items follow the viewer's role (RecipeActionMenu). `shown` is the
+    // order the cards are shown in, for the focus after a delete (UI-020).
+    const cardActions = (recipe: RecipeListItem, shown: readonly RecipeListItem[]): RecipeCardActionHandlers => ({
         onEdit: () => {
             openedFrom.current = { id: recipe.id, target: 'actions' };
             void navigate(`${list.path}/${recipe.id}/edit`, { state: recipeEntryState('list') });
         },
         onPublished: value => { patchPublished(recipe.id, value); publishedNotice(value); },
         // recipe-reactions UI-029: the card picker saves through the same list-level reactions as the recipe page.
-        onReact: reaction => { reactionsOf(recipe.id, recipe.reactions).choose(reaction); }
-    };
-    const cardProps = (recipe: RecipeListItem) => ({
+        onReact: reaction => { reactionsOf(recipe.id, recipe.reactions).choose(reaction); },
+        // The user stays on the list (UI-020): the notice, one re-read, then the focus above.
+        onDeleted: () => {
+            const index = shown.findIndex(({ id: shownId }) => shownId === recipe.id);
+            deletedFrom.current = { read: items, candidates: [shown[index + 1], shown[index - 1]].flatMap(card => card ? [card.id] : []) };
+            notify('Успешно удалено');
+            onListChanged();
+        }
+    });
+    const cardProps = (recipe: RecipeListItem, shown: readonly RecipeListItem[]) => ({
         listPath: list.path,
-        actions: ownActions(recipe),
+        actions: cardActions(recipe, shown),
         reactions: reactionsOf(recipe.id, recipe.reactions),
         onClick: () => { openedFrom.current = { id: recipe.id, target: 'link' }; }
     });

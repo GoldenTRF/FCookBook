@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { recipeService } from '@/services/recipes';
 
 type PublicationAction = 'publish' | 'hide';
+// recipe-action-menu-v2 UI-026: hiding another user's recipe leaves it to its author and the administrators.
+const hideTextForOthers = 'Рецепт станет доступен только автору и администраторам.';
 const copy: Record<PublicationAction, { title: string; text: string; confirm: string; pending: string; error: string }> = {
     publish: { title: 'Опубликовать рецепт?', text: 'Рецепт будет доступен всем.', confirm: 'Опубликовать', pending: 'Публикация…',
         error: 'Не удалось опубликовать рецепт. Попробуйте ещё раз.' },
@@ -18,6 +20,8 @@ interface RecipePublicationDialogProps {
     recipeId: string;
     /** The current status; the dialog offers the opposite. */
     published: boolean;
+    /** The viewer created the recipe; otherwise an administrator hides someone else's recipe (v2 UI-026). */
+    byCreator: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     /** Focus target on close: the card's ⋯, since the menu that opened the dialog has unmounted (UI-030, UI-032). */
@@ -30,9 +34,9 @@ interface RecipePublicationDialogProps {
  * Publish/hide confirmation of the recipe card (docs/ui-specs/recipe-card-0-5-0.md UI-028..UI-033). One request at a
  * time; while it runs the dialog cannot be dismissed. A result after the dialog's owner unmounted changes nothing.
  */
-export function RecipePublicationDialog({ recipeId, published, open, onOpenChange, returnFocus, onPublished }: RecipePublicationDialogProps) {
+export function RecipePublicationDialog({ recipeId, published, byCreator, open, onOpenChange, returnFocus, onPublished }: RecipePublicationDialogProps) {
     const action: PublicationAction = published ? 'hide' : 'publish';
-    const text = copy[action];
+    const text = action === 'hide' && !byCreator ? { ...copy.hide, text: hideTextForOthers } : copy[action];
     const [pending, setPending] = useState(false);
     const [failed, setFailed] = useState(false);
     const running = useRef(false);

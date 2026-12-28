@@ -15,7 +15,7 @@ Cross-cutting replacements that apply to every spec written before them:
 - **Colour tokens and field borders.** [ADR 0020](../decisions/0020-redesign-color-tokens-and-field-borders.md) (issue #128): the 0.5.0 tokens replace the colour values of older specs. Field borders are on `--input`, and the colour parts of create-dish-v2-v2 UI-031…036 are replaced.
 - **Dish types.** Issue #78 ([requirements.md](../requirements.md), Recipes): «Категории» reads «Тип блюда» everywhere, with the `Utensils` icon.
 
-Updated 2026-12-27.
+Updated 2026-12-28.
 
 ## Navigation and app shell
 
@@ -33,8 +33,10 @@ Updated 2026-12-27.
 
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
-| [recipe-card-0-5-0](recipe-card-0-5-0.md) | #138 | Partly superseded | <ul><li>UI-001 column count → [app-shell-margins-v2](app-shell-margins-v2.md) UI-008</li><li>UI-007 Details line, UI-009, UI-010, UI-011, UI-013 → [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) UI-035…039</li><li>UI-023 item list, order and Acceptance → [recipe-reactions](recipe-reactions.md) UI-018</li></ul> |
+| [recipe-card-0-5-0](recipe-card-0-5-0.md) | #138 | Partly superseded | <ul><li>UI-001 column count → [app-shell-margins-v2](app-shell-margins-v2.md) UI-008</li><li>UI-007 Details line, UI-009, UI-010, UI-011, UI-013 → [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) UI-035…039</li><li>UI-023, UI-026; the ⋯-on-own-recipes-only sentence of UI-008; the first sentence and «another user's recipe card has none» of UI-019; «width 200» and the placement sentence of UI-022 → [recipe-action-menu](recipe-action-menu.md) UI-003…005, UI-010, UI-012, UI-014, UI-015</li><li>UI-024 «weight 400», for the recipe ⋯ menu only; UI-028 hide text when the viewer is not the creator → [recipe-action-menu-v2](recipe-action-menu-v2.md) UI-025, UI-026</li></ul> |
 | [recipe-card-0-5-0-v2](recipe-card-0-5-0-v2.md) | #146 | Partly superseded | UI-035 sentence on which body rows exist → [recipe-reactions](recipe-reactions.md) UI-012 |
+| [recipe-action-menu](recipe-action-menu.md) | #203 | Partly superseded | UI-011 label weight; UI-018 Acceptance for an administrator on another user's card → [recipe-action-menu-v2](recipe-action-menu-v2.md) UI-025, UI-026. One ⋯ menu for the card, the list row and the recipe page; UI-022 (list row) applies with the «Список» view, #204. Reading of UI-008, UI-009 (architect, 2026-12-28): «no highlight» means no hover or pressed highlight, as in recipe-card-0-5-0 UI-025; a disabled item reached with the arrows (UI-014) keeps the `--accent` keyboard highlight as its focus indicator. |
+| [recipe-action-menu-v2](recipe-action-menu-v2.md) | #203 | In force | |
 | [my-recipes-groups-filter](my-recipes-groups-filter.md) | #91 | Partly superseded | UI-011 (create route) → [requirements.md](../requirements.md), «Create a recipe from any page» |
 
 ## Recipe groups
@@ -48,9 +50,9 @@ Updated 2026-12-27.
 
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
-| [recipe-page-0-5-0](recipe-page-0-5-0.md) | #147 | Partly superseded | <ul><li>Clauses of UI-026, UI-035, UI-036, UI-050, UI-072, and all of UI-038 → [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md)</li><li>UI-002 content order; the «facts line → 16 → author row» step of UI-003 and UI-006 (only when reactions exist); UI-047 item lists and Acceptance → [recipe-reactions](recipe-reactions.md) UI-013, UI-019</li></ul> |
+| [recipe-page-0-5-0](recipe-page-0-5-0.md) | #147 | Partly superseded | <ul><li>Clauses of UI-026, UI-035, UI-036, UI-050, UI-072, and all of UI-038 → [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md)</li><li>UI-002 content order; the «facts line → 16 → author row» step of UI-003 and UI-006 (only when reactions exist) → [recipe-reactions](recipe-reactions.md) UI-013</li><li>UI-047 (all); UI-051 fixed hint text and its Acceptance → [recipe-action-menu](recipe-action-menu.md) UI-002…006</li><li>UI-048 label weight, for the recipe ⋯ menu → [recipe-action-menu-v2](recipe-action-menu-v2.md) UI-025</li></ul> |
 | [recipe-page-0-5-0-v2](recipe-page-0-5-0-v2.md) | #147 | Partly superseded | UI-086 Tab sequence (chips between the back link and ♥; «Tab … focuses ♥» Acceptance only without reactions) → [recipe-reactions](recipe-reactions.md) UI-036 |
-| [recipe-reactions](recipe-reactions.md) | #77 | In force | Card entry point for other users' recipes: #177. Toast redesign: #178. |
+| [recipe-reactions](recipe-reactions.md) | #77 | Partly superseded | UI-017, UI-018, UI-019 → [recipe-action-menu](recipe-action-menu.md) UI-003, UI-004, UI-007. Toast redesign: #178. |
 | [recipe-page](recipe-page.md) | #70 | Partly superseded | <ul><li>UI-006, UI-008, UI-009 → [recipe-page-v2](recipe-page-v2.md)</li><li>UI-002, UI-003, UI-005, UI-007, UI-014, UI-016, parts of UI-001 and UI-012 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>UI-011 (create route) → requirements.md, «Create a recipe from any page»</li><li>In force: UI-004, UI-010, UI-013, UI-015, the rest of UI-001 and UI-012</li></ul> |
 | [recipe-page-v2](recipe-page-v2.md) | #82 | Partly superseded | UI-017 «look of the control unchanged» clause → [recipe-page-0-5-0](recipe-page-0-5-0.md) UI-008, UI-009 |
 | [recipe-context-menu](recipe-context-menu.md) | #69 | Partly superseded | <ul><li>UI-008, UI-004 item count → [recipe-context-menu-v2](recipe-context-menu-v2.md)</li><li>UI-001…010, UI-016, UI-017, the dialog look of UI-012 → [recipe-page-0-5-0](recipe-page-0-5-0.md)</li><li>In force: UI-011, UI-012 behaviour, UI-013, UI-014, UI-015, UI-018</li></ul> |

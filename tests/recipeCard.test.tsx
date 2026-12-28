@@ -19,7 +19,7 @@ const service = vi.mocked(recipeService);
 const classes = (element: Element | null) => element?.getAttribute('class')?.split(/\s+/) ?? [];
 const thumbUrl = 'https://storage.test/signed/thumb.webp?token=1';
 
-interface CardActions { onEdit: () => void; onPublished: (published: boolean) => void; onReact: () => void }
+interface CardActions { onEdit: () => void; onPublished: (published: boolean) => void; onReact: () => void; onDeleted: () => void }
 function renderCard(overrides: Partial<RecipeListItem> = {}, actions?: CardActions) {
     const recipe = makeRecipe(overrides);
     const view = renderWithAuth(<RecipeCard recipe={recipe} onClick={() => undefined} actions={actions} />, memberAuth(), '/recipes');
@@ -280,7 +280,7 @@ describe('favourite ♥ (UI-015, UI-016, UI-017, UI-018)', () => {
 describe('⋯ action menu (UI-003, UI-008, UI-017, UI-019, UI-022..UI-026)', () => {
     type User = ReturnType<typeof userEvent.setup>;
     const ownCard = (overrides: Partial<RecipeListItem> = {}) => {
-        const actions = { onEdit: vi.fn(), onPublished: vi.fn(), onReact: vi.fn() };
+        const actions = { onEdit: vi.fn(), onPublished: vi.fn(), onReact: vi.fn(), onDeleted: vi.fn() };
         return { ...renderCard(overrides, actions), actions };
     };
     // An open menu is modal: the rest of the page, ⋯ included, is aria-hidden meanwhile.
@@ -315,28 +315,28 @@ describe('⋯ action menu (UI-003, UI-008, UI-017, UI-019, UI-022..UI-026)', () 
         expect(classes(trigger()).filter(name => /^(bg-(?!clip)|border-border)/.test(name))).toEqual(['bg-transparent']);
         expect(classes(trigger().querySelector('svg.lucide-ellipsis'))).toContain('size-4');
     });
-    it('UI-022 UI-023 opens a 200px menu below ⋯ listing Поделиться, Изменить, Группы…, Скрыть for a published recipe', async () => {
+    // recipe-action-menu UI-010 supersedes the 200px width, UI-004 the item list (separator and «Удалить» added).
+    it('UI-022 recipe-action-menu UI-004 UI-010 opens a 288px menu below ⋯ listing the Manager items for a published recipe', async () => {
         ownCard(); const user = userEvent.setup();
         const menu = await openMenu(user);
         expect(trigger().getAttribute('aria-expanded')).toBe('true');
-        expect(classes(menu)).toEqual(expect.arrayContaining(['w-[200px]', 'rounded-(--radius-control)', 'bg-popover', 'p-1',
+        expect(classes(menu)).toEqual(expect.arrayContaining(['w-[288px]', 'rounded-(--radius-control)', 'bg-popover', 'p-1',
             'shadow-(--shadow-menu)']));
         expect(classes(menu).some(name => /^border$|^ring-1$/.test(name))).toBe(false);
         const items = within(menu).getAllByRole('menuitem');
-        // recipe-reactions UI-018 supersedes the UI-023 item list: «Поставить реакцию» first.
-        expect(items.map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Скрыть']);
+        expect(items.map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Скрыть', 'Удалить']);
         // Lucide names `SmilePlus` by its newer name first; its last class is the requested icon name.
         expect(items.map(item => [...item.querySelector('svg')?.classList ?? []].filter(name => name.startsWith('lucide-')).at(-1)))
-            .toEqual(['lucide-smile-plus', 'lucide-link', 'lucide-pencil', 'lucide-folder', 'lucide-eye-off']);
+            .toEqual(['lucide-smile-plus', 'lucide-link', 'lucide-pencil', 'lucide-folder', 'lucide-eye-off', 'lucide-trash-2']);
         for (const item of items) expect(item.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        expect(within(menu).queryByRole('separator')).toBeNull();
+        expect(within(menu).getAllByRole('separator')).toHaveLength(1);
     });
-    it('UI-023 ends with Опубликовать for an unpublished recipe', async () => {
+    it('recipe-action-menu UI-004 has Опубликовать before the separator and «Удалить» for an unpublished recipe', async () => {
         ownCard({ is_published: false }); const user = userEvent.setup();
         const menu = await openMenu(user);
         const items = within(menu).getAllByRole('menuitem');
-        expect(items.at(-1)?.textContent).toBe('Опубликовать');
-        expect(items.at(-1)?.querySelector('svg.lucide-eye')).toBeTruthy();
+        expect(items.at(-2)?.textContent).toBe('Опубликовать');
+        expect(items.at(-2)?.querySelector('svg.lucide-eye')).toBeTruthy();
     });
     it('UI-024 gives items 44px below 1024px and 32px from 1024px, 16px icons and an accent highlight without a ring', async () => {
         ownCard(); const user = userEvent.setup();
@@ -388,7 +388,7 @@ describe('⋯ action menu (UI-003, UI-008, UI-017, UI-019, UI-022..UI-026)', () 
 describe('publish/hide confirmation (UI-028..UI-033)', () => {
     type User = ReturnType<typeof userEvent.setup>;
     const ownCard = (overrides: Partial<RecipeListItem> = {}) => {
-        const actions = { onEdit: vi.fn(), onPublished: vi.fn(), onReact: vi.fn() };
+        const actions = { onEdit: vi.fn(), onPublished: vi.fn(), onReact: vi.fn(), onDeleted: vi.fn() };
         return { ...renderCard(overrides, actions), actions };
     };
     const trigger = () => screen.getByRole('button', { name: 'Действия: Пирог', hidden: true });
