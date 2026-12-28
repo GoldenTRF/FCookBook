@@ -24,7 +24,9 @@ Almost all of a run's time is model time: every turn re-reads the whole context.
 - **Colours and tokens** come from `boundVariables` (resolved token names) in the deep result. Do not export SVG or other images to read colours.
 - **Screenshots** only for visual confirmation: `figma_capture_screenshot` with `scale: 0.5`, at most one per distinct state; none for a dark variant whose token binding you already checked.
 - **Parallel reads:** issue independent reads (several frames, several components, a screenshot) in one message, not one per turn.
-- **Budget:** about 60 Figma calls per run. If the scope cannot be covered within it, stop and return a plan to the architect (what is read, what remains, a proposed split) instead of continuing.
+- **One spec per run.** A brief that asks for two specs is two runs; say so in your first message.
+- **Older specs:** the brief names the superseded IDs. Find them with Grep (`^#### UI-0xx`) and read only those requirements; never read a whole older spec. Read repository code by `grep -n` and ranges, not whole files.
+- **Budget:** about 60 Figma calls and about 40 turns per run. If the scope cannot be covered within it, stop and return a plan to the architect (what is read, what remains, a proposed split) instead of continuing.
 
 ## Extraction order
 

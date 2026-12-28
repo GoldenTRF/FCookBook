@@ -13,7 +13,7 @@ description: Independent review protocol and report format for FCookBook changes
 
 ## Procedure
 
-1. Establish scope: `git status`, `git diff --stat` and `git diff` against the base branch (or the commit range given), including untracked files and new tests. Read changed files fully when small; for large files read the changed hunks with enough surrounding code to judge them. Read only the direct neighbors the change touches (callers, tests, types). Do not explore unrelated modules.
+1. Establish scope: `git status`, `git diff --stat` and `git diff` against the base branch (or the commit range given), including untracked files and new tests. Start from the hotspots the brief lists. Read changed files fully when small; for large files read the changed hunks with enough surrounding code to judge them, file by file (`git diff -- <file>`), never the whole diff at once. For test files, list the test names first (`grep -n "it(\|test("`) and map them to the criteria; open test bodies only where an assertion looks weak or a criterion seems uncovered. Plan for about 30 tool calls; a re-review reads only the fix diff. Read only the direct neighbors the change touches (callers, tests, types). Do not explore unrelated modules.
 2. Read the brief, its acceptance criteria and the documents it names. Use the ADR index (`docs/decisions/README.md`) to pick ADRs relevant to the changed areas; do not read the whole documentation set. Build a checklist of requirements.
 3. Walk the checklist: is each criterion implemented and covered by a test that would fail without the behavior?
 4. Review by these lenses:

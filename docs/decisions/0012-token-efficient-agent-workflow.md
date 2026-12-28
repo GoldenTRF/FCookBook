@@ -51,6 +51,17 @@ A review of 262 subagent transcripts (2026-12-09 … 2026-12-24, [report](../ver
 20. **UI spec register.** [`docs/ui-specs/README.md`](../ui-specs/README.md) lists which specs and IDs are in force and what superseded the rest; the architect maintains it and briefs name only IDs in force. The spec template in `figma-ui-spec` states shared values once per group to keep specs smaller.
 21. **Suite-wide test timeout.** `vitest.config.ts` sets `testTimeout: 20_000`: process-spawning tests exceeded the 5 s default under full-suite load, and per-test raises only moved the failure to the next test.
 
+## Amendment 2026-12-28 (owner-approved, issue #217)
+
+Transcripts of the bundle #155/#164/#165 (2026-12-28, about 62 M processed tokens for one feature) and of the #151 design (2026-12-25, about 66 M) showed that the item 16 budget still allowed runs of 79–92 turns with contexts of 214–260 k ([report](../verification/agent-workflow-review-2026-12-28.md)). Cost grows with roughly the square of the turns. The owner approved every finding. Added and changed rules:
+
+22. **Budget in tool calls.** Each subagent run is planned for at most about 40 tool calls. Item 16 changes accordingly: one developer run covers one component or about 20 UI IDs, or one service contract; one `figma-designer` run about 40 Figma write calls; one `ui-spec-analyst` run one spec. An agent that reaches about 40 calls finishes its current batch and stops with `Status: PARTIAL`; a fresh instance continues from the report.
+23. **Code map and targeted reads.** The brief lists the files to change or reuse with line ranges. Agents read files over about 150 lines by ranges, read each range once, and list tests by name before opening them. The reviewer gets `git diff --stat` and risk hotspots, reads the diff file by file, and plans for about 30 calls.
+24. **Preflight checkpoint.** Background runs cannot ask mid-run, so the first-message rule of item 9 becomes a checkpoint: a run with an open decision stops before the first Red with `NEEDS DECISION`, and the architect resumes the same instance while its context is below about 80 k. The architect's data-flow check includes the lifecycle of referenced data (hide, unpublish, delete), what counts toward limits, and concurrent writes at a limit.
+25. **Session split and no architect re-verification.** After a design is accepted, the architect writes a handoff memory and the owner starts a new session for the spec and implementation. The architect does not re-check Figma work beyond one frame screenshot at `scale: 0.5`. Background runs are awaited by notification, not by polling loops.
+
+Success criterion: no subagent run above about 50 turns or 150 k context on the next comparable feature, measured from the transcripts.
+
 ## Consequences
 
 - Tier S tasks skip the separate reviewer. The architect remains accountable for checking the diff and the tests; mis-tiering is the main risk, mitigated by the "higher tier when in doubt" rule and owner override.
