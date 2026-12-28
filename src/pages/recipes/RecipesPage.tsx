@@ -1,6 +1,7 @@
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
 import { CategoryFilterSelect, GroupFilterSelect } from '@/components/recipes/RecipePickers';
 import { useEffect, useState } from 'react';
+import { BookOpen, Plus } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { useCreateRecipe } from '@/hooks/useCreateRecipe';
@@ -11,6 +12,8 @@ import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { recipeScopes } from '@/components/recipes/recipe-scope';
 import type { RecipeScope } from '@/components/recipes/recipe-scope';
 import { Button } from '@/components/ui/button';
+import { GroupStateBlock, groupStateTitleClass } from '@/components/groups/GroupStateBlock';
+import { RecipeListNoResults, recipeStateButtonClass } from '@/components/recipes/RecipeListStates';
 import { ReadError } from '@/components/recipes/recipe-ui';
 import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
 import { createdRecipeNotice, samePath } from '@/components/recipes/create-recipe-navigation';
@@ -48,7 +51,6 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // The list waits for the first category and group reads too, so a stored filter never flashes unfiltered results; a
     // retry of either keeps the list as it is (my-recipes-groups-filter UI-009, UI-012; issue #93 AC-4).
     const loading = data.loading || !categoryFilter.options.settled || (scope === 'mine' && !groupFilter.options.settled);
-    const showFilter = !loading && !data.error;
     const { recipes: listed, container, heading, notify, toast, errorToast, cardProps, detailProps } = useRecipeListRoutes({
         list, id, editor, items: data.value, loading, onListChanged: () => setRevision(value => value + 1)
     });
@@ -57,6 +59,13 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     const recipes = isMyRecipeList(byCategory) ? filterBySelectedIds(byCategory, groupFilter.selectedIds, recipe => recipe.group_ids) : byCategory;
     // Issue #89 GC-04: the group options count the whole listing, regardless of either filter, and follow each re-read.
     const groupRecipeCounts = countRecipesByGroup(isMyRecipeList(listed) ? listed : []);
+    // recipe-list-states UI-009: no filters while the list has no recipes at all.
+    const showFilter = !loading && !data.error && listed.length > 0;
+    // UI-004: «Сбросить фильтры» empties every filter of this page and nothing else.
+    const resetFilters = () => {
+        categoryFilter.clear();
+        if (scope === 'mine') groupFilter.clear();
+    };
     // A create from the shell's dialog arrives here in that dialog's navigation transition (create-recipe-navigation.ts).
     // Adjusting state during render shows the notice in the same commit that removes the dialog.
     const created = scope === 'mine' ? createdRecipeNotice(location.state) : undefined;
@@ -84,10 +93,11 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                     <GroupFilterSelect groups={groupFilter.options} recipeCounts={groupRecipeCounts} selected={groupFilter.selected} onToggle={groupFilter.toggle} />
                 </div>}
             </div>}
-            {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} /> : recipes.length === 0 ? <div className="space-y-4">
-                <p className="text-muted-foreground">{list.empty}</p>
-                {scope === 'mine' && <AddRecipeButton />}
-            </div> : <RecipeCardGrid>
+            {/* recipe-list-states UI-001: loading and the read error first, then Empty, No results or the cards. */}
+            {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} />
+            : listed.length === 0 ? <EmptyRecipeList {...list.empty} />
+            : recipes.length === 0 ? <RecipeListNoResults onReset={resetFilters} />
+            : <RecipeCardGrid>
                 {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe, recipes)} />)}
             </RecipeCardGrid>}
         </section>}
@@ -96,9 +106,17 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     <ErrorToast {...errorToast} /></>;
 }
 
-function AddRecipeButton() {
+// recipe-list-states UI-007, UI-008: the button opens the shell's create dialog.
+function EmptyRecipeList({ title, text }: { title: string; text: string }) {
     const { openCreateRecipe } = useCreateRecipe();
-    return <Button aria-haspopup="dialog" onClick={event => openCreateRecipe(event.currentTarget)}>Добавить рецепт</Button>;
+    return <GroupStateBlock>
+        <BookOpen aria-hidden="true" className="size-6 text-icon" />
+        <h2 className={groupStateTitleClass}>{title}</h2>
+        <p className="text-sm text-muted-foreground">{text}</p>
+        <Button aria-haspopup="dialog" onClick={event => openCreateRecipe(event.currentTarget)} className={recipeStateButtonClass}>
+            <Plus aria-hidden="true" className="size-4" />Добавить рецепт
+        </Button>
+    </GroupStateBlock>;
 }
 
 // Only the My Recipes listing carries group membership; All Recipes items are never filtered.

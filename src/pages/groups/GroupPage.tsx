@@ -13,6 +13,7 @@ import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
 import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolbar';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
+import { RecipeListNoResults } from '@/components/recipes/RecipeListStates';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
 import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,7 @@ const failures = {
 } as const;
 
 /**
- * The group page `/groups/:groupId` (docs/ui-specs/groups-page.md UI-039..UI-058, groups-page-v2.md UI-055, UI-071) and,
+ * The group page `/groups/:groupId` (docs/ui-specs/groups-page.md UI-039..UI-058, groups-page-v2.md UI-071, recipe-list-states.md) and,
  * by owner decision of 2026-12-27, its recipes at `/groups/:groupId/:id` and `/groups/:groupId/:id/edit`. Keyed by group
  * and account, so no state crosses either.
  */
@@ -105,13 +106,9 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
     else {
         let body: ReactNode;
         if (recipes.length === 0) body = <EmptyGroup />;
-        else if (shown.length === 0) {
-            // v2 UI-055: only the filters exist until the search arrives (#71, #109).
-            body = <div className="flex flex-col items-start gap-4">
-                <p className="text-muted-foreground">В группе «{name}» нет рецептов по выбранным фильтрам.</p>
-                <Button variant="outline" onClick={categoryFilter.clear} className="h-11 md:h-10">Сбросить фильтры</Button>
-            </div>;
-        } else {
+        // recipe-list-states UI-006: the shared No results block.
+        else if (shown.length === 0) body = <RecipeListNoResults onReset={categoryFilter.clear} />;
+        else {
             body = <RecipeCardGrid>
                 {shown.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe, shown)} />)}
             </RecipeCardGrid>;

@@ -328,11 +328,13 @@ describe('states (UI-033..UI-037)', () => {
         await user.click(link);
         expect(location()).toBe('/recipes');
     });
+    // UI-036 text as superseded by recipe-list-states UI-003 (issue #206).
     it('UI-036 shows the no results state with the full count and toolbar; «Сбросить фильтры» shows all favourites', async () => {
         localStorage.setItem('fcookbook:favourites-categories:member-1', JSON.stringify(['salad']));
         const { user } = open();
         const heading = await main().findByRole('heading', { level: 2, name: 'Ничего не найдено' });
-        expect(main().getByText('В «Избранном» нет рецептов по выбранным фильтрам.')).toBeTruthy();
+        expect(main().getByText('Нет рецептов по выбранным фильтрам.')).toBeTruthy();
+        expect(heading.parentElement?.textContent).not.toContain('Избранн');
         expect(iconOf(heading.parentElement)).toBe('lucide-search-x');
         expect(count()).toBe('3 рецепта');
         expect(categoryFilter()).toBeTruthy();

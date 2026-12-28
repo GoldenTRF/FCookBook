@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Compass, Heart, SearchX } from 'lucide-react';
+import { Compass, Heart } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { GroupLoadError, GroupStateBlock, groupStateTitleClass } from '@/components/groups/GroupStateBlock';
 import { Skeleton } from '@/components/common/Skeleton';
@@ -11,6 +11,7 @@ import { recipeCardFavouriteId } from '@/components/recipes/recipe-card-ids';
 import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
 import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolbar';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
+import { RecipeListNoResults, recipeStateButtonClass } from '@/components/recipes/RecipeListStates';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
 import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
 import { Button } from '@/components/ui/button';
@@ -109,8 +110,8 @@ function FavouritesView({ editor }: { editor: boolean }) {
             body = <EmptyFavourites />;
         } else {
             description = <p className="text-sm text-muted-foreground">{formatRecipeCount(favourites.length)}</p>;
-            // Ghost UI-009: a ghost is taller by its button; the cards of a row keep their own height.
-            body = shown.length === 0 ? <NoResults onReset={categoryFilter.clear} /> : <RecipeCardGrid className="items-start">
+            // recipe-list-states UI-003: the shared No results block. Ghost UI-009: a ghost is taller by its button; the cards of a row keep their own height.
+            body = shown.length === 0 ? <RecipeListNoResults onReset={categoryFilter.clear} /> : <RecipeCardGrid className="items-start">
                 {shown.map(entry => entry.is_unavailable
                     ? <FavouriteGhostCard key={entry.id} recipe={entry} onRemove={() => removeGhost(entry.id)} />
                     : <RecipeCard key={entry.id} recipe={entry} {...cardProps(entry, shownReadable)} favourite={favouriteFor(entry)} />)}
@@ -150,27 +151,14 @@ function CardsSkeleton() {
     </div>;
 }
 
-// UI-033: state block buttons are 44px below 768px and 40px from 768px, padded 16px.
-const stateButtonClass = 'mt-2 h-11 gap-2 rounded-(--radius-control) px-4 md:h-10';
-
 // UI-035.
 function EmptyFavourites() {
     return <GroupStateBlock>
         <Heart aria-hidden="true" className="size-6 text-icon" />
         <h2 className={groupStateTitleClass}>В «Избранном» пока пусто</h2>
         <p className="text-sm text-muted-foreground">Отмечайте рецепты сердечком на карточке или на странице рецепта — они появятся здесь.</p>
-        <Button asChild className={stateButtonClass}>
+        <Button asChild className={recipeStateButtonClass}>
             <Link to="/recipes"><Compass aria-hidden="true" className="size-4" />Все рецепты</Link>
         </Button>
-    </GroupStateBlock>;
-}
-
-// UI-036 (copy unified later, #206).
-function NoResults({ onReset }: { onReset: () => void }) {
-    return <GroupStateBlock>
-        <SearchX aria-hidden="true" className="size-6 text-icon" />
-        <h2 className={groupStateTitleClass}>Ничего не найдено</h2>
-        <p className="text-sm text-muted-foreground">В «Избранном» нет рецептов по выбранным фильтрам.</p>
-        <Button variant="outline" onClick={onReset} className={stateButtonClass}>Сбросить фильтры</Button>
     </GroupStateBlock>;
 }
