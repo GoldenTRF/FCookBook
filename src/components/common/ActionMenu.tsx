@@ -3,16 +3,20 @@ import type { ReactNode, Ref } from 'react';
 import { Ellipsis } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+    DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
+    DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 /** Item types differ only in colours (text, icon, highlight); layout and typography are shared (recipe-context-menu UI-010). */
 export type ActionMenuItemType = 'default' | 'destructive';
 /**
  * `page`: the recipe page menu (docs/ui-specs/recipe-page-0-5-0.md UI-016, UI-047..UI-051). `card`: the 0.5.0 recipe
- * card menu (docs/ui-specs/recipe-card-0-5-0.md UI-019, UI-022, UI-024, UI-025).
+ * card menu (docs/ui-specs/recipe-card-0-5-0.md UI-019, UI-022, UI-024, UI-025). `folder`: the group folder tile menu
+ * (docs/ui-specs/groups-page.md UI-015..UI-017). `group`: the group page title menu (groups-page UI-042).
  */
-export type ActionMenuVariant = 'page' | 'card';
+export type ActionMenuVariant = 'page' | 'card' | 'folder' | 'group';
 
 // The overrides of the shadcn item highlight colours (`focus:bg-accent`, `focus:**:text-accent-foreground`) keep other
 // menus unchanged (UI-018). The highlight is the item's focus indicator, so both hover and keyboard focus use `focus:`.
@@ -50,6 +54,31 @@ const variantStyles: Record<ActionMenuVariant, VariantStyle> = {
         item: 'h-11 gap-2 rounded-(--radius-control) px-2 py-0 text-sm whitespace-nowrap text-popover-foreground focus:bg-accent '
             + 'focus:text-popover-foreground not-data-[variant=destructive]:focus:**:text-icon lg:h-8',
         itemIcon: 'size-4 text-icon'
+    },
+    folder: {
+        // groups-page UI-015: a ghost button, 40px from 768px; below 768px a 36px surface in a 44px touch area. The keyboard
+        // ring is an outline 2px outside, which needs `outline-solid` over the Button's `outline-none`.
+        trigger: 'relative size-9 rounded-(--radius-control) border-0 bg-transparent text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground '
+            + 'aria-expanded:bg-sidebar-hover aria-expanded:text-sidebar-foreground active:bg-accent-pressed dark:hover:bg-sidebar-hover md:size-10 '
+            + "max-md:after:absolute max-md:after:-inset-1 max-md:after:content-[''] "
+            + 'focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring',
+        triggerSize: 'icon', triggerIcon: 'size-5',
+        // UI-016: the width hugs the longest item; surface and items as the page menu.
+        content: 'w-max rounded-(--radius-control) bg-popover p-1 shadow-(--shadow-menu) ring-0',
+        sideOffset: 4,
+        item: 'h-11 gap-2 rounded-(--radius-control) px-2 py-0 text-sm whitespace-nowrap focus:bg-accent lg:h-8',
+        itemIcon: 'size-4'
+    },
+    group: {
+        // groups-page UI-042: an always visible ghost button, 44px below 1024px and 40px from 1024px; menu as UI-016.
+        trigger: 'size-11 rounded-(--radius-control) border-0 bg-transparent text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground '
+            + 'aria-expanded:bg-sidebar-hover aria-expanded:text-sidebar-foreground active:bg-accent-pressed dark:hover:bg-sidebar-hover lg:size-10 '
+            + 'focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring',
+        triggerSize: 'icon', triggerIcon: 'size-5',
+        content: 'w-max rounded-(--radius-control) bg-popover p-1 shadow-(--shadow-menu) ring-0',
+        sideOffset: 4,
+        item: 'h-11 gap-2 rounded-(--radius-control) px-2 py-0 text-sm whitespace-nowrap focus:bg-accent lg:h-8',
+        itemIcon: 'size-4'
     }
 };
 const VariantContext = createContext<ActionMenuVariant>('page');
@@ -60,12 +89,14 @@ interface ActionMenuProps {
     triggerRef?: Ref<HTMLButtonElement>;
     triggerId?: string;
     variant?: ActionMenuVariant;
+    /** Placement and visibility of the trigger in its container, e.g. the folder tile's corner and hover reveal. */
+    triggerClassName?: string;
     onOpenChange?: (open: boolean) => void;
     children: ReactNode;
 }
 
 /** "⋯" button with a dropdown of actions (docs/ui-specs/recipe-context-menu.md UI-002..UI-009, UI-013). */
-export function ActionMenu({ label, triggerRef, triggerId, variant = 'page', onOpenChange, children }: ActionMenuProps) {
+export function ActionMenu({ label, triggerRef, triggerId, variant = 'page', triggerClassName, onOpenChange, children }: ActionMenuProps) {
     const [open, setOpen] = useState(false);
     const style = variantStyles[variant];
     const change = (next: boolean) => { setOpen(next); onOpenChange?.(next); };
@@ -73,7 +104,7 @@ export function ActionMenu({ label, triggerRef, triggerId, variant = 'page', onO
     return <DropdownMenu open={open} onOpenChange={change}>
         <DropdownMenuTrigger asChild>
             <Button ref={triggerRef} id={triggerId} variant={variant === 'page' ? 'outline' : 'ghost'} size={style.triggerSize} aria-label={label}
-                className={style.trigger}>
+                className={cn(style.trigger, triggerClassName)}>
                 <Ellipsis aria-hidden="true" className={style.triggerIcon} />
             </Button>
         </DropdownMenuTrigger>
@@ -102,7 +133,7 @@ export function ActionMenuItem({ type = 'default', icon: Icon, onSelect, disable
     // The card menu has one colour set (UI-024); item types apply to the page menu.
     return <>
         <DropdownMenuItem data-type={type} onSelect={onSelect} disabled={disabled} aria-describedby={description ? descriptionId : undefined}
-            className={cn(style.item, variant === 'page' && itemTypeClasses[type])}>
+            className={cn(style.item, variant !== 'card' && itemTypeClasses[type])}>
             <Icon aria-hidden="true" className={style.itemIcon} />{children}
         </DropdownMenuItem>
         {description && <p id={descriptionId} className="pr-2 pb-1 pl-8 text-xs text-muted-foreground">{description}</p>}
@@ -112,4 +143,33 @@ export function ActionMenuItem({ type = 'default', icon: Icon, onSelect, disable
 /** A 1px `--border` line with 4px above and below between groups of items (recipe-page-0-5-0 UI-048). */
 export function ActionMenuSeparator() {
     return <DropdownMenuSeparator className="mx-0 my-1 bg-border" />;
+}
+
+/** An item that opens a submenu beside the menu (groups-page UI-016, UI-017); `leading` is shown before the label. */
+export function ActionMenuSub({ label, leading, children }: { label: string; leading?: ReactNode; children: ReactNode }) {
+    const variant = useContext(VariantContext);
+    const style = variantStyles[variant];
+    return <DropdownMenuSub>
+        <DropdownMenuSubTrigger className={cn(style.item, itemTypeClasses.default, 'data-open:bg-accent data-open:text-popover-foreground')}>
+            {leading}{label}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+            <DropdownMenuSubContent sideOffset={4} className={cn(style.content, 'text-popover-foreground')}>
+                <VariantContext value={variant}>{children}</VariantContext>
+            </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+    </DropdownMenuSub>;
+}
+
+/** A single-choice group of items; `value` is the checked item's value. */
+export function ActionMenuRadioGroup({ value, children }: { value: string; children: ReactNode }) {
+    return <DropdownMenuRadioGroup value={value}>{children}</DropdownMenuRadioGroup>;
+}
+
+/** A `menuitemradio` with a check mark at its end when checked; `leading` is shown before the label. */
+export function ActionMenuRadioItem({ value, leading, onSelect, children }: { value: string; leading?: ReactNode; onSelect?: () => void; children: ReactNode }) {
+    const variant = useContext(VariantContext);
+    return <DropdownMenuRadioItem value={value} onSelect={onSelect} className={cn(variantStyles[variant].item, itemTypeClasses.default, 'pr-8')}>
+        {leading}{children}
+    </DropdownMenuRadioItem>;
 }

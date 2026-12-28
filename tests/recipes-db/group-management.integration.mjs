@@ -88,8 +88,9 @@ test('create: trimmed name, returned id and name, position after the last group 
         ${createdId(literal(`${'\u3000'}Выпечка${'\u00a0'}`), 'baking')}
         ${check(`(SELECT name = 'Выпечка' AND position = 3 AND owner_id = '${uid(1)}' FROM public.recipe_groups WHERE id = :'baking')`,
             'the id belongs to the new row; Unicode spaces are trimmed like recipe_trim')}
-        ${check(`(SELECT jsonb_object_keys(${create("'Салаты'")}) ORDER BY 1 LIMIT 1) = 'id'
-            AND (SELECT count(*) FROM jsonb_object_keys(${create("'Супы на неделю'")})) = 2`, 'the result has exactly id and name')}
+        ${check(`(SELECT jsonb_object_keys(${create("'Салаты'")}) ORDER BY 1 LIMIT 1) = 'color'
+            AND (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(${create("'Супы на неделю'")}) k) = ARRAY['color', 'id', 'name']`,
+            'the result has exactly id, name and (since issue #173) color')}
         SELECT public.delete_recipe_group((SELECT id FROM public.recipe_groups WHERE name = 'Супы'));
         ${createdId("'После дыры'", 'after_gap')}
         ${check(`(SELECT position FROM public.recipe_groups WHERE id = :'after_gap') = 6`, 'a gap left by a deletion is not reused')}

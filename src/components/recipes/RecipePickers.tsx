@@ -55,10 +55,10 @@ export function CategorySelect({ selected, onToggle, error, errorId }: {
  * opens (issue #89 GC-03); the form keeps plain groups, so a toggle passes the group without its count.
  */
 export function GroupSelect({ selected, onToggle }: { selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void }) {
-    // The form points to My Recipes, where groups are managed (GM-10).
+    // The form points to the «Группы» pages, where groups are managed (groups-page UI-062).
     return <MultiSelect<RecipeGroupSummary> label="Группы" listLabel="Группы" icon={Folder} selected={selected}
         onToggle={({ id, name }) => onToggle({ id, name })} source={recipeService.listGroupSummaries} countOf={group => group.recipe_count}
-        loadingText="Загрузка групп…" emptyText="Групп пока нет. Создайте их в разделе «Мои рецепты»." />;
+        loadingText="Загрузка групп…" emptyText="Групп пока нет. Создайте их в разделе «Группы»." />;
 }
 /**
  * Group filter of My Recipes (my-recipes-groups-filter UI-007 to UI-009): the form's group menu over the group read the

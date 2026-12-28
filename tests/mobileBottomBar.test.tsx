@@ -15,7 +15,7 @@ vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
         {['/recipes', '/my-recipes', '/news', '/account', '/recipes/:id', '/recipes/:id/edit', '/my-recipes/:id', '/my-recipes/:id/edit', '/random',
-            '/admin', '/admin/users'].map(path => <Route key={path} path={path} element={<h1>Страница</h1>} />)}
+            '/admin', '/admin/users', '/groups', '/groups/:groupId', '/groups/:groupId/:id', '/groups/:groupId/:id/edit'].map(path => <Route key={path} path={path} element={<h1>Страница</h1>} />)}
     </Route></Routes>;
 }
 
@@ -58,6 +58,18 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
             renderShell(path);
             expect(queryBottomBar()).toBeNull();
         });
+    // groups-page UI-006 with the owner decision of 2026-12-27 (issue #173): the bar also shows on /groups and on a group
+    // page, without a «Группы» tab and with none of its tabs current; a recipe opened inside a group has no bar.
+    it.each(['/groups', '/groups/abc'])('groups-page UI-006 shows the bar on %s with no current tab and reserves its clearance', path => {
+        renderShell(path);
+        expect(inBottomBar().queryAllByRole('link', { current: 'page' })).toEqual([]);
+        expect(inBottomBar().queryByRole('link', { name: 'Группы' })).toBeNull();
+        expect(classes(screen.getByRole('main'))).toContain('pb-[calc(82px+env(safe-area-inset-bottom))]');
+    });
+    it.each(['/groups/abc/def', '/groups/abc/def/edit'])('groups-page UI-006 hides the bar on %s', path => {
+        renderShell(path);
+        expect(queryBottomBar()).toBeNull();
+    });
     it('UI-003 UI-004 UI-005 fixes a borderless --popover bar to the bottom with the upward shadow and a safe-area strip', () => {
         renderShell('/recipes');
         const bar = bottomBar();

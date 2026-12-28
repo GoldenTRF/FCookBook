@@ -8,6 +8,8 @@ import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, l
 
 const container = process.env.REACTIONS_TEST_CONTAINER;
 const target = '20261227100000_recipe_reactions.sql';
+// Issue #173 adds a group column and functions; its own suite (group-colors) covers that, so the replay stops before it.
+const groupColors = '20261227120000_recipe_group_colors.sql';
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
 // legacy.sql accounts (username test_<n>): 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected;
@@ -77,7 +79,7 @@ before(() => {
     // Hosted Supabase grants EXECUTE on every new function in public to anon, authenticated and service_role.
     sql(container, 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;');
     // A missing target migration is an observable capability failure, never a missing file/import failure.
-    for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name >= target && name < groupColors)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
 });
 
 after(() => {

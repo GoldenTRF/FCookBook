@@ -1155,7 +1155,7 @@ describe('issue #57 unchanged edit', () => {
     const later = { id: '30000000-0000-4000-8000-000000000002', name: 'На потом' };
     beforeEach(() => {
         // Issue #89 GC-03: the form menu offers the groups with their counts; the draft keeps plain group ids.
-        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1 }, { ...later, recipe_count: 0 }]);
+        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1, color: 7 }, { ...later, recipe_count: 0, color: 7 }]);
         service.getRecipe.mockResolvedValue(makeRecipe({ categories: [categories[2], categories[5]], groups: [favourite] }));
     });
     async function openEditor() {

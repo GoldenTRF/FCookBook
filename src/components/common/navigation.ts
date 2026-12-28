@@ -1,19 +1,25 @@
-import { ArrowLeft, BookOpen, Compass, LayoutDashboard, Newspaper, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, BookOpen, Compass, Folder, LayoutDashboard, Newspaper, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 
 /** Accessible name of a control that carries the unread-News dot (issue #19). */
 export const withNewsIndicator = (name: string) => `${name}, есть новости`;
 
-/** «Все рецепты» and «Мои рецепты» stay current on nested paths; every other item only on an exact match. */
+const nestedPaths: ReadonlySet<string> = new Set(['/recipes', '/my-recipes', '/groups']);
+
+/** «Все рецепты», «Мои рецепты» and «Группы» stay current on nested paths (groups-page UI-003); every other item only on an exact match. */
 export function isCurrentNavPath(pathname: string, to: string) {
-    return to === '/recipes' || to === '/my-recipes' ? pathname === to || pathname.startsWith(`${to}/`) : pathname === to;
+    return nestedPaths.has(to) ? pathname === to || pathname.startsWith(`${to}/`) : pathname === to;
 }
 
 // Navigation items shared by the desktop panel (sidebar-desktop.md) and the ☰ sheet (mobile-top-bar-sheet.md).
 export interface NavLinkItem { to: string; label: string; icon: LucideIcon }
 
+/** groups-page UI-002, UI-004, UI-005. */
+export const groupsLink: NavLinkItem = { to: '/groups', label: 'Группы', icon: Folder };
 export const recipeLinks: NavLinkItem[] = [
     { to: '/recipes', label: 'Все рецепты', icon: Compass },
-    { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen }
+    { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen },
+    // groups-page UI-002, UI-004: after «Мои рецепты» in the sidebar and the tablet sheet.
+    groupsLink
 ];
 export const newsLink: NavLinkItem = { to: '/news', label: 'Новости', icon: Newspaper };
 export const adminLink: NavLinkItem = { to: '/admin', label: 'Администрирование', icon: ShieldCheck };
@@ -23,5 +29,14 @@ export const adminAreaLinks: NavLinkItem[] = [
 ];
 export const backLink: NavLinkItem = { to: '/recipes', label: 'Вернуться к рецептам', icon: ArrowLeft };
 
-/** mobile-bottom-bar UI-002: the only paths that show the phone bottom bar. */
-export const bottomBarPaths: ReadonlySet<string> = new Set(['/recipes', '/my-recipes', '/news', '/account']);
+const bottomBarPaths: ReadonlySet<string> = new Set(['/recipes', '/my-recipes', '/news', '/account', '/groups']);
+// One group page; a recipe opened inside the group (`/groups/:groupId/:id…`) has no bar.
+const groupPagePattern = /^\/groups\/[^/]+$/;
+
+/**
+ * mobile-bottom-bar UI-002, extended by groups-page UI-006 (owner decision 2026-12-27, issue #173): the only paths that
+ * show the phone bottom bar.
+ */
+export function showsBottomBar(pathname: string) {
+    return bottomBarPaths.has(pathname) || groupPagePattern.test(pathname);
+}

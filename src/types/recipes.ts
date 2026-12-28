@@ -72,8 +72,14 @@ export interface RecipeIngredientAmount { quantity: number; unit: string }
 export type RecipeIngredientSelection = ({ id: string } | { name: string }) & RecipeIngredientAmount;
 /** A personal recipe group of the current user (ADR 0014). */
 export interface RecipeGroup { id: string; name: string }
-/** A group of the current user with the number of its recipes the user can read (group management dialog). */
-export type RecipeGroupSummary = RecipeGroup & { recipe_count: number };
+/** Stored group colours (issue #173); the number N is the UI token `--group-N`. */
+export const RECIPE_GROUP_COLORS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export type RecipeGroupColor = typeof RECIPE_GROUP_COLORS[number];
+/**
+ * A group of the current user with the number of its recipes the user can read and its stored colour (group management
+ * dialog, «Группы» page, group page).
+ */
+export type RecipeGroupSummary = RecipeGroup & { recipe_count: number; color: RecipeGroupColor };
 export interface Recipe extends RecipeBase, RecipeFacts {
     /** The creator's username; null when the creator was deleted (`created_by` is null). */
     author_username: string | null;

@@ -5,7 +5,6 @@ import { getThumbUrl } from '@/services/recipe-images';
 import { cn } from '@/lib/utils';
 import type { RecipeListItem } from '@/types/recipes';
 import { recipeScopes } from './recipe-scope';
-import type { RecipeScope } from './recipe-scope';
 import { recipeEntryState } from './recipe-history';
 import { CardCategories, CardMeta, FavouriteButton, HiddenBadge, PhotoPlaceholder } from './recipe-card-parts';
 import { RecipeCardActions } from './RecipeCardActions';
@@ -24,14 +23,15 @@ const cardClass = 'group/card @container relative min-w-0 overflow-hidden rounde
 interface RecipeCardProps {
     recipe: RecipeListItem;
     onClick: MouseEventHandler<HTMLAnchorElement>;
-    scope?: RecipeScope;
+    /** The list path the card links into (`<path>/:id`); All Recipes by default. */
+    listPath?: string;
     /** Only on the current user's own recipes (UI-019); without it the card has no ⋯. */
     actions?: RecipeCardActionHandlers;
     /** The summary to show instead of the listed one, e.g. while the viewer's change saves (recipe-reactions UI-030, UI-031). */
     reactions?: ReactionView;
 }
 
-export function RecipeCard({ recipe, onClick, scope = 'all', actions, reactions }: RecipeCardProps) {
+export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, actions, reactions }: RecipeCardProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const titleId = `recipe-card-${recipe.id}-title`;
     const categoryListId = recipe.categories.length ? `recipe-card-${recipe.id}-categories` : undefined;
@@ -40,7 +40,7 @@ export function RecipeCard({ recipe, onClick, scope = 'all', actions, reactions 
     // ♥ and ⋯ are buttons over the card after the link, never inside it (UI-003): Tab goes link, ♥, ⋯.
     return <div className={cardClass}>
         {/* The pushed recipe page entry is marked as opened from the list (recipe-page-v2 UI-017). */}
-        <Link to={`${recipeScopes[scope].path}/${recipe.id}`} state={recipeEntryState('list')} onClick={onClick} aria-labelledby={titleId}
+        <Link to={`${listPath}/${recipe.id}`} state={recipeEntryState('list')} onClick={onClick} aria-labelledby={titleId}
             aria-describedby={categoryListId} className="block outline-none">
             <div className="relative">
                 {photoUrl.url ? <div className="aspect-[4/3] bg-muted">

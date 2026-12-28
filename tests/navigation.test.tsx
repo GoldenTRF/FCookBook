@@ -27,6 +27,8 @@ function Shell({ admin = false }: { admin?: boolean }) {
         <Route path="/my-recipes/new" element={<h1>Новый мой рецепт</h1>} />
         <Route path="/my-recipes/:id" element={<h1>Мой рецепт</h1>} />
         <Route path="/my-recipes/:id/edit" element={<h1>Редактирование моего рецепта</h1>} />
+        <Route path="/groups" element={<h1>Группы</h1>} />
+        <Route path="/groups/:groupId" element={<h1>Группа</h1>} />
         <Route path="/admin" element={<h1>Обзор администрации</h1>} />
         <Route path="/admin/users" element={<h1>Управление пользователями</h1>} />
     </Route></Routes>;
@@ -248,19 +250,19 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         expect(classes(label)).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
         expect(classes(label).some(name => /^(uppercase|tracking-)/.test(name))).toBe(false);
         const primary = within(nav).getByRole('group', { name: 'Рецепты' });
-        expect(linkNames(primary)).toEqual(['Все рецепты', 'Мои рецепты', 'Случайный рецепт, скоро']);
+        expect(linkNames(primary)).toEqual(['Все рецепты', 'Мои рецепты', 'Группы', 'Случайный рецепт, скоро']);
         expect(within(primary).getByRole('link', { name: 'Все рецепты' }).getAttribute('href')).toBe('/recipes');
         expect(within(primary).getByRole('link', { name: 'Мои рецепты' }).getAttribute('href')).toBe('/my-recipes');
         const news = within(nav).getByRole('link', { name: 'Новости' });
         expect(primary.contains(news)).toBe(false);
         expect(precedes(primary, news)).toBe(true);
         expect(news.getAttribute('href')).toBe('/news');
-        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Случайный рецепт, скоро', 'Новости']);
+        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Группы', 'Случайный рецепт, скоро', 'Новости']);
     });
     it('UI-015 adds Администрирование after Новости for an approved administrator', () => {
         renderShell('/recipes', { isAdmin: true });
         const nav = desktopNav();
-        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
+        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Группы', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
         expect(within(nav).getByRole('link', { name: 'Администрирование' }).getAttribute('href')).toBe('/admin');
         expect(within(nav).getByRole('group', { name: 'Рецепты' }).contains(within(nav).getByRole('link', { name: 'Администрирование' }))).toBe(false);
     });
@@ -283,7 +285,7 @@ describe('desktop sidebar (sidebar-desktop)', () => {
     it('UI-026 UI-052 uses 16px decorative Lucide icons in the member navigation', () => {
         renderShell('/news', { isAdmin: true });
         const nav = within(desktopNav());
-        for (const [name, icon] of [['Все рецепты', 'compass'], ['Мои рецепты', 'book-open'], ['Случайный рецепт, скоро', 'shuffle'],
+        for (const [name, icon] of [['Все рецепты', 'compass'], ['Мои рецепты', 'book-open'], ['Группы', 'folder'], ['Случайный рецепт, скоро', 'shuffle'],
             ['Новости', 'newspaper'], ['Администрирование', 'shield-check']]) {
             const svg = nav.getByRole('link', { name }).querySelector(`svg.lucide-${icon}`);
             expect(svg?.getAttribute('aria-hidden'), name).toBe('true');
@@ -375,7 +377,8 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         const nav = within(desktopNav());
         const expected = [
             panel().getByRole('link', { name: 'FCookBook' }), panel().getByRole('button', { name: 'Добавить рецепт' }),
-            nav.getByRole('link', { name: 'Все рецепты' }), nav.getByRole('link', { name: 'Мои рецепты' }), nav.getByRole('link', { name: 'Новости' }),
+            nav.getByRole('link', { name: 'Все рецепты' }), nav.getByRole('link', { name: 'Мои рецепты' }), nav.getByRole('link', { name: 'Группы' }),
+            nav.getByRole('link', { name: 'Новости' }),
             ...(isAdmin ? [nav.getByRole('link', { name: 'Администрирование' })] : []),
             panel().getByRole('button', { name: 'Меню аккаунта, member_1' })
         ];
@@ -384,6 +387,19 @@ describe('desktop sidebar (sidebar-desktop)', () => {
             await user.tab();
             expect(document.activeElement).toBe(element);
         }
+    });
+    // groups-page UI-002: «Группы» → /groups sits in the primary group after «Мои рецепты».
+    it('groups-page UI-002 links «Группы» to /groups with the nav item look', () => {
+        renderShell('/recipes');
+        const groups = within(desktopNav()).getByRole('link', { name: 'Группы' });
+        expect(groups.getAttribute('href')).toBe('/groups');
+        expect(classes(groups)).toEqual(expect.arrayContaining(['h-9', 'text-sidebar-foreground', 'hover:bg-sidebar-hover']));
+    });
+    // groups-page UI-003: «Группы» is current on /groups and every /groups/…; «Мои рецепты» is not current there.
+    it.each([['/groups', 'Группы'], ['/groups/abc', 'Группы'], ['/my-recipes', 'Мои рецепты']])('groups-page UI-003 marks the current item on %s', (path, expected) => {
+        renderShell(path);
+        const current = within(desktopNav()).getAllByRole('link', { current: 'page' }).map(link => link.textContent);
+        expect(current).toEqual([expected]);
     });
     // UI-054 is superseded by mobile-top-bar-sheet.md: below `lg` the desktop panel and account menu are not rendered.
     it('UI-054 renders no desktop panel or account menu below 1024 px', () => {

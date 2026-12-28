@@ -318,12 +318,10 @@ describe('My Recipes groups filter (issue #91)', () => {
         open(); const user = userEvent.setup();
         const button = await findTrigger();
         expect(classes(button)).toContain('w-full');
-        // The field fills its group with «Настроить группы»; the group is full width below sm and, from sm, a quarter of
-        // the list block plus the 4px gap and the 44px settings button, so the field itself stays a quarter wide.
-        expect(classes(button.parentElement)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
-        expect(classes(button.parentElement?.parentElement ?? null)).toEqual(expect.arrayContaining(['w-full', 'sm:w-[calc(25%+3rem)]']));
+        // groups-page UI-060: without «Настроить группы» the field is full width below sm and a quarter of the list block from sm.
+        expect(classes(button.parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
         // Issue #93 AC-3: the groups field sits in the filter row after "Тип блюда", directly under the section.
-        expect(button.parentElement?.parentElement?.parentElement?.parentElement?.tagName).toBe('SECTION');
+        expect(button.parentElement?.parentElement?.parentElement?.tagName).toBe('SECTION');
         await user.click(button);
         const listbox = await screen.findByRole('listbox', { name: 'Группы' });
         expect(classes(listbox.parentElement)).toContain('w-(--radix-popover-trigger-width)');
@@ -501,16 +499,14 @@ describe('My Recipes groups filter (issue #91)', () => {
         expect(titles()).toEqual(['Бета']);
         await user.keyboard('{Escape}');
         await waitFor(() => expect(document.activeElement).toBe(trigger()));
-        // GM-01 (group management) places «Настроить группы» between the groups trigger and the cards.
-        await user.tab();
-        expect(document.activeElement).toBe(main().getByRole('button', { name: 'Настроить группы' }));
+        // groups-page UI-059: no «Настроить группы» between the groups trigger and the cards.
         await user.tab();
         expect(document.activeElement).toBe(main().getByRole('link', { name: 'Бета' }));
     });
     it('UI-010 drops a recipe from the filtered list after an edit removes it from the selected group', async () => {
         const edited = makeMyRecipe({ created_by: creatorId, group_ids: [favourite.id], groups: [favourite] });
         service.listRecipesByCreator.mockResolvedValue([edited]);
-        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1 }, { ...later, recipe_count: 0 }]);
+        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1, color: 7 }, { ...later, recipe_count: 0, color: 7 }]);
         service.getRecipe.mockResolvedValue(edited);
         store([favourite.id]);
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
@@ -711,11 +707,12 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         expect(precedes(categoriesButton, groupsButton)).toBe(true);
         expect(precedes(groupsButton, main().getByRole('link', { name: 'Каша' }))).toBe(true);
         const row = categoriesButton.parentElement?.parentElement;
-        expect(groupsButton.parentElement?.parentElement?.parentElement).toBe(row);
+        expect(groupsButton.parentElement?.parentElement).toBe(row);
         expect(row?.parentElement?.tagName).toBe('SECTION');
         expect(classes(row as Element)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'sm:flex-row']));
         expect(classes(categoriesButton.parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
-        expect(classes(groupsButton.parentElement?.parentElement ?? null)).toEqual(expect.arrayContaining(['w-full', 'sm:w-[calc(25%+3rem)]']));
+        // groups-page UI-060: without «Настроить группы» both fields are a quarter wide.
+        expect(classes(groupsButton.parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
         expect(classes(row?.parentElement as Element)).toContain('space-y-8');
         main().getByRole('heading', { level: 1, name: 'Мои рецепты' }).focus();
         const user = userEvent.setup();
@@ -756,112 +753,37 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
     });
 });
 
-// docs/requirements.md "Recipe group management": the page side of GM-01 and GM-09 (the dialog itself is covered in
-// recipeGroupsDialog.test.tsx).
-describe('Recipe group management on My Recipes', () => {
+// docs/ui-specs/groups-page.md UI-059..UI-061 (issue #173): group management moved to the «Группы» pages; «Мои рецепты»
+// keeps only the «Группы» filter.
+describe('«Мои рецепты» without group management (groups-page UI-059..UI-061)', () => {
     const favourite: RecipeGroup = { id: 'group-favourite', name: 'Любимые' };
-    const later: RecipeGroup = { id: 'group-later', name: 'Попробую' };
     const alpha = makeMyRecipe({ id: 'alpha', title: 'Альфа', created_by: creatorId, group_ids: [favourite.id] });
-    const gamma = makeMyRecipe({ id: 'gamma', title: 'Гамма', created_by: creatorId, group_ids: [] });
-    const settings = () => main().findByRole('button', { name: 'Настроить группы' });
-    const classes = (element: Element | null) => element?.getAttribute('class')?.split(/\s+/) ?? [];
-    const groupsTrigger = () => main().getByRole('button', { name: /^Группы, выбрано: \d+$/ });
-    const titles = () => main().queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent);
-    const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-    async function openDialog(user: User) {
-        await user.click(await settings());
-        const dialog = await screen.findByRole('dialog', { name: 'Мои группы' });
-        await within(dialog).findByRole('list', { name: 'Группы' });
-        return dialog;
-    }
-    async function closeDialog(user: User) {
-        await user.click(screen.getByRole('button', { name: 'Закрыть' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    }
+    const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
     beforeEach(() => {
-        service.listRecipesByCreator.mockResolvedValue([alpha, gamma]);
-        service.listGroups.mockResolvedValue([favourite, later]);
-        service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1 }, { ...later, recipe_count: 0 }]);
-        service.deleteGroup.mockResolvedValue(undefined);
+        service.listRecipesByCreator.mockResolvedValue([alpha]);
+        service.listGroups.mockResolvedValue([favourite]);
     });
 
-    it('GM-01 shows «Настроить группы» after the «Группы» filter in the filter row of My Recipes', async () => {
+    it('UI-059 UI-061 has no «Настроить группы» and no «Мои группы» dialog', async () => {
         open();
-        const button = await settings();
-        expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        expect(precedes(groupsTrigger(), button)).toBe(true);
-        expect(precedes(button, main().getByRole('link', { name: 'Альфа' }))).toBe(true);
-        // Owner change 2026-12-10: an icon-only ghost button like «Выйти» and the theme switcher, grouped with «Группы»
-        // 4px apart; the groups field keeps a quarter of the list block (the wrapper adds the gap and the 44px button).
-        expect(button.getAttribute('data-variant')).toBe('ghost');
-        expect(button.getAttribute('data-size')).toBe('icon');
-        expect(button.textContent).toBe('');
-        const field = groupsTrigger().parentElement as Element;
-        expect(classes(field)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
-        const group = field.parentElement as Element;
-        expect(button.parentElement).toBe(group);
-        expect(classes(group)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-1', 'w-full', 'sm:w-[calc(25%+3rem)]']));
-        expect(group.parentElement).toBe(main().getByRole('button', { name: /^Тип блюда, выбрано/ }).parentElement?.parentElement);
-        const user = userEvent.setup();
-        groupsTrigger().focus();
-        await user.tab();
-        expect(document.activeElement).toBe(button);
-    });
-    it('GM-01 has no entry point on All Recipes or in the recipe form', async () => {
-        open('/recipes');
-        expect(await main().findByRole('link', { name: /Чужой суп/ })).toBeTruthy();
+        expect(await main().findByRole('link', { name: 'Альфа' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Настроить группы' })).toBeNull();
+        expect(screen.queryByRole('dialog', { name: 'Мои группы' })).toBeNull();
+        expect(service.listGroupSummaries).not.toHaveBeenCalled();
     });
-    it('GM-01 has no entry point in the create form opened over My Recipes', async () => {
-        open('/my-recipes/new');
-        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
-        expect(within(dialog).queryByRole('button', { name: 'Настроить группы' })).toBeNull();
-    });
-    it('GM-09 re-reads only the group list once after a change and drops a deleted selected group from the filter', async () => {
-        localStorage.setItem(listFilterKey('my-recipes-groups', creatorId), JSON.stringify([favourite.id]));
+    it('UI-060 keeps the «Группы» filter as wide as «Тип блюда» and tabs from it to the cards', async () => {
         open(); const user = userEvent.setup();
-        await settings();
-        expect(titles()).toEqual(['Альфа']);
-        const dialog = await openDialog(user);
-        service.listGroups.mockResolvedValue([later]);
-        await user.click(within(dialog).getByRole('button', { name: 'Удалить группу «Любимые»' }));
-        await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
-        await waitFor(() => expect(within(dialog).queryByText('Любимые')).toBeNull());
-        expect(service.listGroups).toHaveBeenCalledTimes(1);
-        await closeDialog(user);
-        await waitFor(() => expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 0'));
-        expect(titles()).toEqual(['Альфа', 'Гамма']);
-        expect(service.listGroups).toHaveBeenCalledTimes(2);
-        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
-        expect(JSON.parse(localStorage.getItem(listFilterKey('my-recipes-groups', creatorId)) ?? 'null')).toEqual([]);
-        expect(document.activeElement).toBe(await settings());
-    });
-    it('GM-09 keeps filtering by the last read groups while the re-read is pending, then drops a missing selected group', async () => {
-        localStorage.setItem(listFilterKey('my-recipes-groups', creatorId), JSON.stringify([favourite.id]));
-        open(); const user = userEvent.setup();
-        await settings();
-        const dialog = await openDialog(user);
-        const reread = deferred<RecipeGroup[]>();
-        service.listGroups.mockReturnValue(reread.promise);
-        await user.click(within(dialog).getByRole('button', { name: 'Удалить группу «Попробую»' }));
-        await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
-        await waitFor(() => expect(within(dialog).queryByText('Попробую')).toBeNull());
-        await closeDialog(user);
-        expect(service.listGroups).toHaveBeenCalledTimes(2);
-        expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1');
-        expect(titles()).toEqual(['Альфа']);
-        // «Любимые» was deleted meanwhile elsewhere: the finished re-read drops it.
-        await act(async () => reread.resolve([]));
-        await waitFor(() => expect(groupsTrigger().getAttribute('aria-label')).toBe('Группы, выбрано: 0'));
-        expect(titles()).toEqual(['Альфа', 'Гамма']);
-    });
-    it('GM-09 does not re-read the groups after closing without a change and returns focus to the button', async () => {
-        open(); const user = userEvent.setup();
-        await openDialog(user);
-        await closeDialog(user);
-        expect(service.listGroups).toHaveBeenCalledTimes(1);
-        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
-        expect(document.activeElement).toBe(await settings());
+        await main().findByRole('link', { name: 'Альфа' });
+        const groups = main().getByRole('button', { name: /^Группы, выбрано: \d+$/ });
+        const types = main().getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ });
+        expect(classes(groups.parentElement)).toEqual(classes(types.parentElement));
+        expect(classes(groups.parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
+        expect(groups.parentElement?.parentElement).toBe(types.parentElement?.parentElement);
+        groups.focus();
+        await user.tab();
+        expect(document.activeElement).toBe(main().getByRole('link', { name: 'Альфа' }));
+        await user.click(groups);
+        expect(within(await screen.findByRole('listbox', { name: 'Группы' })).getByRole('option', { name: 'Любимые' })).toBeTruthy();
     });
 });
 

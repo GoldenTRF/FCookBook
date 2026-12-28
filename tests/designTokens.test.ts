@@ -123,3 +123,19 @@ describe('card hover shadow token', () => {
         expect(declaration(themeBlock(':root'), 'shadow-card-hover')).toBe('0 2px 8px rgb(47 42 34 / 0.08)');
     });
 });
+
+// groups-page UI-063, UI-066 (issue #173): the eight group colours are theme tokens, exposed as Tailwind colours.
+describe('group colour tokens', () => {
+    const groupPalette = {
+        light: ['#F04438', '#12B5A5', '#FB8A1E', '#8B5CF6', '#34C25A', '#EC4899', '#FFC727', '#2F8CFF'],
+        dark: ['#FF5A4F', '#2DD4BF', '#FF9F43', '#A78BFA', '#4ADE80', '#F472B6', '#FFD43B', '#4DA3FF']
+    } as const;
+    describe.each([['light', ':root'], ['dark', '.dark']] as const)('UI-063 %s theme', (mode, selector) => {
+        it.each(groupPalette[mode].map((value, index) => [index + 1, value] as const))('defines --group-%s as %s', (index, value) => {
+            expect(declaration(themeBlock(selector), `group-${index}`)?.toUpperCase()).toBe(value);
+        });
+    });
+    it.each([1, 2, 3, 4, 5, 6, 7, 8])('UI-063 exposes --group-%s as a Tailwind colour', index => {
+        expect(declaration(themeBlock('@theme inline'), `color-group-${index}`)).toBe(`var(--group-${index})`);
+    });
+});

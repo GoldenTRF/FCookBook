@@ -1,7 +1,23 @@
+import { RECIPE_GROUP_COLORS, type RecipeGroupColor } from '../types/recipes';
+
 /** At most this many groups per user; enforced by create_recipe_group (ADR 0014, group management). */
 export const RECIPE_GROUP_LIMIT = 20;
 /** Maximum group name length in characters (code points) after trimming, as the database check counts it. */
 export const RECIPE_GROUP_NAME_MAX = 30;
+
+/** Colour of a new group and of every group created before colours were stored (yellow, `--group-7`, issue #173). */
+export const DEFAULT_RECIPE_GROUP_COLOR: RecipeGroupColor = 7;
+
+/** True for one of the stored group colours 1-8 (the database CHECK). */
+export function isRecipeGroupColor(value: unknown): value is RecipeGroupColor {
+    return RECIPE_GROUP_COLORS.some(color => color === value);
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** True for a value PostgreSQL accepts as a uuid in its canonical form; anything else cannot name a group. */
+export function isRecipeGroupId(value: string): boolean {
+    return UUID_PATTERN.test(value);
+}
 
 export type RecipeGroupNameError = 'empty' | 'too-long' | 'taken';
 

@@ -1,6 +1,9 @@
 // ADR 0014, amendment "group management": the browser copy of the database group name rules (GM-05).
 import { describe, expect, it } from 'vitest';
-import { RECIPE_GROUP_LIMIT, RECIPE_GROUP_NAME_MAX, recipeGroupNameError } from '../src/lib/recipe-group-rules';
+import {
+    DEFAULT_RECIPE_GROUP_COLOR, isRecipeGroupColor, RECIPE_GROUP_LIMIT, RECIPE_GROUP_NAME_MAX, recipeGroupNameError
+} from '../src/lib/recipe-group-rules';
+import { RECIPE_GROUP_COLORS } from '../src/types/recipes';
 
 const groups = [{ id: 'g1', name: 'Любимые' }, { id: 'g2', name: 'Попробую' }];
 
@@ -33,5 +36,18 @@ describe('recipe group name rules', () => {
     it('reports length before a duplicate and works without groups', () => {
         expect(recipeGroupNameError('Супы', [])).toBeNull();
         expect(recipeGroupNameError('   ', [{ id: 'g', name: '' }])).toBe('empty');
+    });
+});
+
+describe('recipe group colours (#173)', () => {
+    it('match the database CHECK 1-8 with yellow 7 as the default', () => {
+        expect(RECIPE_GROUP_COLORS).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+        expect(DEFAULT_RECIPE_GROUP_COLOR).toBe(7);
+    });
+    it.each([1, 7, 8])('accepts %j', value => {
+        expect(isRecipeGroupColor(value)).toBe(true);
+    });
+    it.each([0, 9, -1, 2.5, Number.NaN, '7', null, undefined, [7]])('rejects %j', value => {
+        expect(isRecipeGroupColor(value)).toBe(false);
     });
 });
