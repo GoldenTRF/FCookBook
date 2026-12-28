@@ -96,3 +96,12 @@ The «Избранное» design (#157) produced 28 frames, light and dark × d
 - **List page template.** `Design System`, section `Recipe Lists — 0.5.0`, holds the `Recipe List Page` component set (468:394888, accepted by the owner 2026-12-28): variants `Device` (Desktop, Tablet, Mobile) × `Theme` (Light, Dark); booleans `Search`, `Filters`, `Sort`; a native slot `Content` filled with existing components (recipe card grid, `Skeleton`, `State Block`) instead of one variant per data state. Title and count are set on the exposed nested `Page Header` (Title, Description), the active navigation entry on the exposed nested `Sidebar`, `Top Bar` and `Bottom Bar`; Figma does not let a parent property drive a nested layer. The view switch sits in the `Page Header` `Actions` slot. New list pages start from an instance of it.
 - **Accepted sections stay.** Sections 04, 06 and 14 on `0.5.0 — Реализация` are not rebuilt from the template: frozen specs point to their node ids.
 - Working rules: `figma-design` (What a design must show, Repeated pages), `figma-ui-spec` (Extraction order, spec header), `architect-workflow` (step 0).
+
+## Amendment 2026-12-28 (owner-approved): proposal fidelity, smaller runs (issue #217)
+
+For #172 three variants were built in several states and graded, then two were deleted; the #151 designer runs reached 80–92 turns within the 80-write budget ([report](../verification/agent-workflow-review-2026-12-28.md)).
+
+- **Proposal fidelity.** A variant on `Предложения` is one `Desktop / Light / Default` frame, without the adherence/WCAG loop and without the grader. After the owner picks one, a fresh `figma-designer` run adds the frames the delta rule requires to the chosen variant, with the full verification loop, and the grader runs on that result before acceptance.
+- **Run size.** One `figma-designer` run covers one section or about 40 Figma write calls (was 80), building a whole frame per `figma_execute` (ADR 0012 item 22).
+- **One spec per analyst run.** The architect names the exact superseded IDs; the analyst greps them instead of reading whole older specs.
+- Working rules: `figma-design` (On `Предложения`, Working efficiently), `figma-ui-spec` (Tool map and budget), `architect-workflow` (step 0).

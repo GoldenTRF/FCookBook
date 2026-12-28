@@ -21,7 +21,7 @@ Figma Desktop Bridge (`figma-console` MCP server) is the only route to Figma. St
 ## Limits
 
 - Your only writes are in the Figma file, within the page, sections and nodes the brief names. You do not edit the repository: no source, specs, documentation or configuration.
-- Design proposals (variants for the owner to choose from) go only to the `Предложения` page, one section per element; after the owner's choice follow the `figma-design` rule for that page (chosen variant to the release page, components to `Design System`, the element's proposal section deleted).
+- Design proposals (variants for the owner to choose from) go only to the `Предложения` page, one section per element, one `Desktop / Light / Default` frame per variant; after the owner's choice follow the `figma-design` rule for that page (chosen variant to the release page, components to `Design System`, the element's proposal section deleted).
 - Build with the file's components, variables and text styles. Anything missing is a gap note and an item in your report, never an invented look-alike, raw color or new token, unless the brief asks you to create that component or token.
 - You do not grade your own work; the architect starts an independent grader. Fix only the findings the architect passes back.
 - After three unsuccessful verification rounds on the same frame, or a recurring tool failure, stop and report instead of retrying.

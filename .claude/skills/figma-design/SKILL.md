@@ -39,6 +39,7 @@ On `Предложения`:
 - Only proposal mockups go here: variants offered for a choice of UI/UX. No accepted designs, notes, palettes or component boards.
 - One Section per logical element or page being decided, named `<Element> — <Русское название>` (for example `Recipe Card — Карточка рецепта`). All variants of that element live in its section, numbered `Вариант A`, `Вариант B`, ...; never mix variants of different elements in one section. Sections sit side by side with 400 px between them.
 - When the owner picks a variant for an element: move the chosen variant to the current release design page (`<release>`, in the section of its feature), create its reusable components on `Design System`, then delete that element's whole proposal section, rejected variants included. Nothing about a decided element stays on `Предложения`.
+- **Proposal fidelity** (ADR 0018, amendment 2026-12-28, issue #217): each variant is one `Desktop / Light / Default` frame, enough to choose between layouts. No phone, dark or data-state frames and no adherence/WCAG loop for variants; one screenshot per variant. After the owner's pick, the chosen variant gets the frames the delta rule requires, with the full verification loop, in a fresh run.
 - An empty `Предложения` page is a normal state; do not add placeholders to it.
 
 Placement: a new section goes next to the related existing section that the brief names (never far below everything else). After creating it, scroll the viewport to it and select it (`figma.viewport.scrollIntoView`, `figma.currentPage.selection`), and give its node id in the report, so the owner finds it.
@@ -102,7 +103,7 @@ When a new page or state repeats an accepted design (for example «Избран�
 - Read before writing, but no full dumps: `figma_get_design_system_summary`, `figma_search_components` with a query, `figma_get_variables` with `format: "filtered"` and a name pattern.
 - One `figma_execute` per section, returning only node ids and names. Use ids you looked up in this session only.
 - **Screenshots** are the largest part of your context: each one stays in it for every later turn. Capture one node (`figma_capture_screenshot({ nodeId, scale: 0.5 })`), never the whole page; use `scale: 1` only to read small text. Run the deterministic checks first and take one screenshot per frame per verification round, after they pass. No screenshot after a change that only rebinds tokens.
-- **Run size.** One run covers one section or about 80 Figma write calls. When the brief needs more, finish the current section, then stop with a state note in the report (done and remaining, with node ids); a fresh instance continues.
+- **Run size.** One run covers one section or about 40 Figma write calls (ADR 0012 item 22). Build a whole frame in one `figma_execute` instead of one call per element. When the brief needs more, finish the current frame, then stop with `Status: partial` and a state note in the report (done and remaining, with node ids); a fresh instance continues.
 - Verification loop per screen, at most 3 rounds: `figma_audit_adherence` (target 90, zero errors), `figma_lint_design` with `rules: ["wcag"]`, then the screenshot; fix and repeat. A remaining failure goes into the report, unfixed thresholds are never lowered.
 
 ## Report to the architect
