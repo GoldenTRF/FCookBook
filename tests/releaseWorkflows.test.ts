@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseDocument } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { interpolate, jobRuns, type ExpressionContext } from './workflowExpression';
+import { interpolate, runWorkflow, type ExpressionContext } from './workflowExpression';
 
 interface Step {
     id?: string;
@@ -65,7 +65,7 @@ describe('release entry workflow', () => {
         });
         expect(release.jobs?.verify?.with).toEqual({ revision: '${{ needs.select.outputs.revision }}' });
         expect(release.jobs?.propose?.needs).toBe('publish');
-        expect(release.jobs?.propose?.if).toBeUndefined();
+        expect(release.jobs?.propose?.if).toBe("${{ !cancelled() && needs.publish.result == 'success' }}");
     });
 
     it('uses Release Please solely for proposals with an immutable pin and scoped repository token', () => {
@@ -97,7 +97,7 @@ describe('release entry workflow', () => {
             run: 'node .release-controller/scripts/release-publish.mjs', env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', RELEASE_REVISION: '${{ needs.select.outputs.revision }}' }
         });
         expect(release.jobs?.deploy).toMatchObject({
-            needs: 'publish', if: "needs.publish.outputs.release_created == 'true'",
+            needs: 'publish', if: "${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.release_created == 'true' }}",
             uses: './.github/workflows/deploy.yml', permissions: { contents: 'write', actions: 'read' },
             with: { tag: '${{ needs.publish.outputs.tag }}', revision: '${{ needs.publish.outputs.revision }}' }
         });
@@ -135,15 +135,19 @@ describe('release after CI', () => {
     function dispatch(ref = 'refs/heads/master'): ExpressionContext {
         return { vars: { RELEASE_AUTOMATION_ENABLED: 'true' }, github: { event_name: 'workflow_dispatch', ref, sha: tipSha, repository, run_id: '92', event: {} } };
     }
+    // Every job's result in one run; a job that runs gets results[job] (default success). Uses GitHub's transitive
+    // needs semantics, so a skipped verify must not silently skip propose and deploy (hosted run 52384512161).
+    function run(context: ExpressionContext, selected: string, results: Record<string, string> = {}, releaseCreated = false) {
+        return runWorkflow(releaseWorkflow().jobs!, context, results, {
+            select: { revision: selected },
+            publish: releaseCreated ? { release_created: 'true', tag: 'v1.2.3', revision: selected } : {}
+        });
+    }
+
     // Simulates select -> verify -> publish with the selected revision and the verification result.
     function simulate(context: ExpressionContext, selected: string, verifyResult = 'success') {
-        const jobs = releaseWorkflow().jobs!;
-        const select = jobRuns(jobs.select?.if, {}, context);
-        const selectNeed = { result: select ? 'success' : 'skipped', outputs: { revision: select ? selected : '' } };
-        const verify = jobRuns(jobs.verify?.if, { select: selectNeed }, context);
-        const verifyNeed = { result: verify ? verifyResult : 'skipped' };
-        const publish = jobRuns(jobs.publish?.if, { select: selectNeed, verify: verifyNeed }, context);
-        return { select, verify, publish };
+        const results = run(context, selected, { verify: verifyResult });
+        return { select: results.select !== 'skipped', verify: results.verify !== 'skipped', publish: results.publish !== 'skipped' };
     }
 
     it('reuses the CI result when the selected revision is the verified head, including when no candidate is pending', () => {
@@ -179,6 +183,35 @@ describe('release after CI', () => {
         expect(simulate(dispatch(), tipSha)).toEqual({ select: true, verify: true, publish: true });
         expect(simulate(dispatch(), tipSha, 'failure')).toEqual({ select: true, verify: true, publish: false });
         expect(simulate(dispatch('refs/heads/feature'), tipSha)).toEqual({ select: false, verify: false, publish: false });
+    });
+
+    it('proposes the next release and deploys a created release when publication reused the CI result', () => {
+        expect(run(workflowRun(), verifiedSha, {}, true)).toEqual(
+            { select: 'success', verify: 'skipped', publish: 'success', propose: 'success', deploy: 'success' });
+        expect(run(workflowRun(), verifiedSha)).toEqual(
+            { select: 'success', verify: 'skipped', publish: 'success', propose: 'success', deploy: 'skipped' });
+    });
+
+    it('proposes and deploys after a verified candidate or manual dispatch', () => {
+        expect(run(workflowRun(), candidateSha, {}, true)).toEqual(
+            { select: 'success', verify: 'success', publish: 'success', propose: 'success', deploy: 'success' });
+        expect(run(dispatch(), tipSha)).toEqual(
+            { select: 'success', verify: 'success', publish: 'success', propose: 'success', deploy: 'skipped' });
+    });
+
+    it('neither proposes nor deploys when verification or publication did not succeed', () => {
+        for (const verify of ['failure', 'cancelled']) {
+            expect(run(workflowRun(), candidateSha, { verify }, true)).toEqual(
+                { select: 'success', verify, publish: 'skipped', propose: 'skipped', deploy: 'skipped' });
+        }
+        for (const publish of ['failure', 'cancelled']) {
+            expect(run(workflowRun(), verifiedSha, { publish }, true)).toMatchObject({ publish, propose: 'skipped', deploy: 'skipped' });
+            expect(run(dispatch(), tipSha, { publish }, true)).toMatchObject({ publish, propose: 'skipped', deploy: 'skipped' });
+        }
+        expect(run(workflowRun(), '', { select: 'failure' }, true)).toEqual(
+            { select: 'failure', verify: 'skipped', publish: 'skipped', propose: 'skipped', deploy: 'skipped' });
+        const cancelledRun = { ...workflowRun(), status: { cancelled: true } };
+        expect(run(cancelledRun, verifiedSha, {}, true)).toMatchObject({ publish: 'skipped', propose: 'skipped', deploy: 'skipped' });
     });
 
     it('lets only eligible runs enter the release lock', () => {

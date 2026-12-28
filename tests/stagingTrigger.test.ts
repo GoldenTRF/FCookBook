@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parseDocument } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { evaluate, interpolate, jobRuns, type ExpressionContext } from './workflowExpression';
+import { evaluate, interpolate, jobRuns, runWorkflow, type ExpressionContext } from './workflowExpression';
 
 // Issue #215: staging reuses the CI result of the exact master revision instead of re-verifying it.
 interface Job { if?: string; needs?: string | string[] }
@@ -29,9 +29,8 @@ function dispatch(ref = 'refs/heads/master'): ExpressionContext {
 }
 // Simulates the run: the verify job decides first, then deploy sees its result.
 function simulate(context: ExpressionContext, verifyResult = 'success') {
-    const verifyRuns = jobRuns(staging.jobs.verify?.if, {}, context);
-    const verify = { result: verifyRuns ? verifyResult : 'skipped' };
-    return { verify: verifyRuns, deploy: jobRuns(staging.jobs.deploy?.if, { verify }, context) };
+    const results = runWorkflow(staging.jobs, context, { verify: verifyResult });
+    return { verify: results.verify !== 'skipped', deploy: results.deploy !== 'skipped' };
 }
 
 describe('staging migrations after CI', () => {
@@ -91,5 +90,26 @@ describe('workflow expression evaluator', () => {
         expect(evaluate('!cancelled()', { status: { cancelled: true } })).toBe(false);
         expect(evaluate("format('x-{0}-{1}', a.b, 'y')", context)).toBe('x-X-y');
         expect(() => evaluate('a.b + 1', context)).toThrow();
+    });
+
+    // GitHub's implicit success() and failure() look at the whole transitive needs chain, not only direct needs.
+    it('treats a skipped or failed ancestor as breaking the implicit success() of a downstream job', () => {
+        const publish = { publish: { result: 'success', outputs: { release_created: 'true' } } };
+        expect(jobRuns(undefined, publish, {}, ['success', 'success'])).toBe(true);
+        expect(jobRuns(undefined, publish, {}, ['skipped', 'success'])).toBe(false);
+        expect(jobRuns("needs.publish.outputs.release_created == 'true'", publish, {}, ['skipped', 'success'])).toBe(false);
+        expect(jobRuns('success()', publish, {}, ['failure', 'success'])).toBe(false);
+        expect(jobRuns('failure()', publish, {}, ['failure', 'success'])).toBe(true);
+        expect(jobRuns('failure()', publish, {}, ['skipped', 'success'])).toBe(false);
+        expect(jobRuns("!cancelled() && needs.publish.result == 'success'", publish, {}, ['skipped', 'success'])).toBe(true);
+        expect(jobRuns("!cancelled() && needs.publish.result == 'success'", publish, { status: { cancelled: true } }, ['success', 'success'])).toBe(false);
+    });
+
+    it('runs a workflow in needs order and passes each job the results of its whole ancestor chain', () => {
+        const jobs = { a: {}, b: { needs: 'a', if: 'false' }, c: { needs: ['a', 'b'], if: '!cancelled()' }, d: { needs: 'c' } };
+        expect(runWorkflow(jobs, {})).toEqual({ a: 'success', b: 'skipped', c: 'success', d: 'skipped' });
+        expect(runWorkflow(jobs, {}, { a: 'failure' })).toEqual({ a: 'failure', b: 'skipped', c: 'success', d: 'skipped' });
+        expect(runWorkflow({ a: {}, b: { needs: 'a' } }, {})).toEqual({ a: 'success', b: 'success' });
+        expect(() => runWorkflow({ b: { needs: 'a' }, a: {} }, {})).toThrow();
     });
 });

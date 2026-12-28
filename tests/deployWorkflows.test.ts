@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { parseDocument } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { runWorkflow, type ExpressionContext } from './workflowExpression';
 
 interface Step { id?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown>; if?: string; 'continue-on-error'?: boolean }
 interface Job { if?: string; needs?: string | string[]; uses?: string; with?: Record<string, string>; permissions?: Record<string, string>; steps?: Step[]; outputs?: Record<string, string>; concurrency?: Record<string, unknown>; 'continue-on-error'?: boolean }
@@ -129,5 +130,43 @@ describe('release deployment workflow', () => {
             env: { PATH: process.env.PATH, STAGING_MIGRATIONS_ENABLED: staging, PRODUCTION_MIGRATION_APPLY_ENABLED: production } });
         expect(result.status).toBe(reason ? 1 : 0);
         if (reason) expect(result.stderr).toContain(reason + '=true');
+    });
+});
+
+// Issue #215 guard: release.yml calls this workflow after a publication that may have skipped its own verify, so
+// nothing inside it may skip silently, and its verify.yml call must keep every verification stage on.
+describe('release deployment run', () => {
+    const revision = 'a'.repeat(40);
+    const enabled: ExpressionContext = { vars: { RELEASE_AUTOMATION_ENABLED: 'true' },
+        github: { event_name: 'workflow_run', ref: 'refs/heads/master', sha: 'b'.repeat(40), event: {} } };
+    // Every job that did not succeed in an enabled release run, and every verify.yml stage turned off.
+    function gaps(deploy: Workflow): string[] {
+        const results = runWorkflow(deploy.jobs!, enabled, {}, { select: { tag: 'v1.2.3', revision } });
+        const skipped = Object.entries(results).filter(([, result]) => result !== 'success').map(([job, result]) => `${job}: ${result}`);
+        const stages = ['code', 'database'].filter(stage => {
+            const value = deploy.jobs?.verify?.with?.[stage] as unknown;
+            return value !== undefined && value !== true && value !== 'true';
+        }).map(stage => `verify.${stage}: off`);
+        return [...skipped, ...stages];
+    }
+
+    it('runs every job to success with full verification for an enabled release from master', () => {
+        expect(Object.keys(workflow().jobs!)).toEqual(['select', 'verify', 'staging', 'production', 'deploy']);
+        expect(gaps(workflow())).toEqual([]);
+    });
+
+    it('detects a job that would skip silently or a verification stage turned off', () => {
+        const extraIf = workflow();
+        extraIf.jobs!.production!.if = "github.event_name == 'workflow_dispatch'";
+        expect(gaps(extraIf)).toEqual(['production: skipped', 'deploy: skipped']);
+        const noCode = workflow();
+        noCode.jobs!.verify!.with = { ...noCode.jobs!.verify!.with, code: 'false' };
+        expect(gaps(noCode)).toEqual(['verify.code: off']);
+        const noDatabase = workflow();
+        noDatabase.jobs!.verify!.with = { ...noDatabase.jobs!.verify!.with, database: false as unknown as string };
+        expect(gaps(noDatabase)).toEqual(['verify.database: off']);
+        const disabled = workflow();
+        disabled.jobs!.select!.if = 'false';
+        expect(gaps(disabled)).toEqual(['select: skipped', 'verify: skipped', 'staging: skipped', 'production: skipped', 'deploy: skipped']);
     });
 });
