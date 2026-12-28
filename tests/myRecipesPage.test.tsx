@@ -347,23 +347,26 @@ describe('My Recipes groups filter (issue #91)', () => {
         await user.click(within(listbox).getByRole('option', { name: 'Попробую' }));
         expect(titles()).toEqual(['Альфа', 'Бета', 'Гамма']);
     });
-    it('UI-011 shows the empty block with "Добавить рецепт" under the visible dropdown when nothing matches', async () => {
+    // UI-011 as superseded by recipe-list-states UI-001, UI-003, UI-005 (issue #206).
+    it('UI-011 shows «Ничего не найдено» without "Добавить рецепт" under the visible dropdown when nothing matches', async () => {
         service.listRecipesByCreator.mockResolvedValue([gamma]);
         open(); const user = userEvent.setup();
         await toggle(user, 'Любимые');
-        expect(main().getByText('У вас пока нет рецептов')).toBeTruthy();
-        const add = main().getByRole('button', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
-        expect(precedes(trigger(), add)).toBe(true);
+        const noResults = main().getByRole('heading', { level: 2, name: 'Ничего не найдено' });
+        expect(main().queryByText('У вас пока нет рецептов')).toBeNull();
+        expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
+        expect(precedes(trigger(), noResults)).toBe(true);
         await user.click(await option('Любимые'));
         expect(titles()).toEqual(['Гамма']);
-        expect(main().queryByText('У вас пока нет рецептов')).toBeNull();
+        expect(main().queryByText('Ничего не найдено')).toBeNull();
     });
-    it('UI-012 shows the dropdown with the empty block for an empty list', async () => {
+    // UI-012 as superseded by recipe-list-states UI-009 (issue #206).
+    it('UI-012 renders no dropdown with the empty block for an empty list', async () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         open();
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
-        expect(precedes(trigger(), main().getByRole('button', { name: 'Добавить рецепт' }))).toBe(true);
+        expect(main().getByRole('button', { name: 'Добавить рецепт' })).toBeTruthy();
+        expect(queryTrigger()).toBeNull();
     });
     it('UI-012 renders no dropdown while the list loads and shows loading until the groups read settles too', async () => {
         const recipes = deferred<ReturnType<typeof makeMyRecipe>[]>();
@@ -523,7 +526,8 @@ describe('My Recipes groups filter (issue #91)', () => {
         expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [] }));
         await user.click(within(await screen.findByRole('article', { name: 'Пирог' })).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
-        expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
+        // recipe-list-states UI-001: the list still has a recipe, so the filter leaves No results (issue #206).
+        expect(await main().findByRole('heading', { level: 2, name: 'Ничего не найдено' })).toBeTruthy();
         expect(trigger().getAttribute('aria-label')).toBe('Группы, выбрано: 1');
         expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2);
     });
@@ -612,21 +616,24 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         await waitFor(() => expect(document.activeElement).toBe(trigger()));
         expect(service.listCategories).toHaveBeenCalledTimes(1);
     });
-    it('AC-5 shows "Пока нет рецептов" without an add button under the visible filter when nothing matches', async () => {
+    // AC-5 as superseded by recipe-list-states UI-001, UI-003 (issue #206).
+    it('AC-5 shows «Ничего не найдено» without an add button under the visible filter when nothing matches', async () => {
         open('/recipes'); const user = userEvent.setup();
         await findTrigger();
         await toggle(user, 'Тип блюда', 'Десерт');
-        const empty = main().getByText('Пока нет рецептов');
+        const empty = main().getByRole('heading', { level: 2, name: 'Ничего не найдено' });
+        expect(main().queryByText('Пока нет рецептов')).toBeNull();
         expect(precedes(trigger(), empty)).toBe(true);
         expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
         await user.click(await option('Десерт'));
         expect(titles()).toEqual(['Каша', 'Борщ', 'Омлет']);
     });
-    it('AC-4 shows the filter with the empty block for an empty All Recipes list', async () => {
+    // AC-4 as superseded by recipe-list-states UI-009 (issue #206).
+    it('AC-4 shows the empty block without the filter for an empty All Recipes list', async () => {
         service.listRecipes.mockResolvedValue([]);
         open('/recipes');
         expect(await main().findByText('Пока нет рецептов')).toBeTruthy();
-        expect(precedes(trigger(), main().getByText('Пока нет рецептов'))).toBe(true);
+        expect(queryTrigger()).toBeNull();
     });
     it('AC-4 renders no filter while the list loads and keeps loading until the categories read settles', async () => {
         const recipes = deferred<ReturnType<typeof makeRecipe>[]>();
@@ -731,9 +738,10 @@ describe('Category filter on All Recipes and My Recipes (issue #93)', () => {
         await toggle(user, 'Тип блюда', 'Выпечка');
         expect(titles()).toEqual(['Каша', 'Омлет']);
         await toggle(user, 'Тип блюда', 'Гарнир');
-        expect(titles()).toEqual([]);
-        expect(main().getByText('У вас пока нет рецептов')).toBeTruthy();
-        expect(main().getByRole('button', { name: 'Добавить рецепт' })).toBeTruthy();
+        // recipe-list-states UI-001, UI-003 (issue #206): no card is left, the No results block shows.
+        expect(titles()).toEqual(['Ничего не найдено']);
+        expect(main().queryByText('У вас пока нет рецептов')).toBeNull();
+        expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
         expect(stored('my-recipes-categories')).toEqual([sideDish.id]);
         expect(stored('my-recipes-groups')).toEqual([favourite.id]);
         expect(stored('all-recipes-categories')).toBeNull();
@@ -885,5 +893,114 @@ describe('group recipe counts in the My Recipes filter (issue #89)', () => {
         expect(service.deleteRecipe).toHaveBeenCalledExactlyOnceWith('beta', expect.objectContaining({ id: 'beta' }));
         expect(service.listGroups).toHaveBeenCalledTimes(1);
         expect(service.listGroupSummaries).not.toHaveBeenCalled();
+    });
+});
+
+// Spec: docs/ui-specs/recipe-list-states.md (frozen, issue #206): one No results block and the Empty blocks on «Все рецепты»
+// and «Мои рецепты». Sizes are asserted as class contracts (jsdom has no layout).
+describe('No results and Empty states on All Recipes and My Recipes (issue #206)', () => {
+    const [salad, dessert] = [categories[2], categories[5]];
+    const favourite: RecipeGroup = { id: 'group-favourite', name: 'Любимые' };
+    const later: RecipeGroup = { id: 'group-later', name: 'Попробую' };
+    const porridge = makeRecipe({ id: 'porridge', title: 'Каша', categories: [salad] });
+    const pie = makeRecipe({ id: 'pie', title: 'Пирог', categories: [dessert] });
+    const minePorridge = makeMyRecipe({ ...porridge, created_by: creatorId, group_ids: [favourite.id] });
+    const minePie = makeMyRecipe({ ...pie, created_by: creatorId, group_ids: [later.id] });
+    const store = (filter: ListFilterName, ids: string[]) => localStorage.setItem(listFilterKey(filter, creatorId), JSON.stringify(ids));
+    const stored = (filter: ListFilterName): unknown => JSON.parse(localStorage.getItem(listFilterKey(filter, creatorId)) ?? 'null');
+    const categoryTrigger = () => main().queryByRole('button', { name: /^Тип блюда, выбрано: \d+$/ });
+    const groupsTrigger = () => main().queryByRole('button', { name: /^Группы, выбрано: \d+$/ });
+    const cards = () => main().queryAllByRole('heading', { level: 2 }).map(heading => heading.textContent);
+    const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
+    const iconOf = (element: Element | null | undefined) => classes(element?.querySelector('svg')).filter(name => name.startsWith('lucide-') && name !== 'lucide-icon').at(-1);
+    const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const noResults = () => main().findByRole('heading', { level: 2, name: 'Ничего не найдено' });
+
+    beforeEach(() => {
+        service.listRecipes.mockResolvedValue([porridge, pie]);
+        service.listRecipesByCreator.mockResolvedValue([minePorridge, minePie]);
+        service.listGroups.mockResolvedValue([favourite, later]);
+    });
+
+    it('UI-001 UI-002 UI-003 UI-005 shows the No results block under the visible filter on All Recipes, without the empty title or a count', async () => {
+        store('all-recipes-categories', ['main-course']);
+        open('/recipes');
+        const heading = await noResults();
+        const block = heading.parentElement;
+        expect(iconOf(block)).toBe('lucide-search-x');
+        expect(block?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        expect(main().getByText('Нет рецептов по выбранным фильтрам.')).toBeTruthy();
+        const reset = main().getByRole('button', { name: 'Сбросить фильтры' });
+        expect(classes(reset)).toEqual(expect.arrayContaining(['h-11', 'md:h-10', 'px-4', 'rounded-(--radius-control)']));
+        expect(reset.querySelector('svg')).toBeNull();
+        expect(main().queryByText('Пока нет рецептов')).toBeNull();
+        expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
+        const trigger = categoryTrigger();
+        expect(trigger).not.toBeNull();
+        expect(precedes(trigger as Element, heading)).toBe(true);
+        expect(main().queryByText(/\d+ рецепт/)).toBeNull();
+    });
+    it('UI-004 «Сбросить фильтры» empties the «Тип блюда» selection on All Recipes and shows every recipe', async () => {
+        store('all-recipes-categories', ['main-course']);
+        open('/recipes'); const user = userEvent.setup();
+        await noResults();
+        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        expect(cards()).toEqual(['Каша', 'Пирог']);
+        expect(categoryTrigger()?.getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(stored('all-recipes-categories')).toEqual([]);
+        expect(main().queryByRole('heading', { level: 2, name: 'Ничего не найдено' })).toBeNull();
+    });
+    it('UI-001 UI-003 UI-004 UI-005 on My Recipes shows No results with both filters and the reset empties both', async () => {
+        store('my-recipes-categories', [salad.id]);
+        store('my-recipes-groups', [later.id]);
+        open(); const user = userEvent.setup();
+        await noResults();
+        expect(main().getByText('Нет рецептов по выбранным фильтрам.')).toBeTruthy();
+        expect(main().queryByText('У вас пока нет рецептов')).toBeNull();
+        expect(main().queryByRole('button', { name: 'Добавить рецепт' })).toBeNull();
+        expect(categoryTrigger()).not.toBeNull();
+        expect(groupsTrigger()).not.toBeNull();
+        expect(main().queryByText(/\d+ рецепт/)).toBeNull();
+        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        expect(cards()).toEqual(['Каша', 'Пирог']);
+        expect(categoryTrigger()?.getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(groupsTrigger()?.getAttribute('aria-label')).toBe('Группы, выбрано: 0');
+        expect(stored('my-recipes-categories')).toEqual([]);
+        expect(stored('my-recipes-groups')).toEqual([]);
+    });
+    it('UI-001 UI-002 UI-007 UI-009 shows the All Recipes Empty block without filters; «Добавить рецепт» opens the create dialog', async () => {
+        service.listRecipes.mockResolvedValue([]);
+        store('all-recipes-categories', ['main-course']);
+        open('/recipes'); const user = userEvent.setup();
+        const heading = await main().findByRole('heading', { level: 2, name: 'Пока нет рецептов' });
+        const block = heading.parentElement;
+        expect(iconOf(block)).toBe('lucide-book-open');
+        expect(block?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+        expect(main().getByText('Добавьте первый рецепт — его увидят все участники.')).toBeTruthy();
+        expect(main().queryByText('Ничего не найдено')).toBeNull();
+        expect(categoryTrigger()).toBeNull();
+        expect(main().queryByRole('button', { name: /^Тип блюда/ })).toBeNull();
+        const add = main().getByRole('button', { name: 'Добавить рецепт' });
+        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(iconOf(add)).toBe('lucide-plus');
+        expect(classes(add)).toEqual(expect.arrayContaining(['h-11', 'md:h-10', 'px-4', 'rounded-(--radius-control)']));
+        await user.click(add);
+        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(location()).toBe('/recipes');
+    });
+    it('UI-001 UI-008 UI-009 shows the My Recipes Empty block without either filter; «Добавить рецепт» opens the create dialog', async () => {
+        service.listRecipesByCreator.mockResolvedValue([]);
+        store('my-recipes-groups', [later.id]);
+        open(); const user = userEvent.setup();
+        const heading = await main().findByRole('heading', { level: 2, name: 'У вас пока нет рецептов' });
+        expect(iconOf(heading.parentElement)).toBe('lucide-book-open');
+        expect(main().getByText('Рецепты, которые вы добавите, появятся здесь.')).toBeTruthy();
+        expect(main().queryByText('Ничего не найдено')).toBeNull();
+        expect(categoryTrigger()).toBeNull();
+        expect(groupsTrigger()).toBeNull();
+        const add = main().getByRole('button', { name: 'Добавить рецепт' });
+        expect(iconOf(add)).toBe('lucide-plus');
+        await user.click(add);
+        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
     });
 });

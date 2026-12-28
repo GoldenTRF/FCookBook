@@ -211,14 +211,26 @@ describe('group page content and states (groups-page UI-051..UI-057, v2 UI-055)'
         await user.click(link);
         await waitFor(() => expect(location()).toBe('/my-recipes'));
     });
-    it('v2 UI-055 shows the filters-only no-results text and «Сбросить фильтры» restores the full list', async () => {
+    // v2 UI-055 as superseded by recipe-list-states UI-001, UI-003..UI-006 (issue #206).
+    it('recipe-list-states UI-003..UI-006 shows the shared No results block with the full count; «Сбросить фильтры» restores the list', async () => {
         const { user } = open();
         await title();
+        expect(main().getByText('2 рецепта')).toBeTruthy();
         await chooseCategory(user, 'Салат');
-        expect(main().getByText('В группе «Дачное» нет рецептов по выбранным фильтрам.')).toBeTruthy();
-        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        const heading = main().getByRole('heading', { level: 2, name: 'Ничего не найдено' });
+        const block = heading.parentElement;
+        expect(block?.querySelector('svg.lucide-search-x')?.getAttribute('aria-hidden')).toBe('true');
+        expect(main().getByText('Нет рецептов по выбранным фильтрам.')).toBeTruthy();
+        expect(block?.textContent).not.toContain('Дачное');
+        expect(main().queryByText('В группе пока нет рецептов')).toBeNull();
+        expect(main().getByText('2 рецепта')).toBeTruthy();
+        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
+        const reset = main().getByRole('button', { name: 'Сбросить фильтры' });
+        expect(block?.contains(reset)).toBe(true);
+        await user.click(reset);
         expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
         expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(main().getByText('2 рецепта')).toBeTruthy();
     });
     it('UI-056 shows «Группа не найдена» without the back link and header, with a button to /groups', async () => {
         service.getGroup.mockResolvedValue(null);
