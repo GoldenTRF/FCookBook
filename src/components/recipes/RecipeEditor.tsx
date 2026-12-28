@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { Dialog } from 'radix-ui';
 import { useAuth } from '@/hooks/useAuth';
+import type { ToastMessage } from '@/components/common/useToasts';
 import type { Recipe } from '@/types/recipes';
 import { RecipeForm } from './RecipeForm';
 import { CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
@@ -17,7 +18,7 @@ interface RecipeEditorProps {
      */
     onPersisted: (saved?: Recipe) => void;
     /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
-    onSaved: (recipeId: string, notice?: string) => void;
+    onSaved: (recipeId: string, notice?: ToastMessage) => void;
     /** Cancel, Escape or the no-permission close: the owner decides where the user stays (the dialog does not navigate). */
     onClose: () => void;
     /** Preferred focus target on close when it is rendered; otherwise focus returns to the opener. */

@@ -30,7 +30,9 @@ const classes = (element: Element | null) => element?.getAttribute('class')?.spl
 const open = (path: string, auth = memberAuth()) => renderWithAuth(<AppRoutes />, auth, path);
 const cardLink = (name = 'Пирог') => main().findByRole('link', { name });
 const actionsOf = (name = 'Пирог') => screen.getByRole('button', { name: `Действия: ${name}`, hidden: true });
-const toast = (message: string) => waitFor(() => expect(screen.getAllByRole('status').some(region => region.textContent === message)).toBe(true));
+// toasts.md UI-010: a toast card in the page's status region, among the stacked ones.
+const toast = (message: string) => waitFor(() => expect(Array.from(document.querySelectorAll('[role="status"] [data-slot$="-toast"]'))
+    .some(card => card.textContent === message)).toBe(true));
 const listReads = (list: string) => list === '/recipes' ? service.listRecipes : service.listRecipesByCreator;
 async function chooseCardAction(user: User, item: string, name = 'Пирог') {
     await user.click(actionsOf(name));

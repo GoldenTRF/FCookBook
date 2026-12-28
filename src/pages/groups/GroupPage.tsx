@@ -15,7 +15,7 @@ import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolba
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { RecipeListNoResults } from '@/components/recipes/RecipeListStates';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
-import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
+import { Toasts } from '@/components/common/Toasts';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
@@ -53,7 +53,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
     const [renamed, setRenamed] = useState<{ source: typeof group.value; name: string } | null>(null);
     const name = group.value && renamed?.source === group.value ? renamed.name : group.value?.name;
     const list = { path: groupPath(groupId), title: name ?? 'Группа' };
-    const { recipes, container, heading, fail, toast, errorToast, cardProps, detailProps } = useRecipeListRoutes({
+    const { recipes, container, heading, fail, toasts, cardProps, detailProps } = useRecipeListRoutes({
         list, id, editor, items: recipesRead.value, loading: group.loading || recipesRead.loading, onListChanged: () => setRevision(value => value + 1)
     });
 
@@ -130,8 +130,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
         <div ref={container}>{content}</div>
         <GroupDeleteDialog open={deleteOpen} name={name ?? ''} onConfirm={confirmDelete} onClose={() => setDeleteOpen(false)}
             returnFocus={() => menuTrigger.current} />
-        <SuccessToast {...toast} />
-        <ErrorToast {...errorToast} />
+        <Toasts {...toasts} />
     </>;
 }
 

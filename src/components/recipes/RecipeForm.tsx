@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { RECIPE_DESCRIPTION_MAX_LENGTH, RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
 import { RecipeImageValidationError } from '@/lib/recipe-image-processing';
 import { RecipeGroupUnavailableError, recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
+import type { ToastMessage } from '@/components/common/useToasts';
 import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, isSameRecipeDraft, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
@@ -23,12 +24,12 @@ import { RecipePhotoField } from './RecipePhotoField';
 
 // Issue #112: the Markdown helper under the description links to this cheat sheet.
 const MARKDOWN_GUIDE_URL = 'https://www.markdownguide.org/cheat-sheet/';
-/** Success notice when the recipe was saved but its photo change was not (ADR 0015 "Flows"). */
-const photoNotSavedNotice = 'Рецепт сохранён, но фото не загружено';
+/** Info notice when the recipe was saved but its photo change was not (ADR 0015 "Flows", toasts.md UI-026). */
+const photoNotSavedNotice: ToastMessage = { message: 'Рецепт сохранён, но фото не загружено', tone: 'info' };
 
 /** Create Dish V2 form body and action bar (docs/ui-specs/create-dish-v2.md); rendered inside RecipeEditor. */
 export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingChange }: {
-    recipe?: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string, notice?: string) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
+    recipe?: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string, notice?: ToastMessage) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
 }) {
     const { profile } = useAuth();
     const [initial] = useState(() => initialRecipeFormValues(recipe));

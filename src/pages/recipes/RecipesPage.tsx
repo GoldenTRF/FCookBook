@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { GroupStateBlock, groupStateTitleClass } from '@/components/groups/GroupStateBlock';
 import { RecipeListNoResults, recipeStateButtonClass } from '@/components/recipes/RecipeListStates';
 import { ReadError } from '@/components/recipes/recipe-ui';
-import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
+import { Toasts } from '@/components/common/Toasts';
 import { createdRecipeNotice, samePath } from '@/components/recipes/create-recipe-navigation';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
@@ -51,7 +51,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // The list waits for the first category and group reads too, so a stored filter never flashes unfiltered results; a
     // retry of either keeps the list as it is (my-recipes-groups-filter UI-009, UI-012; issue #93 AC-4).
     const loading = data.loading || !categoryFilter.options.settled || (scope === 'mine' && !groupFilter.options.settled);
-    const { recipes: listed, container, heading, notify, toast, errorToast, cardProps, detailProps } = useRecipeListRoutes({
+    const { recipes: listed, container, heading, notify, toasts, cardProps, detailProps } = useRecipeListRoutes({
         list, id, editor, items: data.value, loading, onListChanged: () => setRevision(value => value + 1)
     });
     // Within one filter OR, between the filters AND (issue #93 AC-2).
@@ -72,7 +72,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     const [createdOn, setCreatedOn] = useState<string | null>(null);
     if (created !== undefined && createdOn !== location.key) {
         setCreatedOn(location.key);
-        notify(created);
+        notify(created.message, created.tone);
     }
     // Consumed once: clearing the state keeps reload, Back and Forward from replaying the notice.
     useEffect(() => {
@@ -102,8 +102,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
             </RecipeCardGrid>}
         </section>}
     </div>
-    <SuccessToast {...toast} />
-    <ErrorToast {...errorToast} /></>;
+    <Toasts {...toasts} /></>;
 }
 
 // recipe-list-states UI-007, UI-008: the button opens the shell's create dialog.
