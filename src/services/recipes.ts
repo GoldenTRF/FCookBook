@@ -2,11 +2,13 @@ import { supabase } from '../lib/supabase';
 import { recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import { DEFAULT_RECIPE_GROUP_COLOR, isRecipeGroupColor, isRecipeGroupId } from '../lib/recipe-group-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
-import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
+import {
+    copyRecipeImageFile, getThumbUrl, removeRecipeImageFiles, signThumbUrls, snapshotThumbPath, snapshotThumbPaths, uploadRecipeImage
+} from './recipe-images';
 import { RECIPE_REACTIONS } from '../types/recipes';
 import type {
-    Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
-    RecipeReaction, RecipeReactionSummary, RecipeSummary
+    Category, FavoriteListEntry, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    RecipeReaction, RecipeReactionSummary, RecipeSummary, UnavailableFavoriteRecipe
 } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
@@ -230,7 +232,7 @@ function groupIdsOf(memberships: unknown): string[] {
 }
 
 /** Adds the signed thumbnail URLs; signing never fails the listing. */
-async function withThumbUrls<T extends RecipeListItem>(items: T[]): Promise<T[]> {
+async function withThumbUrls<T extends { image_thumb_path: string | null; thumb_url: string | null }>(items: T[]): Promise<T[]> {
     const urls = await signThumbUrls(items.map(item => item.image_thumb_path));
     return items.map(item => ({ ...item, thumb_url: item.image_thumb_path ? urls.get(item.image_thumb_path) ?? null : null }));
 }
@@ -533,19 +535,82 @@ async function saveRecipe(
     }
 }
 
-/** Deletes the recipe, then removes its photo files (the paths the caller already holds) as best effort. */
+/**
+ * Attaches a snapshot copy (ADR 0024); true when the database took it. Never throws: on false or a failure the caller
+ * removes the copy.
+ */
+async function attachSnapshotImage(recipeId: string, path: string): Promise<boolean> {
+    try {
+        const { data, error } = await supabase.rpc('set_recipe_snapshot_image', { p_recipe_id: recipeId, p_path: path });
+        return !error && data === true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The only file a snapshot copy may be made from (ADR 0024): the public photo the database returns from
+ * recipe_snapshot_pending_image, never a path the client holds. Null when there is none or the check fails.
+ */
+async function snapshotImageSource(recipeId: string): Promise<string | null> {
+    try {
+        const { data, error } = await supabase.rpc('recipe_snapshot_pending_image', { p_recipe_id: recipeId });
+        return !error && isString(data) && data !== '' ? data : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Copies the source into the snapshot folder and returns the copy's path, or null when nothing was copied. Leftovers of
+ * an earlier snapshot are cleared first; Storage keeps a copy a snapshot still references. Best effort, never throws.
+ */
+async function copySnapshotSource(recipeId: string, source: string): Promise<string | null> {
+    const path = snapshotThumbPath(recipeId, source);
+    await removeRecipeImageFiles(snapshotThumbPaths(recipeId));
+    return await copyRecipeImageFile(source, path) ? path : null;
+}
+
+/**
+ * Deletes the recipe, then removes its photo files (the paths the caller holds) as best effort (ADR 0015). Before the
+ * delete, the source the database returns is copied for a ghost snapshot, and the copy is attached after it (ADR
+ * 0024); a copy the database does not take, or that a failed delete leaves, is removed. Copy failures never fail the
+ * delete.
+ */
 async function deleteRecipe(id: string, images?: RecipeImagePaths): Promise<void> {
+    const source = await snapshotImageSource(id);
+    const copy = source ? await copySnapshotSource(id, source) : null;
     const { data, error } = await supabase.rpc('delete_recipe', { p_recipe_id: id });
-    if (error) throw error;
-    if (data !== true) throw new Error('Recipe deletion was not confirmed');
+    if (error || data !== true) {
+        if (copy) await removeRecipeImageFiles([copy]);
+        if (error) throw error;
+        throw new Error('Recipe deletion was not confirmed');
+    }
+    if (copy && !await attachSnapshotImage(id, copy)) await removeRecipeImageFiles([copy]);
     if (images) await removeRecipeImageFiles([images.image_thumb_path, images.image_full_path]);
 }
 
-/** Publishes or withdraws (the edit right, ADR 0016) and returns the stored status; 42501 for other callers. */
+/**
+ * After hiding (ADR 0024): when the recipe's snapshot has no photo yet, copies its public source into the snapshot
+ * folder and attaches it. Best effort, never throws; the ghost otherwise shows the photo placeholder.
+ */
+async function copySnapshotImage(recipeId: string): Promise<void> {
+    const source = await snapshotImageSource(recipeId);
+    const copy = source ? await copySnapshotSource(recipeId, source) : null;
+    if (copy && !await attachSnapshotImage(recipeId, copy)) await removeRecipeImageFiles([copy]);
+}
+
+/**
+ * Publishes or withdraws (the edit right, ADR 0016) and returns the stored status; 42501 for other callers. A hidden
+ * result copies the thumbnail for a ghost snapshot; a published one removes the snapshot copy (ADR 0024). Both are
+ * best effort and never change the result.
+ */
 async function setRecipePublished(id: string, published: boolean): Promise<boolean> {
     const { data, error } = await supabase.rpc('set_recipe_published', { p_recipe_id: id, p_is_published: published });
     if (error) throw error;
     if (typeof data !== 'boolean') throw new Error('Recipe publication was not confirmed');
+    if (data) await removeRecipeImageFiles(snapshotThumbPaths(id));
+    else await copySnapshotImage(id);
     return data;
 }
 
@@ -598,6 +663,68 @@ async function setRecipeFavorite(recipeId: string, favorite: boolean): Promise<b
     return data;
 }
 
+/**
+ * The merged «Избранное» (issue #202, ADR 0024): the readable favourites of `listFavoriteRecipes` (`is_unavailable:
+ * false`) and the current user's ghosts (`is_unavailable: true`), read in parallel and ordered by `favorited_at`, newest
+ * first, ties by id. A recipe in both reads (republished meanwhile) is kept once, as the readable entry. Complete across
+ * pages; rejects when either read fails or a row is malformed; an empty list is a valid result.
+ */
+async function listFavoriteEntries(): Promise<FavoriteListEntry[]> {
+    const [readable, ghosts] = await Promise.all([listFavoriteRecipes(), listUnavailableFavorites()]);
+    const readableIds = new Set(readable.map(item => item.id));
+    const entries: FavoriteListEntry[] = [
+        ...readable.map(item => ({ ...item, is_unavailable: false as const })),
+        ...ghosts.filter(ghost => !readableIds.has(ghost.id))
+    ];
+    return entries.sort((a, b) => Date.parse(b.favorited_at) - Date.parse(a.favorited_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+function malformedUnavailableFavorite(): never {
+    throw new Error('Unavailable favorite is malformed');
+}
+
+const isCategory = (value: unknown): value is Category => isRecord(value) && isString(value.id) && isString(value.name);
+const isOptionalPath = (value: unknown): value is string | null => value === null || (isString(value) && value !== '');
+
+/** One ghost of list_unavailable_favourites (ADR 0024); any malformed field fails the whole read. */
+function toUnavailableFavorite(value: unknown): UnavailableFavoriteRecipe {
+    if (!isRecord(value) || value.is_unavailable !== true || !isString(value.id) || value.id === '' || !isString(value.title)
+        || !Array.isArray(value.categories) || !value.categories.every(isCategory)
+        || !(value.creator_name === null || isString(value.creator_name)) || !isOptionalPath(value.image_thumb_path)) {
+        malformedUnavailableFavorite();
+    }
+    const favorited_at = favoritedAtOf(value.favorited_at);
+    if (favorited_at === null) malformedUnavailableFavorite();
+    return {
+        id: value.id, title: value.title, ...cardFactsOf(value),
+        categories: value.categories.map(({ id, name }) => ({ id, name })),
+        creator_name: value.creator_name, image_thumb_path: value.image_thumb_path, thumb_url: null, favorited_at, is_unavailable: true
+    };
+}
+
+/** The caller's ghosts, one complete array from the database, with signed photo URLs (signing never fails the read). */
+async function listUnavailableFavorites(): Promise<UnavailableFavoriteRecipe[]> {
+    const { data, error } = await supabase.rpc('list_unavailable_favourites');
+    if (error) throw error;
+    if (!Array.isArray(data)) malformedUnavailableFavorite();
+    return withThumbUrls(data.map(toUnavailableFavorite));
+}
+
+/**
+ * Removes a ghost from the current user's «Избранное» (ADR 0024). Idempotent: resolves when the like is gone, including
+ * when it was already removed or the recipe became readable again meanwhile (then the like is removed as by
+ * `setRecipeFavorite(id, false)`). When the last like goes, the snapshot is deleted and its thumbnail copy is removed as
+ * best effort (a failed file removal does not reject). Rejects before any call on an empty recipe id, or with the backend
+ * error (42501 for an unapproved caller).
+ */
+async function removeUnavailableFavorite(recipeId: string): Promise<void> {
+    if (!recipeId) throw new Error('Recipe is required');
+    const { data, error } = await supabase.rpc('remove_unavailable_favourite', { p_recipe_id: recipeId });
+    if (error) throw error;
+    if (data !== null && (!isString(data) || data === '')) throw new Error('Unavailable favorite removal was not confirmed');
+    if (data !== null) await removeRecipeImageFiles([data]);
+}
+
 export const recipeService = {
     listRecipes,
     listRecipesByCreator,
@@ -618,5 +745,7 @@ export const recipeService = {
     setRecipePublished,
     setRecipeReaction,
     listFavoriteRecipes,
-    setRecipeFavorite
+    setRecipeFavorite,
+    listFavoriteEntries,
+    removeUnavailableFavorite
 };

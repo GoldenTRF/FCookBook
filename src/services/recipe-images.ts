@@ -98,6 +98,29 @@ export async function removeRecipeImageFiles(paths: readonly (string | null)[]):
 }
 
 /**
+ * The thumbnail copy of a ghost snapshot (ADR 0024): `snapshots/<recipe_id>/thumb.<ext>`, with the extension of the
+ * source thumbnail. One fixed name per recipe, so a later cleanup finds it without a stored path.
+ */
+export function snapshotThumbPath(recipeId: string, sourceThumb: string): string {
+    return `snapshots/${recipeId}/thumb.${sourceThumb.endsWith('.jpg') ? 'jpg' : 'webp'}`;
+}
+
+/** Every name a snapshot copy of the recipe can have, for the cleanup after republishing. */
+export function snapshotThumbPaths(recipeId: string): string[] {
+    return [`snapshots/${recipeId}/thumb.jpg`, `snapshots/${recipeId}/thumb.webp`];
+}
+
+/** Copies a file within the bucket; true when copied. Never throws: a failure means no copy (best effort). */
+export async function copyRecipeImageFile(from: string, to: string): Promise<boolean> {
+    try {
+        const { error } = await supabase.storage.from(BUCKET).copy(from, to);
+        return !error;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Uploads the thumbnail and the full image under a new folder of the recipe and returns their paths. On any
  * failure it removes whatever was uploaded (best effort) and throws.
  */

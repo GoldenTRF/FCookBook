@@ -41,7 +41,7 @@ export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, 
     const photoUrl = useCardPhoto(recipe);
     const shownReactions = reactions ?? { summary: recipe.reactions, pending: false };
     // ♥ and ⋯ are buttons over the card after the link, never inside it (UI-003): Tab goes link, ♥, ⋯.
-    return <div className={cardClass}>
+    return <div data-slot="recipe-card" className={cardClass}>
         {/* The pushed recipe page entry is marked as opened from the list (recipe-page-v2 UI-017). */}
         <Link to={`${listPath}/${recipe.id}`} state={recipeEntryState('list')} onClick={onClick} aria-labelledby={titleId}
             aria-describedby={categoryListId} className="block outline-none">

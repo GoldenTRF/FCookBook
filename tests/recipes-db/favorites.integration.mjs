@@ -11,6 +11,8 @@ const container = process.env.FAVORITES_TEST_CONTAINER;
 const target = '20261228100000_recipe_favorites.sql';
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
+// ADR 0024 replaces the hide reset and the cascade from recipes; favourite-ghosts.integration.mjs covers that migration.
+const favouriteGhosts = '20261228120000_favourite_ghosts.sql';
 // legacy.sql accounts (username test_<n>): 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected;
 // 6 blocked member; 7 blocked admin.
 const recipe = n => `5000158a-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -88,7 +90,7 @@ before(() => {
     // Hosted Supabase grants EXECUTE on every new function in public to anon, authenticated and service_role.
     sql(container, 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;');
     // A missing target migration is an observable capability failure, never a missing file/import failure.
-    for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name >= target && name < favouriteGhosts)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
 });
 
 after(() => {

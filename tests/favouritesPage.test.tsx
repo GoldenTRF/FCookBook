@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
-import type { FavoriteRecipeListItem } from '../src/types/recipes';
+import type { AvailableFavoriteRecipe, FavoriteListEntry, FavoriteRecipeListItem, UnavailableFavoriteRecipe } from '../src/types/recipes';
 import { deferred } from './authFixtures';
 import { categories, makeFavoriteRecipe, makeRecipe } from './recipeFixtures';
 import { chooseRecipeAction } from './recipeActions';
@@ -24,7 +24,7 @@ vi.mock('../src/services/recipes', async () => {
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
             createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
-            listFavoriteRecipes: vi.fn(), setRecipeFavorite: vi.fn()
+            listFavoriteEntries: vi.fn(), setRecipeFavorite: vi.fn(), removeUnavailableFavorite: vi.fn()
         }
     };
 });
@@ -39,6 +39,9 @@ const pie = makeFavoriteRecipe({ id: 'recipe-pie', title: 'Пирог', categori
 const cake = makeFavoriteRecipe({ id: 'recipe-cake', title: 'Торт', categories: [dessert], favorited_at: '2026-12-25T10:00:00Z' });
 // Each fixture is both a listing item and its recipe detail.
 const favourites = [borscht, pie, cake];
+// The merged list of ADR 0024: readable favourites are entries with `is_unavailable: false`.
+const available = (recipe: FavoriteRecipeListItem): AvailableFavoriteRecipe => ({ ...recipe, is_unavailable: false });
+const entries = (recipes: FavoriteRecipeListItem[]): FavoriteListEntry[] => recipes.map(available);
 const removedText = 'Рецепт убран из «Избранного»';
 const failedText = 'Не удалось обновить «Избранное»';
 
@@ -75,7 +78,7 @@ beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
     setViewport(1440);
-    service.listFavoriteRecipes.mockResolvedValue(favourites);
+    service.listFavoriteEntries.mockResolvedValue(entries(favourites));
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
     service.listRecipes.mockResolvedValue([makeRecipe()]);
@@ -93,7 +96,7 @@ describe('routes and header (UI-001, UI-007..UI-010)', () => {
         expect(firstLink && Boolean(h1.compareDocumentPosition(firstLink) & Node.DOCUMENT_POSITION_PRECEDING)).toBe(false);
         expect(classes(h1)).toEqual(expect.arrayContaining(['font-serif', 'font-semibold', 'text-foreground', 'text-2xl', 'leading-8',
             'lg:text-[30px]', 'lg:leading-[37.5px]', 'lg:tracking-[-0.75px]']));
-        expect(service.listFavoriteRecipes).toHaveBeenCalledOnce();
+        expect(service.listFavoriteEntries).toHaveBeenCalledOnce();
     });
     it('UI-001 renders the recipe page at /favourites/:id and the editor at /favourites/:id/edit', async () => {
         const { unmount } = open('/favourites/recipe-pie');
@@ -115,7 +118,7 @@ describe('routes and header (UI-001, UI-007..UI-010)', () => {
     it('UI-009 counts every favourite with Russian plurals, also while a filter narrows the list', async () => {
         const many = Array.from({ length: 12 }, (_, index) => makeFavoriteRecipe({ id: `r${index}`, title: `Рецепт ${index}`,
             categories: index < 2 ? [soup] : [dessert] }));
-        service.listFavoriteRecipes.mockResolvedValue(many);
+        service.listFavoriteEntries.mockResolvedValue(entries(many));
         const { user } = open();
         await main().findByRole('link', { name: 'Рецепт 0' });
         expect(count()).toBe('12 рецептов');
@@ -148,8 +151,8 @@ describe('toolbar (UI-011..UI-013)', () => {
         expect(cardTitles()).toEqual(['Борщ']);
     });
     it('UI-013 UI-034 shows the H1, a count skeleton, the toolbar and card skeletons while loading, and no card link', async () => {
-        const read = deferred<FavoriteRecipeListItem[]>();
-        service.listFavoriteRecipes.mockReturnValue(read.promise);
+        const read = deferred<FavoriteListEntry[]>();
+        service.listFavoriteEntries.mockReturnValue(read.promise);
         open();
         await title();
         await waitFor(() => expect(categoryFilter()).toBeTruthy());
@@ -157,7 +160,7 @@ describe('toolbar (UI-011..UI-013)', () => {
         expect(count()).toBeNull();
         expect(main().getByText('Загрузка «Избранного»…').closest('[role="status"]')).toBeTruthy();
         expect(screen.getByRole('main').querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(1);
-        await act(async () => { read.resolve(favourites); await read.promise; });
+        await act(async () => { read.resolve(entries(favourites)); await read.promise; });
         expect(await main().findByRole('link', { name: 'Борщ' })).toBeTruthy();
     });
 });
@@ -219,7 +222,7 @@ describe('removing from «Избранное» (UI-020..UI-024)', () => {
         expect(count()).toBe('3 рецепта');
         expect(errorToast()).toBe(failedText);
         expect(successToast()).toBeNull();
-        expect(service.listFavoriteRecipes).toHaveBeenCalledOnce();
+        expect(service.listFavoriteEntries).toHaveBeenCalledOnce();
     });
     it('UI-023 moves keyboard focus to the ♥ of the card that took the place, and a failure does not move it', async () => {
         const save = deferred<boolean>();
@@ -234,7 +237,7 @@ describe('removing from «Избранное» (UI-020..UI-024)', () => {
     });
     it('UI-023 moves focus to the previous card\'s ♥ when the last card leaves, and to the H1 when none remains', async () => {
         service.setRecipeFavorite.mockResolvedValue(false);
-        service.listFavoriteRecipes.mockResolvedValue([borscht, pie]);
+        service.listFavoriteEntries.mockResolvedValue(entries([borscht, pie]));
         const { user } = open();
         await listed();
         heart('Пирог').focus();
@@ -245,7 +248,7 @@ describe('removing from «Избранное» (UI-020..UI-024)', () => {
     });
     it('UI-024 UI-035 shows the empty state after the last favourite leaves', async () => {
         service.setRecipeFavorite.mockResolvedValue(false);
-        service.listFavoriteRecipes.mockResolvedValue([borscht]);
+        service.listFavoriteEntries.mockResolvedValue(entries([borscht]));
         const { user } = open();
         await listed();
         await user.click(heart('Борщ'));
@@ -308,7 +311,7 @@ describe('recipe page opened from «Избранное» (UI-031, UI-032)', () =
 
 describe('states (UI-033..UI-037)', () => {
     it('UI-035 UI-033 shows the empty state without count or toolbar, linking to «Все рецепты»', async () => {
-        service.listFavoriteRecipes.mockResolvedValue([]);
+        service.listFavoriteEntries.mockResolvedValue(entries([]));
         const { user } = open();
         const heading = await main().findByRole('heading', { level: 2, name: 'В «Избранном» пока пусто' });
         expect(classes(heading)).toEqual(expect.arrayContaining(['text-base', 'font-semibold', 'text-foreground']));
@@ -340,7 +343,7 @@ describe('states (UI-033..UI-037)', () => {
         expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
     });
     it('UI-037 shows the error block with the toolbar and no count; «Повторить» reads once more', async () => {
-        service.listFavoriteRecipes.mockRejectedValueOnce(new Error('offline'));
+        service.listFavoriteEntries.mockRejectedValueOnce(new Error('offline'));
         const { user } = open();
         const alert = await main().findByRole('alert');
         expect(within(alert).getByRole('heading', { level: 2, name: 'Не удалось загрузить «Избранное»' })).toBeTruthy();
@@ -350,6 +353,140 @@ describe('states (UI-033..UI-037)', () => {
         expect(categoryFilter()).toBeTruthy();
         await user.click(within(alert).getByRole('button', { name: 'Повторить' }));
         expect(await main().findByRole('link', { name: 'Борщ' })).toBeTruthy();
-        expect(service.listFavoriteRecipes).toHaveBeenCalledTimes(2);
+        expect(service.listFavoriteEntries).toHaveBeenCalledTimes(2);
+    });
+});
+
+// docs/ui-specs/favourites-ghost-card.md UI-001, UI-002, UI-009, UI-014..UI-017: unavailable favourites («призраки») on the page.
+describe('unavailable favourites (favourites-ghost-card)', () => {
+    const breakfast = { id: 'breakfast', name: 'Завтраки' };
+    function makeGhost(overrides: Partial<UnavailableFavoriteRecipe> = {}): UnavailableFavoriteRecipe {
+        return { id: 'recipe-pancakes', title: 'Блины', categories: [breakfast], creator_name: 'anna', image_thumb_path: null, thumb_url: null,
+            favorited_at: '2026-12-26T12:00:00Z', cooking_time_minutes: 30, servings: 4, difficulty: 'easy', ingredient_count: 7,
+            is_unavailable: true, ...overrides };
+    }
+    const ghost = makeGhost();
+    const ghostCard = () => main().getByRole('article', { name: 'Блины' });
+    const ghostHeart = () => within(ghostCard()).getByRole('button', { name: 'Убрать из избранного: Блины', pressed: true });
+    const ghostButton = () => within(ghostCard()).getAllByRole('button', { name: 'Убрать из избранного: Блины' })
+        .find(button => !button.hasAttribute('aria-pressed')) as HTMLElement;
+    const confirmRemoval = async (user: User) => {
+        await user.click(ghostButton());
+        await user.click(within(screen.getByRole('alertdialog', { name: 'Убрать из избранного?' })).getByRole('button', { name: 'Удалить' }));
+    };
+    const withGhost = (...list: FavoriteListEntry[]) => service.listFavoriteEntries.mockResolvedValue(list);
+    // borscht, the ghost, pie by the date they were added.
+    const mixed = () => withGhost(available(borscht), ghost, available(pie));
+
+    it('UI-001 lists the ghost at its place among the normal cards and counts it', async () => {
+        mixed();
+        open();
+        await listed();
+        expect(cardTitles()).toEqual(['Борщ', 'Блины', 'Пирог']);
+        expect(count()).toBe('3 рецепта');
+        expect(within(ghostCard()).getByText('Рецепт удалён или скрыт автором')).toBeTruthy();
+        expect(within(ghostCard()).queryAllByRole('link')).toEqual([]);
+        expect(main().getByRole('link', { name: 'Пирог' })).toBeTruthy();
+    });
+    it('UI-009 lets the cards of a grid row keep their own height', async () => {
+        mixed();
+        open();
+        await listed();
+        expect(classes(ghostCard().parentElement)).toEqual(expect.arrayContaining(['grid', 'items-start']));
+    });
+    it('UI-002 filters the ghost by its snapshot dish types; removing the last match shows «Ничего не найдено»', async () => {
+        withGhost(available(borscht), ghost, available(pie));
+        service.listCategories.mockResolvedValue([...categories, breakfast]);
+        service.removeUnavailableFavorite.mockResolvedValue(undefined);
+        const { user } = open();
+        await listed();
+        await chooseCategory(user, 'Суп');
+        expect(cardTitles()).toEqual(['Борщ']);
+        await user.click(categoryFilter());
+        await user.click(await screen.findByRole('option', { name: 'Суп' }));
+        await user.click(await screen.findByRole('option', { name: 'Завтраки' }));
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(cardTitles()).toEqual(['Блины']);
+        await confirmRemoval(user);
+        expect(await main().findByRole('heading', { level: 2, name: 'Ничего не найдено' })).toBeTruthy();
+        expect(count()).toBe('2 рецепта');
+    });
+    it('UI-014 closes the dialog, removes the ghost and decrements the count at once; success shows the toast', async () => {
+        mixed();
+        const save = deferred<undefined>();
+        service.removeUnavailableFavorite.mockReturnValue(save.promise);
+        const { user } = open();
+        await listed();
+        await confirmRemoval(user);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(service.removeUnavailableFavorite).toHaveBeenCalledExactlyOnceWith('recipe-pancakes');
+        expect(service.setRecipeFavorite).not.toHaveBeenCalled();
+        expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
+        expect(count()).toBe('2 рецепта');
+        expect(successToast()).toBeNull();
+        await act(async () => { save.resolve(undefined); await save.promise; });
+        expect(successToast()).toBe(removedText);
+        expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
+        expect(service.listFavoriteEntries).toHaveBeenCalledOnce();
+    });
+    it('UI-014 sends one request when «Удалить» is tapped repeatedly', async () => {
+        mixed();
+        service.removeUnavailableFavorite.mockReturnValue(new Promise(() => undefined));
+        const { user } = open();
+        await listed();
+        await user.click(ghostButton());
+        await user.dblClick(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Удалить' }));
+        expect(service.removeUnavailableFavorite).toHaveBeenCalledOnce();
+    });
+    it('UI-015 UI-016 returns the ghost to its place on failure with the error toast, without the dialog or a focus move', async () => {
+        mixed();
+        const save = deferred<undefined>();
+        service.removeUnavailableFavorite.mockReturnValue(save.promise);
+        const { user } = open();
+        await listed();
+        await confirmRemoval(user);
+        const focused = document.activeElement;
+        expect(focused).toBe(main().getByRole('link', { name: 'Пирог' }));
+        await act(async () => { save.reject(new Error('offline')); await save.promise.catch(() => undefined); });
+        expect(cardTitles()).toEqual(['Борщ', 'Блины', 'Пирог']);
+        expect(count()).toBe('3 рецепта');
+        expect(errorToast()).toBe(failedText);
+        expect(successToast()).toBeNull();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(document.activeElement).toBe(focused);
+    });
+    it('UI-016 focuses the previous card\'s first control when the last ghost leaves, and the H1 when none remains', async () => {
+        withGhost(available(borscht), makeGhost({ favorited_at: '2026-12-20T12:00:00Z' }));
+        service.removeUnavailableFavorite.mockResolvedValue(undefined);
+        service.setRecipeFavorite.mockResolvedValue(false);
+        const { user, unmount } = open();
+        await listed();
+        await confirmRemoval(user);
+        expect(document.activeElement).toBe(main().getByRole('link', { name: 'Борщ' }));
+        unmount();
+        withGhost(ghost);
+        const only = open();
+        await main().findByRole('article', { name: 'Блины' });
+        await confirmRemoval(only.user);
+        expect(await main().findByRole('heading', { level: 2, name: 'В «Избранном» пока пусто' })).toBeTruthy();
+        expect(document.activeElement).toBe(await title());
+    });
+    it('UI-016 favourites-page UI-023: a normal card leaving before the ghost hands focus to the ghost ♥', async () => {
+        mixed();
+        service.setRecipeFavorite.mockReturnValue(new Promise(() => undefined));
+        const { user } = open();
+        await listed();
+        heart('Борщ').focus();
+        await user.keyboard('{Enter}');
+        expect(document.activeElement).toBe(ghostHeart());
+    });
+    it('UI-017 renders a republished entry as a normal card at its place', async () => {
+        withGhost(available(borscht), available(makeFavoriteRecipe({ id: 'recipe-pancakes', title: 'Блины', categories: [breakfast] })), available(pie));
+        open();
+        await listed();
+        expect(cardTitles()).toEqual(['Борщ', 'Блины', 'Пирог']);
+        expect(main().getByRole('link', { name: 'Блины' }).getAttribute('href')).toBe('/favourites/recipe-pancakes');
+        expect(main().queryByText('Рецепт удалён или скрыт автором')).toBeNull();
     });
 });

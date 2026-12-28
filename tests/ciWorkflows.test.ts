@@ -184,7 +184,8 @@ describe('database verification', () => {
     it.each([
         { failure: 'none', status: 0, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
-            'recipe-schema', 'ingredient-count', 'recipe-defaults', 'recipe-page-read', 'reactions', 'group-colors', 'favorites', 'stop'
+            'recipe-schema', 'ingredient-count', 'recipe-defaults', 'recipe-page-read', 'reactions', 'group-colors', 'favorites',
+            'favourite-ghosts', 'stop'
         ] },
         { failure: 'create', status: 21, events: ['create'] },
         { failure: 'readiness', status: 1, events: ['create', 'ready', 'stop'] },
@@ -228,6 +229,11 @@ describe('database verification', () => {
         { failure: 'favorites', status: 35, events: [
             'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
             'recipe-schema', 'ingredient-count', 'recipe-defaults', 'recipe-page-read', 'reactions', 'group-colors', 'favorites', 'stop'
+        ] },
+        { failure: 'favourite-ghosts', status: 36, events: [
+            'create', 'ready', 'ready', 'baseline', 'recipes', 'groups', 'images', 'publication', 'group-management', 'dish-types',
+            'recipe-schema', 'ingredient-count', 'recipe-defaults', 'recipe-page-read', 'reactions', 'group-colors', 'favorites',
+            'favourite-ghosts', 'stop'
         ] }
     ])('runs isolated suites and cleans up after $failure', ({ failure, status, events }) => {
         const run = steps('verify', 'database').find(step => step.id === 'verify-database')?.run;
@@ -336,6 +342,10 @@ case "$*" in
     'tests/recipes-db/run-favorites.mjs --container ${container}')
         echo favorites >> trace
         if [[ "$FAILURE" == favorites ]]; then exit 35; fi
+        ;;
+    'tests/recipes-db/run-favourite-ghosts.mjs --container ${container}')
+        echo favourite-ghosts >> trace
+        if [[ "$FAILURE" == favourite-ghosts ]]; then exit 36; fi
         ;;
     *) exit 99 ;;
 esac
