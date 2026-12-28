@@ -112,6 +112,8 @@ jobs:
   propose:
     name: Propose next release
     needs: publish
+    # Explicit status check: without one GitHub adds success(), which is false when verify was skipped upstream.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -131,7 +133,8 @@ jobs:
   deploy:
     name: Deploy published release
     needs: publish
-    if: needs.publish.outputs.release_created == 'true'
+    # Same explicit status check as propose: a skipped verify upstream must not skip the deploy of a created release.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.release_created == 'true' }}
     permissions:
       contents: write
       actions: read
