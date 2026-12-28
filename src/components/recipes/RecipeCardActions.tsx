@@ -1,50 +1,46 @@
 import { useRef, useState } from 'react';
-import { Eye, EyeOff, Folder, Link, Pencil, SmilePlus } from 'lucide-react';
-import { ActionMenu, ActionMenuItem } from '@/components/common/ActionMenu';
+import { useAuth } from '@/hooks/useAuth';
 import type { RecipeReaction } from '@/types/recipes';
+import { recipeViewerRole } from './recipe-state';
+import { RecipeActionMenu } from './RecipeActionMenu';
+import type { RecipeActionTarget } from './RecipeActionMenu';
 import { RecipePublicationDialog } from './RecipePublicationDialog';
-import { ReactionPicker } from './ReactionPicker';
 
-/** What the page does for the card's own-recipe actions. */
+/** What the page does for the card's actions. */
 export interface RecipeCardActionHandlers {
-    /** «Изменить»: open the edit form, returning to the list (UI-027). */
+    /** «Изменить»: open the edit form, returning to the list (recipe-card-0-5-0 UI-027). */
     onEdit: () => void;
     /** A publication change was stored; `published` is the stored status (UI-032). */
     onPublished: (published: boolean) => void;
     /** A choice in the reaction picker: the viewer's new reaction, null to remove it (recipe-reactions UI-029). */
     onReact: (reaction: RecipeReaction | null) => void;
+    /** The recipe was deleted from the card (recipe-action-menu UI-020). */
+    onDeleted: () => void;
 }
 
 interface RecipeCardActionsProps extends RecipeCardActionHandlers {
-    recipeId: string;
-    title: string;
-    published: boolean;
+    recipe: RecipeActionTarget & { created_by: string | null };
     /** The viewer's reaction as the card shows it, checked in the picker (recipe-reactions UI-024). */
     ownReaction: RecipeReaction | null;
-    /** The trigger's id, so the page can return focus to it after the edit form (UI-027). */
+    /** The trigger's id, so the page can return focus to it after the edit form and a delete (UI-027, recipe-action-menu UI-020). */
     triggerId: string;
     onOpenChange: (open: boolean) => void;
 }
 
 /**
- * The card's ⋯ menu (docs/ui-specs/recipe-card-0-5-0.md UI-019, UI-022..UI-026; the item order of recipe-reactions UI-018).
- * «Поделиться» and «Группы…» are shown disabled. The confirmation and the reaction picker live outside the menu content,
- * which unmounts when the menu closes.
+ * The card's ⋯ (recipe-card-0-5-0 UI-019) with the one recipe menu (docs/ui-specs/recipe-action-menu.md); publication asks
+ * first on the card (recipe-card-0-5-0 UI-028..UI-033, recipe-action-menu UI-018, v2 UI-026).
  */
-export function RecipeCardActions({ recipeId, title, published, ownReaction, triggerId, onOpenChange, onEdit, onPublished, onReact }: RecipeCardActionsProps) {
+export function RecipeCardActions({ recipe, ownReaction, triggerId, onOpenChange, onEdit, onPublished, onReact, onDeleted }: RecipeCardActionsProps) {
+    const { profile } = useAuth();
+    const role = recipeViewerRole(profile, recipe.created_by);
     const trigger = useRef<HTMLButtonElement>(null);
     const [confirming, setConfirming] = useState(false);
-    const [picking, setPicking] = useState(false);
     return <>
-        <ActionMenu variant="card" label={`Действия: ${title}`} triggerRef={trigger} triggerId={triggerId} onOpenChange={onOpenChange}>
-            <ActionMenuItem icon={SmilePlus} onSelect={() => setPicking(true)}>Поставить реакцию</ActionMenuItem>
-            <ActionMenuItem icon={Link} disabled>Поделиться</ActionMenuItem>
-            <ActionMenuItem icon={Pencil} onSelect={onEdit}>Изменить</ActionMenuItem>
-            <ActionMenuItem icon={Folder} disabled>Группы…</ActionMenuItem>
-            <ActionMenuItem icon={published ? EyeOff : Eye} onSelect={() => setConfirming(true)}>{published ? 'Скрыть' : 'Опубликовать'}</ActionMenuItem>
-        </ActionMenu>
-        <RecipePublicationDialog recipeId={recipeId} published={published} open={confirming} onOpenChange={setConfirming}
-            returnFocus={trigger} onPublished={onPublished} />
-        <ReactionPicker open={picking} onClose={() => setPicking(false)} anchor={trigger} title={title} own={ownReaction} onChoose={onReact} />
+        <RecipeActionMenu variant="card" label={`Действия: ${recipe.title}`} recipe={recipe} role={role} triggerRef={trigger} triggerId={triggerId}
+            onOpenChange={onOpenChange} ownReaction={ownReaction} onReact={onReact} onEdit={onEdit} onPublication={() => setConfirming(true)}
+            onDeleted={onDeleted} />
+        <RecipePublicationDialog recipeId={recipe.id} published={recipe.is_published} byCreator={role === 'creator'} open={confirming}
+            onOpenChange={setConfirming} returnFocus={trigger} onPublished={onPublished} />
     </>;
 }

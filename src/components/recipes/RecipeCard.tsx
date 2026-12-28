@@ -25,7 +25,7 @@ interface RecipeCardProps {
     onClick: MouseEventHandler<HTMLAnchorElement>;
     /** The list path the card links into (`<path>/:id`); All Recipes by default. */
     listPath?: string;
-    /** Only on the current user's own recipes (UI-019); without it the card has no ⋯. */
+    /** The ⋯ menu's handlers; the lists give them for every card (recipe-action-menu UI-015). Without them the card has no ⋯. */
     actions?: RecipeCardActionHandlers;
     /** The summary to show instead of the listed one, e.g. while the viewer's change saves (recipe-reactions UI-030, UI-031). */
     reactions?: ReactionView;
@@ -60,7 +60,7 @@ export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, 
         {/* At the right end of the title row (UI-008): below the 4:3 photo (75% of the card width), the 28px button centred on
             the first 24px title line that starts after the body's 12px top padding. */}
         {actions && <div className="absolute top-[calc(75cqw+10px)] right-4">
-            <RecipeCardActions {...actions} recipeId={recipe.id} title={recipe.title} published={recipe.is_published} ownReaction={shownReactions.summary.own} triggerId={recipeCardActionsId(recipe.id)}
+            <RecipeCardActions {...actions} recipe={recipe} ownReaction={shownReactions.summary.own} triggerId={recipeCardActionsId(recipe.id)}
                 onOpenChange={setMenuOpen} />
         </div>}
     </div>;

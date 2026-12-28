@@ -6,6 +6,16 @@ export function canModifyRecipe(profile: UserProfile | null, creator: string | n
     return profile?.status === 'approved' && (profile.role === 'admin' || (creator !== null && profile.id === creator));
 }
 
+/**
+ * The viewer's role towards a recipe for its ⋯ menu (docs/ui-specs/recipe-action-menu.md UI-002): the creator, an approved
+ * administrator who is not the creator, or a viewer. Presentation only; the database authorizes every change (UI-024).
+ */
+export type RecipeViewerRole = 'creator' | 'administrator' | 'viewer';
+export function recipeViewerRole(profile: UserProfile | null, creator: string | null): RecipeViewerRole {
+    if (!canModifyRecipe(profile, creator)) return 'viewer';
+    return creator !== null && profile?.id === creator ? 'creator' : 'administrator';
+}
+
 /** Identity of the signed-in account and its access state; recipe views keyed by it never keep another account's state. */
 export function recipeAccessKey(userId: string | undefined, profile: UserProfile | null) {
     return `${userId ?? ''}:${profile?.id ?? ''}:${profile?.status ?? ''}:${profile?.role ?? ''}`;

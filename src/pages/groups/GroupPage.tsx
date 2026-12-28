@@ -114,7 +114,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
             </div>;
         } else {
             body = <RecipeCardGrid>
-                {shown.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe)} />)}
+                {shown.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe, shown)} />)}
             </RecipeCardGrid>;
         }
         content = <GroupSection>

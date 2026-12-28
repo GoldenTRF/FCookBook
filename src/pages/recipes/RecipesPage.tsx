@@ -88,7 +88,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
                 <p className="text-muted-foreground">{list.empty}</p>
                 {scope === 'mine' && <AddRecipeButton />}
             </div> : <RecipeCardGrid>
-                {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe)} />)}
+                {recipes.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe, recipes)} />)}
             </RecipeCardGrid>}
         </section>}
     </div>

@@ -1,12 +1,9 @@
-import { useRecipeRead, canModifyRecipe, displayableLinks } from './recipe-state';
+import { useRecipeRead, displayableLinks, recipeViewerRole } from './recipe-state';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode, RefObject } from 'react';
-import { AlertDialog } from 'radix-ui';
-import { ArrowLeft, CircleAlert, Eye, EyeOff, Folder, Link as LinkIcon, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Folder } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
-import { Button } from '@/components/ui/button';
-import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from '@/components/common/ActionMenu';
 import { recipeService } from '@/services/recipes';
 import { getThumbUrl } from '@/services/recipe-images';
 import type { Recipe, RecipeReaction, RecipeReactionSummary } from '@/types/recipes';
@@ -28,7 +25,7 @@ import { useFitsViewport } from './useFitsViewport';
 import { PageReactions } from './RecipeReactions';
 import { hasReactions } from './recipe-reactions';
 import type { RecipeReactions } from './useRecipeReactions';
-import { ReactionPicker } from './ReactionPicker';
+import { RecipeActionMenu } from './RecipeActionMenu';
 
 interface RecipeDetailProps {
     id: string;
@@ -257,73 +254,14 @@ interface RecipeActionsProps {
     onReact: (reaction: RecipeReaction | null) => void;
 }
 /**
- * The ⋯ menu of the author row (recipe-page-0-5-0 UI-047..UI-054 with the order of recipe-reactions UI-019): «Поделиться»
- * (disabled for now) and «Поставить реакцию» for everyone; «Изменить», the publication item and «Удалить» with the edit
- * right (presentation only). The delete confirmation and the reaction picker live outside the menu content, which
- * unmounts when the menu closes.
+ * The ⋯ of the author row (recipe-page-0-5-0 UI-016) with the one recipe menu (docs/ui-specs/recipe-action-menu.md): the
+ * publication item acts at once (recipe-page-0-5-0 UI-054, UI-055); «Изменить» opens the edit form over the page.
  */
 function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish, ownReaction, onReact }: RecipeActionsProps) {
     const { profile } = useAuth();
     const navigate = useNavigate();
-    const [deleting, setDeleting] = useState(false);
-    const [picking, setPicking] = useState(false);
-    const canModify = canModifyRecipe(profile, recipe.created_by);
-    return <>
-        <ActionMenu label="Действия с рецептом" triggerRef={triggerRef}>
-            {/* Disabled like the card's item (recipe-card-0-5-0 UI-025) until issue #154 (owner, 2026-12-24); the
-                behaviour is ready in recipe-share.ts. */}
-            <ActionMenuItem icon={LinkIcon} disabled
-                description={recipe.is_published ? undefined : 'Рецепт скрыт — ссылка откроется только у вас'}>Поделиться</ActionMenuItem>
-            <ActionMenuItem icon={SmilePlus} onSelect={() => setPicking(true)}>Поставить реакцию</ActionMenuItem>
-            {canModify && <>
-                <ActionMenuItem icon={Pencil} onSelect={() => navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}>Изменить</ActionMenuItem>
-                {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
-                <ActionMenuItem icon={recipe.is_published ? EyeOff : Eye} disabled={publishing}
-                    onSelect={() => onPublish(!recipe.is_published)}>{recipe.is_published ? 'Скрыть' : 'Опубликовать'}</ActionMenuItem>
-                <ActionMenuSeparator />
-                <ActionMenuItem type="destructive" icon={Trash2} onSelect={() => setDeleting(true)}>Удалить</ActionMenuItem>
-            </>}
-        </ActionMenu>
-        {canModify && <DeleteRecipe recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}
-        <ReactionPicker open={picking} onClose={() => setPicking(false)} anchor={triggerRef} title={recipe.title} own={ownReaction} onChoose={onReact} />
-    </>;
-}
-interface DeleteRecipeProps {
-    recipe: Recipe;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onDeleted: () => void;
-    returnFocus: RefObject<HTMLElement | null>;
-}
-function DeleteRecipe({ recipe, open, onOpenChange, onDeleted, returnFocus }: DeleteRecipeProps) {
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState(false);
-    const pending = useRef(false);
-    const active = useRef(true);
-    useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-    async function remove() {
-        if (pending.current) return;
-        pending.current = true; setBusy(true); setError(false);
-        try { await recipeService.deleteRecipe(recipe.id, recipe); if (active.current) { onOpenChange(false); onDeleted(); } }
-        catch { if (active.current) setError(true); }
-        finally { pending.current = false; if (active.current) setBusy(false); }
-    }
-    return <AlertDialog.Root open={open} onOpenChange={next => { if (!busy) { onOpenChange(next); setError(false); } }}>
-        <AlertDialog.Portal><AlertDialog.Overlay data-slot="recipe-delete-overlay" className="fixed inset-0 z-50 bg-overlay" />
-            {/* Opened from the menu, which has already unmounted: focus goes back to its trigger (recipe-context-menu UI-014). */}
-            <AlertDialog.Content onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}
-                className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg bg-popover p-6 text-popover-foreground shadow-(--shadow-menu) md:w-[440px]">
-                <AlertDialog.Title className="text-lg font-semibold break-words text-popover-foreground">Удалить «{recipe.title}»?</AlertDialog.Title>
-                <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">Рецепт будет удалён, вы уверены?</AlertDialog.Description>
-                {error && <p role="alert" className="mt-4 text-sm text-destructive">Не удалось удалить рецепт. Попробуйте ещё раз.</p>}
-                {/* UI-056: «Удалить» above «Отмена» below 768px, «Отмена» then «Удалить» at the right from 768px. */}
-                <div className="mt-6 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
-                    <AlertDialog.Cancel asChild><Button variant="outline" disabled={busy} className="w-full md:w-auto">Отмена</Button></AlertDialog.Cancel>
-                    <Button disabled={busy} onClick={() => void remove()}
-                        className="w-full bg-destructive text-primary-foreground hover:bg-destructive-hover md:w-auto">Удалить</Button>
-                </div>
-                {busy && <p role="status" className="mt-4 text-sm">Удаление…</p>}
-            </AlertDialog.Content>
-        </AlertDialog.Portal>
-    </AlertDialog.Root>;
+    return <RecipeActionMenu variant="page" label="Действия с рецептом" recipe={recipe} role={recipeViewerRole(profile, recipe.created_by)}
+        triggerRef={triggerRef} ownReaction={ownReaction} onReact={onReact}
+        onEdit={() => void navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}
+        publishing={publishing} onPublication={() => onPublish(!recipe.is_published)} onDeleted={onDeleted} />;
 }

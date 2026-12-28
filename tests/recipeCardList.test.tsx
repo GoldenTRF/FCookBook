@@ -59,21 +59,21 @@ describe('recipe card grid (UI-001)', () => {
     });
 });
 
-describe('own-recipe actions (UI-019, UI-023)', () => {
-    it('UI-019 shows ⋯ only on the current user\'s recipes, also for administrators', async () => {
+// recipe-action-menu UI-015 supersedes the own-only ⋯ of UI-019; UI-004 the item list of UI-023.
+describe('card actions (recipe-action-menu UI-004, UI-015)', () => {
+    it('recipe-action-menu UI-015 shows ⋯ on every card, also other users\' and creatorless ones', async () => {
         service.listRecipes.mockResolvedValue([makeRecipe(), makeRecipe({ id: 'other-recipe', title: 'Чужой суп', created_by: 'other' }),
             makeRecipe({ id: 'orphan-recipe', title: 'Сирота', created_by: null })]);
         open('/recipes', memberAuth({ profile: makeProfile({ role: 'admin' }), isAdmin: true }));
         await cardLink('Чужой суп');
-        expect(actionsOf()).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Действия: Чужой суп' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Действия: Сирота' })).toBeNull();
+        for (const name of ['Пирог', 'Чужой суп', 'Сирота']) expect(actionsOf(name)).toBeTruthy();
     });
-    it('UI-023 lists the card items on «Мои рецепты»', async () => {
+    it('recipe-action-menu UI-004 lists the card items on «Мои рецепты»', async () => {
         open('/my-recipes'); const user = userEvent.setup();
         await cardLink();
         await user.click(actionsOf());
-        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Скрыть']);
+        expect((await screen.findAllByRole('menuitem')).map(item => item.textContent))
+            .toEqual(['Поставить реакцию', 'Поделиться', 'Изменить', 'Группы…', 'Скрыть', 'Удалить']);
     });
 });
 
@@ -92,7 +92,7 @@ describe('publish/hide from the card (UI-032)', () => {
         expect(location()).toBe(list);
         expect(listReads(list)).toHaveBeenCalledTimes(1);
         await user.click(actionsOf());
-        expect((await screen.findAllByRole('menuitem')).at(-1)?.textContent).toBe('Опубликовать');
+        expect((await screen.findAllByRole('menuitem')).at(-2)?.textContent).toBe('Опубликовать');
     });
     it('UI-032 publishes a hidden recipe in place with «Рецепт опубликован»', async () => {
         service.listRecipesByCreator.mockResolvedValue([makeMyRecipe({ is_published: false })]);
@@ -122,7 +122,7 @@ describe('publish/hide from the card (UI-032)', () => {
         await waitFor(() => expect(location()).toBe('/my-recipes'));
         expect(within(await cardLink()).queryByText('Скрыт')).toBeNull();
         await user.click(actionsOf());
-        expect((await screen.findAllByRole('menuitem')).at(-1)?.textContent).toBe('Скрыть');
+        expect((await screen.findAllByRole('menuitem')).at(-2)?.textContent).toBe('Скрыть');
     });
 });
 
