@@ -8,7 +8,8 @@ import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
     DropdownMenuSeparator, DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { ErrorToast, type SuccessNotice } from '@/components/recipes/SuccessToast';
+import { Toasts } from './Toasts';
+import { useToasts } from './useToasts';
 import { AccountIdentity } from './AccountIdentity';
 import { accountButtonClass } from './account-identity';
 import { isTheme, themeOptions } from './theme-options';
@@ -33,7 +34,7 @@ export function AccountMenu() {
     const { pending, signOut } = useSignOut();
     const [open, setOpen] = useState(false);
     // Lives outside the menu content so that it outlives the menu closing on failure (UI-046).
-    const [notice, setNotice] = useState<SuccessNotice | null>(null);
+    const { show, toasts } = useToasts();
     const username = profile?.username ?? '';
 
     async function signOutFromMenu() {
@@ -42,7 +43,7 @@ export function AccountMenu() {
         if (failure === null) return;
         // Radix returns focus to the account button when the menu closes.
         setOpen(false);
-        setNotice(current => ({ id: (current?.id ?? 0) + 1, message: failure }));
+        show(failure, 'error');
     }
 
     // UI-045: while signing out, Esc, an outside click and the account button cannot close the menu.
@@ -73,7 +74,9 @@ export function AccountMenu() {
                 <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Версия {version}</p>
             </DropdownMenuContent>
         </DropdownMenu>
-        {/* In <body>, so its live region does not split the panel when a Radix modal hides the page (`hideOthers`). */}
-        {createPortal(<ErrorToast notice={notice} onDismiss={id => setNotice(current => current?.id === id ? null : current)} />, document.body)}
+        {/* In <body>, so its live region does not split the panel when a Radix modal hides the page (`hideOthers`). Only
+            while a toast is shown: the sign-out failure is an alert, and an idle status region on every page would be a
+            second, empty one beside the page's own. */}
+        {toasts.items.length > 0 && createPortal(<Toasts {...toasts} />, document.body)}
     </>;
 }

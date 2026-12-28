@@ -41,7 +41,9 @@ const sidebar = () => within(screen.getByRole('navigation', { name: 'Основ�
 const page = (name: string) => screen.findByRole('article', { name });
 // Behind a modal the page is aria-hidden, and hidden labels give no accessible name; find it by its h1 text.
 const pageBehindDialog = async (name: string) => (await screen.findByText(name, { selector: 'article h1' })).closest('article');
-const toast = (message: string) => waitFor(() => expect(screen.getAllByRole('status').some(region => region.textContent === message)).toBe(true));
+// toasts.md UI-010: a toast card in the page's status region, among the stacked ones.
+const toast = (message: string) => waitFor(() => expect(Array.from(document.querySelectorAll('[role="status"] [data-slot$="-toast"]'))
+    .some(card => card.textContent === message)).toBe(true));
 const open = (path: string) => renderWithAuth(<AppRoutes />, memberAuth(), path);
 // Gives the test the router's navigate, to go back in history like the browser Back button or the mobile back gesture.
 function HistoryProbe({ onReady }: { onReady: (navigate: ReturnType<typeof useNavigate>) => void }) {

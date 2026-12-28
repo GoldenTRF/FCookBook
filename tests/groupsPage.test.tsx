@@ -230,6 +230,19 @@ describe('«Группы» colour, rename and delete (groups-page)', () => {
         await waitFor(() => expect(errorToast()).toBe('Не удалось изменить цвет. Попробуйте ещё раз.'));
         expect(classes(tileLink('Дачное').querySelector('svg'))).toContain('text-group-2');
     });
+    it('toasts.md UI-010 shows the create toast and a later colour failure in one stack, the newest on top', async () => {
+        service.setGroupColor.mockRejectedValueOnce(new Error('network'));
+        const user = open();
+        await grid();
+        await openCreate(user);
+        await user.type(field(), 'Супы{Enter}');
+        await waitFor(() => expect(successToast()).toBe('Группа «Супы» создана'));
+        await chooseColour(user, 'Дачное', 'Розовый');
+        await waitFor(() => expect(errorToast()).toBe('Не удалось изменить цвет. Попробуйте ещё раз.'));
+        const stack = Array.from(document.querySelectorAll('[data-slot$="-toast"]'));
+        expect(stack.map(toast => toast.textContent)).toEqual(['Не удалось изменить цвет. Попробуйте ещё раз.', 'Группа «Супы» создана']);
+        expect(stack[0].parentElement).toBe(stack[1].parentElement);
+    });
     it('UI-018 sends a request for a colour chosen again while an earlier change runs; the latest choice wins', async () => {
         const red = deferred<undefined>();
         const yellow = deferred<undefined>();

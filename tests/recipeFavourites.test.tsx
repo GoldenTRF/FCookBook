@@ -41,6 +41,9 @@ const cardHeart = (title: string) => main().getByRole('button', { name: new RegE
 const pageHeart = () => main().getByRole('button', { name: /^(Добавить в избранное|Убрать из избранного)$/ });
 const successToast = () => document.querySelector('[data-slot="success-toast"]')?.textContent ?? null;
 const errorToast = () => document.querySelector('[data-slot="error-toast"]')?.textContent ?? null;
+// toasts.md UI-010: every toast of a page, top to bottom.
+const stack = () => Array.from(document.querySelectorAll('[data-slot$="-toast"]'));
+const stackTexts = () => stack().map(toast => toast.textContent);
 function open(path: string) {
     const user = userEvent.setup();
     renderWithAuth(<AppRoutes />, memberAuth(), path);
@@ -173,7 +176,8 @@ describe('♥ on recipe cards (favourites-page UI-025..UI-028, v2 UI-001..UI-005
         expect(service.setRecipeFavorite).toHaveBeenCalledExactlyOnceWith('recipe-pie', true);
         await waitFor(() => expect(successToast()).toBe(removedText));
     });
-    it('v2 UI-005 leaves one success toast with the latest text after two quick successes', async () => {
+    // toasts.md UI-010, UI-011 replace the single replaced success toast of v2 UI-005.
+    it('toasts.md UI-010 stacks two quick successes, the newest on top', async () => {
         const first = deferred<boolean>();
         const second = deferred<boolean>();
         service.setRecipeFavorite.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
@@ -184,8 +188,21 @@ describe('♥ on recipe cards (favourites-page UI-025..UI-028, v2 UI-001..UI-005
         await act(async () => { first.resolve(true); await first.promise; });
         expect(successToast()).toBe(addedText);
         await act(async () => { second.resolve(false); await second.promise; });
-        expect(document.querySelectorAll('[data-slot="success-toast"]')).toHaveLength(1);
-        expect(successToast()).toBe(removedText);
+        expect(stackTexts()).toEqual([removedText, addedText]);
+    });
+    it('toasts.md UI-010 shows a success and a failure of the list in one stack, the newest on top', async () => {
+        const first = deferred<boolean>();
+        const second = deferred<boolean>();
+        service.setRecipeFavorite.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const user = open('/recipes');
+        await main().findByRole('link', { name: 'Пирог' });
+        await user.click(cardHeart('Пирог'));
+        await user.click(cardHeart('Борщ'));
+        await act(async () => { first.resolve(true); await first.promise; });
+        await act(async () => { second.reject(new Error('offline')); await second.promise.catch(() => undefined); });
+        expect(stackTexts()).toEqual([favouriteError, addedText]);
+        const [error, success] = stack();
+        expect(error.parentElement).toBe(success.parentElement);
     });
     it('v2 UI-005 shows no success toast when a save succeeds after leaving the list', async () => {
         const save = deferred<boolean>();

@@ -1,18 +1,15 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
-import { SuccessToast } from '@/components/recipes/SuccessToast';
-import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import { recipeService } from '../src/services/recipes';
 import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction } from './recipeActions';
 
 // Issue #53: success toast after create, edit and delete (owner requirements T-01..T-12, no Figma spec).
-// Flows run through the real application routes (T-12); timing and styling are tested on the component
-// with fake timers. jsdom has no layout or animation engine, so layout and motion are class contracts.
+// Flows run through the real application routes (T-12); the toast component itself (look, timing, stack) is tested in
+// tests/toasts.test.tsx (docs/ui-specs/toasts.md).
 vi.mock('../src/services/auth', () => ({ authService: { getUsers: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
@@ -33,13 +30,17 @@ function announcement(region: Element) {
 }
 const location = () => screen.getByTestId('location').textContent;
 const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
-// The list may show its own loading status while refreshing, so pick the toast by its text.
-const toasts = () => screen.queryAllByRole('status').filter(element => /^Успешно/.test(announcement(element)));
+// The list may show its own loading status while refreshing, so pick the toast region by its text.
+const regions = () => screen.queryAllByRole('status').filter(element => /^Успешно/.test(announcement(element)));
+// toasts.md UI-010: the page's success toasts, newest first.
+const toasts = () => Array.from(document.querySelectorAll('[data-slot="success-toast"]'));
 async function findToast(message: string) {
     return waitFor(() => {
-        const [toast, ...rest] = toasts();
+        const [region, ...rest] = regions();
         expect(rest).toHaveLength(0);
+        const [toast] = toasts();
         expect(toast && announcement(toast)).toBe(message);
+        expect(region?.contains(toast ?? null)).toBe(true);
         return toast;
     });
 }
@@ -59,7 +60,7 @@ function recordAnnouncements() {
 }
 // The persistent region must stay outside Radix `hideOthers` (it skips `[aria-live]` elements) while a modal is open.
 function expectRegionExposed() {
-    const region = document.querySelector('[role="status"][aria-live="polite"][aria-atomic="true"]');
+    const region = document.querySelector('[role="status"][aria-live="polite"]');
     expect(region).not.toBeNull();
     expect(region?.closest('[aria-hidden="true"]')).toBeNull();
 }
@@ -140,15 +141,16 @@ describe('recipe success toast flows (issue #53)', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.queryByRole('alertdialog')).toBeNull();
     });
-    it('T-10 replaces a visible toast with the next success', async () => {
+    it('T-10 toasts.md UI-010 shows the next success above the visible one', async () => {
         const user = userEvent.setup();
         await saveEdit(user);
         await findToast('Успешно сохранено');
         await confirmDelete(user);
         await findToast('Успешно удалено');
         expect(location()).toBe('/recipes');
+        expect(toasts().map(toast => toast.textContent)).toEqual(['Успешно удалено', 'Успешно сохранено']);
     });
-    it('T-07 T-09 removes the toast from the recipe page after 3 seconds and the exit', async () => {
+    it('T-07 T-09 toasts.md UI-014 removes the toast from the recipe page after 4 seconds and the exit', async () => {
         const user = userEvent.setup({ advanceTimers: ms => vi.advanceTimersByTime(ms) });
         renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
         await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
@@ -158,7 +160,11 @@ describe('recipe success toast flows (issue #53)', () => {
         await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await findToast('Успешно сохранено');
-        act(() => { vi.advanceTimersByTime(3000); });
+        // The toast appeared a few real milliseconds before it was found (the clock also advances with real time).
+        act(() => { vi.advanceTimersByTime(3800); });
+        expect(toasts().filter(toast => !classes(toast).includes('animate-out'))).toHaveLength(1);
+        act(() => { vi.advanceTimersByTime(200); });
+        expect(classes(toasts()[0])).toContain('animate-out');
         act(() => { vi.advanceTimersByTime(200); });
         expect(toasts()).toHaveLength(0);
         expect(location()).toBe(`/recipes/${recipeId}`);
@@ -236,133 +242,5 @@ describe('recipe success toast flows (issue #53)', () => {
         await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));
         expect(toasts()).toHaveLength(0);
         expect(service.updateRecipe).not.toHaveBeenCalled();
-    });
-});
-
-// Owner with the RecipesPage clearing rule: a dismissal clears only the notice it belongs to (R2).
-function StatefulOwner({ incoming }: { incoming: SuccessNotice }) {
-    const [notice, setNotice] = useState<SuccessNotice | null>(incoming);
-    const [seen, setSeen] = useState(incoming.id);
-    if (incoming.id !== seen) { setSeen(incoming.id); setNotice(incoming); }
-    return <SuccessToast notice={notice} onDismiss={id => setNotice(current => current?.id === id ? null : current)} />;
-}
-
-describe('SuccessToast component (issue #53)', () => {
-    const onDismiss = vi.fn();
-    const show = (id = 1, message = 'Успешно создано') => <SuccessToast notice={{ id, message }} onDismiss={onDismiss} />;
-    const region = () => screen.getByRole('status');
-    const toast = () => region().querySelector('[data-slot="success-toast"]');
-    const entering = ['animate-in', 'slide-in-from-top-[calc(100%+1rem)]', 'duration-300', 'ease-out'];
-    const leaving = ['animate-out', 'slide-out-to-top-[calc(100%+1rem)]', 'duration-200', 'ease-in', 'fill-mode-forwards'];
-    beforeEach(() => { vi.useFakeTimers(); });
-
-    it('R1 T-11 keeps an empty polite atomic live region before any notice', () => {
-        render(<SuccessToast notice={null} onDismiss={onDismiss} />);
-        const region = screen.getByRole('status');
-        expect(region.getAttribute('aria-live')).toBe('polite');
-        expect(region.getAttribute('aria-atomic')).toBe('true');
-        expect(announcement(region)).toBe('');
-    });
-    it('R1 T-11 puts the notice text into the existing region', () => {
-        const { rerender } = render(<SuccessToast notice={null} onDismiss={onDismiss} />);
-        const region = screen.getByRole('status');
-        rerender(show());
-        expect(screen.getByRole('status')).toBe(region);
-        expect(announcement(region)).toBe('Успешно создано');
-    });
-    it('T-02 T-11 announces the text politely with a decorative primary-colored check icon', () => {
-        render(show());
-        expect(announcement(region())).toBe('Успешно создано');
-        const icon = toast()?.querySelector('svg');
-        expect(icon?.getAttribute('aria-hidden')).toBe('true');
-        expect(classes(icon)).toContain('text-primary');
-        expect(classes(icon)).toContain('shrink-0');
-        expect(document.activeElement).toBe(document.body);
-    });
-    it('T-03 T-04 uses the dialog card surface, a column below sm and a row from sm with 16/10/8px spacing (class contract)', () => {
-        render(show());
-        const card = classes(toast());
-        for (const name of ['bg-card', 'text-card-foreground', 'rounded-3xl', 'border', 'shadow-xl',
-            'flex', 'flex-col', 'sm:flex-row', 'items-center', 'text-center', 'px-4', 'py-2.5', 'gap-2']) expect(card).toContain(name);
-        expect(card.filter(name => /(^|:)bg-(?!card$)/.test(name))).toEqual([]);
-    });
-    it('T-05 places the toast fixed at the top center above other layers within the viewport (class contract)', () => {
-        render(show());
-        for (const name of ['fixed', 'inset-x-0', 'top-4', 'z-50', 'flex', 'justify-center', 'pointer-events-none']) expect(classes(region())).toContain(name);
-        for (const name of ['pointer-events-auto', 'max-w-[calc(100vw-2rem)]', 'wrap-anywhere']) expect(classes(toast())).toContain(name);
-    });
-    it('T-06 T-07 T-09 slides in, stays for 3 seconds, slides out faster and then reports dismissal', () => {
-        render(show());
-        expect(classes(toast())).toEqual(expect.arrayContaining(entering));
-        act(() => { vi.advanceTimersByTime(2999); });
-        expect(classes(toast())).toEqual(expect.arrayContaining(entering));
-        expect(classes(toast())).not.toContain('animate-out');
-        act(() => { vi.advanceTimersByTime(1); });
-        expect(classes(toast())).toEqual(expect.arrayContaining(leaving));
-        expect(classes(toast())).not.toContain('animate-in');
-        act(() => { vi.advanceTimersByTime(199); });
-        expect(onDismiss).not.toHaveBeenCalled();
-        act(() => { vi.advanceTimersByTime(1); });
-        expect(onDismiss).toHaveBeenCalledTimes(1);
-    });
-    it('T-09 finishes on the exit animation end but ignores the enter animation end', () => {
-        render(show());
-        fireEvent.animationEnd(toast() as Element);
-        expect(classes(toast())).not.toContain('animate-out');
-        act(() => { vi.advanceTimersByTime(3000); });
-        fireEvent.animationEnd(toast() as Element);
-        expect(onDismiss).toHaveBeenCalledTimes(1);
-        act(() => { vi.advanceTimersByTime(1000); });
-        expect(onDismiss).toHaveBeenCalledTimes(1);
-    });
-    it('T-08 starts the exit immediately when clicked', () => {
-        render(show());
-        act(() => { vi.advanceTimersByTime(500); });
-        fireEvent.click(toast() as Element);
-        expect(classes(toast())).toEqual(expect.arrayContaining(leaving));
-        act(() => { vi.advanceTimersByTime(200); });
-        expect(onDismiss).toHaveBeenCalledTimes(1);
-    });
-    it('T-07 keeps its timer when the owner re-renders with a new callback for the same notice', () => {
-        const { rerender } = render(show());
-        act(() => { vi.advanceTimersByTime(2000); });
-        const next = vi.fn();
-        rerender(<SuccessToast notice={{ id: 1, message: 'Успешно создано' }} onDismiss={next} />);
-        act(() => { vi.advanceTimersByTime(1000); });
-        expect(classes(toast())).toContain('animate-out');
-        act(() => { vi.advanceTimersByTime(200); });
-        expect(next).toHaveBeenCalledTimes(1);
-        expect(onDismiss).not.toHaveBeenCalled();
-    });
-    it('R2 reports which notice was dismissed', () => {
-        render(show(7, 'Успешно сохранено'));
-        act(() => { vi.advanceTimersByTime(3000); });
-        act(() => { vi.advanceTimersByTime(200); });
-        expect(onDismiss).toHaveBeenCalledExactlyOnceWith(7);
-    });
-    it('R3 T-10 shows a notice arriving during the exit with the enter animation and keeps it in a stateful owner', () => {
-        const { rerender } = render(<StatefulOwner incoming={{ id: 1, message: 'Успешно сохранено' }} />);
-        act(() => { vi.advanceTimersByTime(3000); });
-        expect(classes(toast())).toContain('animate-out');
-        rerender(<StatefulOwner incoming={{ id: 2, message: 'Успешно удалено' }} />);
-        act(() => { vi.advanceTimersByTime(200); });
-        expect(announcement(region())).toBe('Успешно удалено');
-        expect(classes(toast())).toEqual(expect.arrayContaining(entering));
-        expect(classes(toast())).not.toContain('animate-out');
-        act(() => { vi.advanceTimersByTime(2799); });
-        expect(announcement(region())).toBe('Успешно удалено');
-    });
-    it('T-10 replaces the text and restarts the 3 second timer for a new notice', () => {
-        const { rerender } = render(show(1, 'Успешно сохранено'));
-        act(() => { vi.advanceTimersByTime(2000); });
-        rerender(show(2, 'Успешно удалено'));
-        expect(announcement(region())).toBe('Успешно удалено');
-        expect(classes(toast())).toEqual(expect.arrayContaining(entering));
-        act(() => { vi.advanceTimersByTime(2999); });
-        expect(classes(toast())).not.toContain('animate-out');
-        act(() => { vi.advanceTimersByTime(1); });
-        expect(classes(toast())).toContain('animate-out');
-        act(() => { vi.advanceTimersByTime(200); });
-        expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 });

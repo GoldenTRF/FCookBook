@@ -13,7 +13,7 @@ import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolba
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { RecipeListNoResults, recipeStateButtonClass } from '@/components/recipes/RecipeListStates';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
-import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
+import { Toasts } from '@/components/common/Toasts';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
@@ -48,7 +48,7 @@ function FavouritesView({ editor }: { editor: boolean }) {
     const categoryFilter = useListFilter(recipeService.listCategories, 'favourites-categories', profileId);
     // The list waits for the first category read too, so a stored filter never flashes unfiltered results.
     const loading = read.loading || !categoryFilter.options.settled;
-    const { recipes, container, heading, notify, fail, toast, errorToast, cardProps, detailProps, favouriteOf } = useRecipeListRoutes({
+    const { recipes, container, heading, notify, fail, toasts, cardProps, detailProps, favouriteOf } = useRecipeListRoutes({
         list, id, editor, items: readable, loading, onListChanged: () => setRevision(value => value + 1)
     });
     // favourites-ghost-card UI-014, UI-015: a ghost leaves at once and returns after a failed save, with the ♥ toasts.
@@ -133,8 +133,7 @@ function FavouritesView({ editor }: { editor: boolean }) {
 
     return <>
         <div ref={container}>{content}</div>
-        <SuccessToast {...toast} />
-        <ErrorToast {...errorToast} />
+        <Toasts {...toasts} />
     </>;
 }
 

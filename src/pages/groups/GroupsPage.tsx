@@ -9,7 +9,8 @@ import { GroupLoadError, GroupStateBlock, groupStateTitleClass } from '@/compone
 import { groupNotice, groupPath, groupRenameState } from '@/components/groups/group-navigation';
 import { samePath } from '@/components/recipes/create-recipe-navigation';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
-import { ErrorToast, SuccessToast, type SuccessNotice } from '@/components/recipes/SuccessToast';
+import { Toasts } from '@/components/common/Toasts';
+import { useToasts } from '@/components/common/useToasts';
 import { Skeleton } from '@/components/common/Skeleton';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -45,10 +46,10 @@ function GroupsList() {
         setLocal(current => ({ source, groups: change(current?.source === source ? current.groups : source) }));
     };
 
-    const [notice, setNotice] = useState<SuccessNotice | null>(null);
-    const [failure, setFailure] = useState<SuccessNotice | null>(null);
-    const notify = (message: string) => setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
-    const fail = (message: string) => setFailure(current => ({ id: (current?.id ?? 0) + 1, message }));
+    // One toast stack for the page's successes and failures (toasts.md UI-010).
+    const { show, toasts } = useToasts();
+    const notify = (message: string) => show(message, 'success');
+    const fail = (message: string) => show(message, 'error');
 
     // UI-033: a notice passed by the group page after a delete, consumed once like the created-recipe notice.
     const passed = groupNotice(location.state);
@@ -189,8 +190,7 @@ function GroupsList() {
             }} />
         <GroupDeleteDialog open={deleteOpen} name={deleting?.name ?? ''} onConfirm={confirmDelete} onClose={() => setDeleteOpen(false)}
             returnFocus={() => (deleting && document.getElementById(actionsId(deleting.id))) ?? heading.current} />
-        <SuccessToast notice={notice} onDismiss={id => setNotice(current => current?.id === id ? null : current)} />
-        <ErrorToast notice={failure} onDismiss={id => setFailure(current => current?.id === id ? null : current)} />
+        <Toasts {...toasts} />
     </>;
 }
 

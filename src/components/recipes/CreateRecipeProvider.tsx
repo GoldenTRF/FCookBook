@@ -2,6 +2,7 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { CreateRecipeContext } from '@/contexts/CreateRecipeContext';
+import type { ToastMessage } from '@/components/common/useToasts';
 import { useAuth } from '@/hooks/useAuth';
 import { RecipeEditor } from './RecipeEditor';
 import { createdRecipeState, isCreateRecipeRequest, samePath } from './create-recipe-navigation';
@@ -57,9 +58,10 @@ export function CreateRecipeProvider({ children }: { children: ReactNode }) {
     const persisted = () => startTransition(() => setCreatedRevision(value => value + 1));
     // React Router navigates in a transition; closing joins it, so the dialog leaves in the commit that shows My Recipes
     // with its notice (issue #53 R1 T-11). On My Recipes itself the entry is replaced rather than duplicated.
-    const saved = (notice?: string) => startTransition(() => {
+    const saved = (notice?: ToastMessage) => startTransition(() => {
         setOpenOn(null);
-        void navigate(myRecipesPath, { replace: location.pathname === myRecipesPath, state: createdRecipeState(notice ?? 'Успешно создано') });
+        const shown = notice ?? { message: 'Успешно создано', tone: 'success' };
+        void navigate(myRecipesPath, { replace: location.pathname === myRecipesPath, state: createdRecipeState(shown) });
     });
     return <CreateRecipeContext value={{ openCreateRecipe, createdRevision }}>
         {children}

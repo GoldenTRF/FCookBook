@@ -28,7 +28,11 @@ const page = (name = 'Пирог') => screen.findByRole('article', { name });
 const open = (path: string, auth = memberAuth()) => renderWithAuth(<AppRoutes />, auth, path);
 const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
 const iconOf = (item: Element) => classes(item.querySelector('svg')).find(name => name.startsWith('lucide-') && name !== 'lucide-icon');
-const statusTexts = () => screen.queryAllByRole('status').map(region => region.textContent ?? '');
+// Each status region's text; a toast region gives each stacked toast's text (toasts.md UI-010).
+const statusTexts = () => screen.queryAllByRole('status').flatMap(region => {
+    const toasts = Array.from(region.querySelectorAll('[data-slot$="-toast"]'), card => card.textContent ?? '');
+    return toasts.length > 0 ? toasts : [region.textContent ?? ''];
+});
 const publishFailed = 'Не удалось опубликовать рецепт. Попробуйте ещё раз.';
 // recipe-page-0-5-0 UI-054 renames «Отозвать» to «Скрыть» on the recipe page, with its toast and failure texts.
 const withdrawFailed = 'Не удалось скрыть рецепт. Попробуйте ещё раз.';

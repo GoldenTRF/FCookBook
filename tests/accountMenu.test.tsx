@@ -187,6 +187,8 @@ describe('signing out from the account menu (sidebar-desktop)', () => {
         request.reject(new Error('raw-secret-detail'));
         const alert = await screen.findByRole('alert');
         expect(alert.textContent).toBe('Не удалось выполнить действие. Попробуйте позже.');
+        // toasts.md UI-005, UI-026: the sign-out failure is an Error toast of the shared template.
+        expect(within(alert).getByRole('button', { name: 'Закрыть уведомление' })).toBeTruthy();
         await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(accountButton()));
         expect(document.body.textContent).not.toContain('raw-secret-detail');

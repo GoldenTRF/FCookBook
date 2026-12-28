@@ -218,7 +218,8 @@ describe('choosing on the page, saving and failure (UI-015, UI-030..UI-033)', ()
         await user.click(chipButton('Нравится: 12'));
         const alert = await screen.findByRole('alert');
         expect(alert.textContent).toContain('Не удалось сохранить реакцию');
-        expect(within(alert).queryByRole('button')).toBeNull();
+        // toasts.md UI-005, UI-006: the close button is the toast's only control.
+        expect(within(alert).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Закрыть уведомление']);
         expect(alert.closest('[data-slot="error-toast"]') ?? alert.getAttribute('data-slot')).toBeTruthy();
         expect(chipNames()).toEqual(['Нравится: 12', 'Люблю: 3']);
         expect(pressed('Люблю: 3')).toBe('true');

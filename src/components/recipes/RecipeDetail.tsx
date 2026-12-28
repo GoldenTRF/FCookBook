@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '@/hooks/useAuth';
 import { recipeService } from '@/services/recipes';
 import { getThumbUrl } from '@/services/recipe-images';
+import type { ToastMessage } from '@/components/common/useToasts';
 import type { Recipe, RecipeReaction, RecipeReactionSummary } from '@/types/recipes';
 import { RecipeLinks, TagGroup } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
@@ -40,7 +41,7 @@ interface RecipeDetailProps {
     /** A save was stored (also when the form was closed meanwhile). */
     onPersisted: () => void;
     /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
-    onSaved: (notice?: string) => void;
+    onSaved: (notice?: ToastMessage) => void;
     /** A publication change succeeded while the page was shown; `published` is the stored status (recipe-context-menu-v2 UI-024). */
     onPublished: (published: boolean) => void;
     /** The shown reactions for the read summary and the way to change them; owned by the list, so the card shows changes too. */

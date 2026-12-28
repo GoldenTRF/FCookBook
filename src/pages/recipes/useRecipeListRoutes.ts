@@ -6,7 +6,7 @@ import { isOpenedFrom, recipeEntryState, useLeaveRecipeEntry } from '@/component
 import type { RecipeListPlace } from '@/components/recipes/recipe-scope';
 import { useRecipeFavourites } from '@/components/recipes/useRecipeFavourites';
 import { useRecipeReactions } from '@/components/recipes/useRecipeReactions';
-import type { SuccessNotice } from '@/components/recipes/SuccessToast';
+import { useToasts, type ToastMessage, type ToastTone } from '@/components/common/useToasts';
 import type { RecipeListItem, RecipeReactionSummary } from '@/types/recipes';
 
 interface RecipeListRoutesOptions<T extends RecipeListItem> {
@@ -25,7 +25,7 @@ interface RecipeListRoutesOptions<T extends RecipeListItem> {
 /**
  * The list, recipe page and edit form of one list (`<path>`, `<path>/:id`, `<path>/:id/edit`; All Recipes, My Recipes and a
  * group page, issue #48 and #173): history-aware ways out, success notices, card focus on return and card publication
- * patches, the viewer's reaction changes (recipe-reactions UI-029..UI-033) and the error toast. The component that uses it renders all three routes, so its state survives the navigation that follows a success.
+ * patches, the viewer's reaction changes (recipe-reactions UI-029..UI-033) and the list's toast stack (toasts.md). The component that uses it renders all three routes, so its state survives the navigation that follows a success.
  */
 export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor, items, loading, onListChanged }: RecipeListRoutesOptions<T>) {
     const navigate = useNavigate();
@@ -36,11 +36,11 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     const patches = published.list === items ? published.byId : {};
     const recipes = (items ?? []).map(recipe => recipe.id in patches ? { ...recipe, is_published: patches[recipe.id] } : recipe);
     // To the list after create and delete, to the recipe page after an edit (recipe-page UI-010, UI-011; recipe-page-v2 UI-018, UI-019; issue #53 T-12).
-    const [notice, setNotice] = useState<SuccessNotice | null>(null);
-    const notify = (message: string) => setNotice(current => ({ id: (current?.id ?? 0) + 1, message }));
-    // One error toast per list: reaction failures here, and the caller's own failures through `fail`.
-    const [failure, setFailure] = useState<SuccessNotice | null>(null);
-    const fail = (message: string) => setFailure(current => ({ id: (current?.id ?? 0) + 1, message }));
+    // One toast stack per list (toasts.md UI-010): its successes, reaction failures here and the caller's own failures
+    // through `fail`; a toast disappears with the list.
+    const { show, toasts } = useToasts();
+    const notify = (message: string, tone: ToastTone = 'success') => show(message, tone);
+    const fail = (message: string) => show(message, 'error');
     // Reaction changes from the recipe page (and the picker) live here, so the card shows them too (recipe-reactions UI-030..UI-033).
     const reactionsOf = useRecipeReactions(items, () => fail('Не удалось сохранить реакцию'));
     // ♥ changes from the cards and the recipe page live here too, so both show them (favourites-page UI-025..UI-028). Every
@@ -52,15 +52,15 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     // the location to change and is set while rendering that change, so its text reaches the live region in the same
     // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
     // A browser reports Back as a later popstate, so a notice set together with the navigate call would come too early.
-    const [leaving, setLeaving] = useState<{ from: string; message: string } | null>(null);
+    const [leaving, setLeaving] = useState<{ from: string; notice: ToastMessage } | null>(null);
     if (leaving && leaving.from !== location.key) {
         setLeaving(null);
-        notify(leaving.message);
+        notify(leaving.notice.message, leaving.notice.tone);
     }
     // Shared by the page's own ways out, so a second one before the first lands is ignored (recipe-history.ts).
     const leave = useLeaveRecipeEntry();
-    const succeed = (message: string, origin: 'list' | 'page', path: string) => startTransition(() => {
-        if (leave(origin, path)) setLeaving({ from: location.key, message });
+    const succeed = (notice: ToastMessage, origin: 'list' | 'page', path: string) => startTransition(() => {
+        if (leave(origin, path)) setLeaving({ from: location.key, notice });
     });
     const container = useRef<HTMLDivElement | null>(null);
     const heading = useRef<HTMLHeadingElement | null>(null);
@@ -144,16 +144,14 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
         onBack: () => { leave('list', list.path); },
         onCloseEditor: () => { leave(editorOrigin, editorExit(recipeId)); },
         onPersisted: onListChanged,
-        onSaved: (message?: string) => succeed(message ?? 'Успешно сохранено', editorOrigin, editorExit(recipeId)),
+        onSaved: (notice?: ToastMessage) => succeed(notice ?? { message: 'Успешно сохранено', tone: 'success' }, editorOrigin, editorExit(recipeId)),
         // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
         onPublished: (value: boolean) => { patchPublished(recipeId, value); publishedNotice(value); },
         onDeleted: () => startTransition(() => {
             // The list re-reads once; the page reads by recipe id only, so the deleted recipe is never re-read.
             onListChanged();
-            succeed('Успешно удалено', 'list', list.path);
+            succeed({ message: 'Успешно удалено', tone: 'success' }, 'list', list.path);
         })
     });
-    const toast = { notice, onDismiss: (dismissed: number) => setNotice(current => current?.id === dismissed ? null : current) };
-    const errorToast = { notice: failure, onDismiss: (dismissed: number) => setFailure(current => current?.id === dismissed ? null : current) };
-    return { recipes, container, heading, notify, fail, toast, errorToast, cardProps, detailProps, favouriteOf };
+    return { recipes, container, heading, notify, fail, toasts, cardProps, detailProps, favouriteOf };
 }

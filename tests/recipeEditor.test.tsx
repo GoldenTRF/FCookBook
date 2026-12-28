@@ -80,6 +80,13 @@ async function expectListWithToast(message: string, path = '/my-recipes') {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getAllByRole('status').some(element => element.textContent === message)).toBe(true);
 }
+// toasts.md UI-026: an Info toast in the polite status region with the `info` icon in `--icon`.
+function expectInfoToast(message: string) {
+    const toast = document.querySelector('[data-slot="info-toast"]');
+    expect(toast?.textContent).toBe(message);
+    expect(toast?.closest('[role="status"][aria-live="polite"]')).not.toBeNull();
+    expect(toast?.querySelector('svg.lucide-info')?.getAttribute('class')).toContain('text-icon');
+}
 const precedes = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 async function chooseCategories(user: User, ...names: string[]) {
@@ -2114,6 +2121,7 @@ describe('recipe photo field', () => {
         await choosePhoto(user, photoFile());
         await user.click(screen.getByRole('button', { name: 'Создать' }));
         await expectListWithToast('Рецепт сохранён, но фото не загружено');
+        expectInfoToast('Рецепт сохранён, но фото не загружено');
         expect(document.body.textContent).not.toContain('Успешно создано');
         expect(document.body.textContent).not.toContain('private storage');
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1));
@@ -2126,6 +2134,7 @@ describe('recipe photo field', () => {
         await choosePhoto(user, photoFile());
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await expectListWithToast('Рецепт сохранён, но фото не загружено', `/recipes/${recipeId}`);
+        expectInfoToast('Рецепт сохранён, но фото не загружено');
         await waitFor(() => expect(service.getRecipe).toHaveBeenCalledTimes(2));
     });
 });
