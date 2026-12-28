@@ -1,33 +1,47 @@
 name: Staging migrations
 
+# Issue #215: a master push is verified once, by CI. This workflow deploys that exact revision only after
+# CI succeeded for a push to master in this repository. A manual run verifies its revision itself.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Only deployable runs join the shared staging lock, so a run for a failed CI cannot replace a pending deploy.
+# A workflow_run is deployable only for the current master tip (github.sha): an older green CI that finishes
+# late or is re-run is skipped, because the CI of the newer tip covers its migrations.
 concurrency:
-  group: fcookbook-staging-migrations
+  group: ${{ (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha)) && 'fcookbook-staging-migrations' || format('fcookbook-staging-migrations-skip-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   verify:
-    if: vars.STAGING_MIGRATIONS_ENABLED == 'true' && github.ref == 'refs/heads/master'
+    if: vars.STAGING_MIGRATIONS_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     uses: ./.github/workflows/verify.yml
     with:
       revision: ${{ github.sha }}
 
   deploy:
     needs: verify
+    # workflow_run: CI already verified head_sha (pushes always run every verification job) and head_sha is still the
+    # master tip. Manual: verify must succeed.
+    if: >-
+      ${{ !cancelled() && vars.STAGING_MIGRATIONS_ENABLED == 'true' && github.ref == 'refs/heads/master' && (
+      (github.event_name == 'workflow_dispatch' && needs.verify.result == 'success') ||
+      (github.event_name == 'workflow_run' && needs.verify.result == 'skipped' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - name: Checkout verified revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          # Under workflow_run, github.sha is the default-branch tip, not the verified revision.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -41,6 +55,7 @@ jobs:
         run: node scripts/deploy-staging-migrations.mjs | tee "$RUNNER_TEMP/staging-migration-manifest.json"
         env:
           STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+          STAGING_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Retain the staging migration manifest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

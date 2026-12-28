@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseDocument } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { interpolate, jobRuns, type ExpressionContext } from './workflowExpression';
 
 interface Step {
     id?: string;
@@ -35,8 +36,10 @@ function releaseWorkflow(): Workflow {
 }
 
 describe('release entry workflow', () => {
-    it('loads the publisher from the trusted event revision while preserving verified candidate files in the working directory', () => {
+    it('loads the publisher from the trusted workflow event SHA while preserving verified candidate files in the working directory', () => {
         const steps = releaseWorkflow().jobs?.publish?.steps ?? [];
+        // ADR 0005: controller code comes from github.sha, the revision the workflow definition was loaded from
+        // (the default-branch tip under workflow_run), never from the CI head_sha or the candidate.
         expect(steps.filter(step => step.uses?.startsWith('actions/checkout@'))).toEqual([
             expect.objectContaining({ with: { ref: '${{ needs.select.outputs.revision }}', 'persist-credentials': false } }),
             expect.objectContaining({ with: { ref: '${{ github.sha }}', path: '.release-controller', 'persist-credentials': false } })
@@ -46,22 +49,23 @@ describe('release entry workflow', () => {
         expect(command).not.toHaveProperty('working-directory');
     });
 
-    it('stays inactive until explicit cutover and verifies the selected exact SHA before any release action', () => {
+    it('runs after CI or on manual dispatch and verifies the selected exact SHA unless CI already verified it', () => {
         const release = releaseWorkflow();
-        expect(release.on).toEqual({ push: { branches: ['master'] }, workflow_dispatch: null });
+        expect(release.on).toEqual({ workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['master'] }, workflow_dispatch: null });
         expect(release.permissions).toEqual({ contents: 'read' });
-        expect(release.concurrency).toEqual({ group: 'release-${{ github.repository }}', 'cancel-in-progress': false });
-        expect(release.jobs?.select?.if).toBe("vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == 'refs/heads/master'");
+        expect(release.concurrency?.['cancel-in-progress']).toBe(false);
         expect(release.jobs?.select?.permissions).toEqual({ contents: 'read', issues: 'read', 'pull-requests': 'read' });
         expect(release.jobs?.select?.outputs).toEqual({ revision: '${{ steps.candidate.outputs.revision }}' });
-        expect(release.jobs?.verify).toEqual({
+        expect(release.jobs?.verify).toMatchObject({
             name: 'Verify release candidate',
             needs: 'select',
             permissions: { contents: 'read' },
             uses: './.github/workflows/verify.yml',
             with: { revision: '${{ needs.select.outputs.revision }}' }
         });
+        expect(release.jobs?.verify?.with).toEqual({ revision: '${{ needs.select.outputs.revision }}' });
         expect(release.jobs?.propose?.needs).toBe('publish');
+        expect(release.jobs?.propose?.if).toBeUndefined();
     });
 
     it('uses Release Please solely for proposals with an immutable pin and scoped repository token', () => {
@@ -103,10 +107,84 @@ describe('release entry workflow', () => {
             PRODUCTION_DB_URL: '${{ secrets.PRODUCTION_DB_URL }}'
         });
         const select = release.jobs?.select?.steps;
+        // The selector code runs from github.sha (same revision as this workflow, ADR 0005); the CI-verified
+        // head_sha is only the input revision it selects against.
         expect(select?.[0]).toMatchObject({ uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
             with: { ref: '${{ github.sha }}', 'persist-credentials': false } });
         expect(select?.find(step => step.id === 'candidate')).toMatchObject({
-            run: 'node scripts/release-publish.mjs select', env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', RELEASE_REVISION: '${{ github.sha }}' }
+            run: 'node scripts/release-publish.mjs select', env: { GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}', RELEASE_REVISION: '${{ github.event.workflow_run.head_sha || github.sha }}' }
         });
+    });
+});
+
+describe('release after CI', () => {
+    const repository = 'owner/fcookbook';
+    const verifiedSha = 'a'.repeat(40);
+    const candidateSha = 'c'.repeat(40);
+    const tipSha = 'b'.repeat(40);
+    function workflowRun(overrides: Record<string, unknown> = {}): ExpressionContext {
+        return {
+            vars: { RELEASE_AUTOMATION_ENABLED: 'true' },
+            github: {
+                event_name: 'workflow_run', ref: 'refs/heads/master', sha: tipSha, repository, run_id: '91',
+                event: { workflow_run: { conclusion: 'success', event: 'push', head_branch: 'master', head_sha: verifiedSha,
+                    head_repository: { full_name: repository }, ...overrides } }
+            }
+        };
+    }
+    function dispatch(ref = 'refs/heads/master'): ExpressionContext {
+        return { vars: { RELEASE_AUTOMATION_ENABLED: 'true' }, github: { event_name: 'workflow_dispatch', ref, sha: tipSha, repository, run_id: '92', event: {} } };
+    }
+    // Simulates select -> verify -> publish with the selected revision and the verification result.
+    function simulate(context: ExpressionContext, selected: string, verifyResult = 'success') {
+        const jobs = releaseWorkflow().jobs!;
+        const select = jobRuns(jobs.select?.if, {}, context);
+        const selectNeed = { result: select ? 'success' : 'skipped', outputs: { revision: select ? selected : '' } };
+        const verify = jobRuns(jobs.verify?.if, { select: selectNeed }, context);
+        const verifyNeed = { result: verify ? verifyResult : 'skipped' };
+        const publish = jobRuns(jobs.publish?.if, { select: selectNeed, verify: verifyNeed }, context);
+        return { select, verify, publish };
+    }
+
+    it('reuses the CI result when the selected revision is the verified head, including when no candidate is pending', () => {
+        expect(simulate(workflowRun(), verifiedSha)).toEqual({ select: true, verify: false, publish: true });
+    });
+
+    it('verifies a pending candidate whose merge SHA differs from the CI-verified head and publishes only after success', () => {
+        expect(simulate(workflowRun(), candidateSha)).toEqual({ select: true, verify: true, publish: true });
+        expect(simulate(workflowRun(), candidateSha, 'failure')).toEqual({ select: true, verify: true, publish: false });
+        expect(simulate(workflowRun(), candidateSha, 'cancelled')).toEqual({ select: true, verify: true, publish: false });
+        expect(simulate(workflowRun(), '', 'failure')).toEqual({ select: true, verify: true, publish: false });
+    });
+
+    it.each([
+        { scenario: 'failed CI', overrides: { conclusion: 'failure' } },
+        { scenario: 'cancelled CI', overrides: { conclusion: 'cancelled' } },
+        { scenario: 'PR CI', overrides: { event: 'pull_request' } },
+        { scenario: 'manual CI', overrides: { event: 'workflow_dispatch' } },
+        { scenario: 'another branch', overrides: { head_branch: 'feature' } },
+        { scenario: 'a fork branch named master', overrides: { head_repository: { full_name: 'attacker/fcookbook' } } }
+    ])('does nothing after $scenario', ({ overrides }) => {
+        expect(simulate(workflowRun(overrides), verifiedSha)).toEqual({ select: false, verify: false, publish: false });
+    });
+
+    it('stays inactive until release automation is enabled', () => {
+        for (const context of [workflowRun(), dispatch()]) {
+            (context.vars as Record<string, string>).RELEASE_AUTOMATION_ENABLED = 'false';
+            expect(simulate(context, verifiedSha)).toEqual({ select: false, verify: false, publish: false });
+        }
+    });
+
+    it('always verifies on manual master dispatch, which has no CI result to reuse', () => {
+        expect(simulate(dispatch(), tipSha)).toEqual({ select: true, verify: true, publish: true });
+        expect(simulate(dispatch(), tipSha, 'failure')).toEqual({ select: true, verify: true, publish: false });
+        expect(simulate(dispatch('refs/heads/feature'), tipSha)).toEqual({ select: false, verify: false, publish: false });
+    });
+
+    it('lets only eligible runs enter the release lock', () => {
+        const group = releaseWorkflow().concurrency!.group;
+        expect(interpolate(group, workflowRun())).toBe(`release-${repository}`);
+        expect(interpolate(group, dispatch())).toBe(`release-${repository}`);
+        expect(interpolate(group, workflowRun({ conclusion: 'failure' }))).toBe(`release-skip-${repository}-91`);
     });
 });

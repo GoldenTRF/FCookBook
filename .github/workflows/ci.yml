@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [master]
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
   workflow_dispatch:
@@ -18,34 +18,52 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  pr-title:
-    name: Conventional PR title
+  changes:
+    name: Detect changed paths
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      database: ${{ steps.classify.outputs.database }}
     steps:
-      - name: Checkout exact PR head
+      # github.sha is the PR merge commit this workflow was loaded from, so the classifier script matches the
+      # workflow. Full history lets the diff below compare PR base and PR head, not the merge commit.
+      - name: Checkout PR merge commit with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Validate PR title
+      - name: Classify changed paths
+        id: classify
         shell: bash
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node scripts/validate-pr-title.mjs
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # Both sides of a rename count. A git failure fails the job before any output is written.
+        run: |
+          changed=$(mktemp)
+          git diff --name-only --no-renames -z "$BASE_SHA...$HEAD_SHA" -- > "$changed"
+          node scripts/ci-changed-paths.mjs < "$changed" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify revision
+    needs: changes
+    # Change detection is skipped on pushes and manual runs; a failed detection on a PR skips verification and fails the run.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result == 'success') }}
     permissions:
       contents: read
     uses: ./.github/workflows/verify.yml
     with:
       revision: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      # Only PRs may narrow verification. Master pushes always verify everything; staging and release rely on it.
+      code: ${{ github.event_name != 'pull_request' || needs.changes.outputs.code == 'true' }}
+      database: ${{ github.event_name != 'pull_request' || needs.changes.outputs.database == 'true' }}

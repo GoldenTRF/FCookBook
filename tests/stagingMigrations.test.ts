@@ -39,7 +39,8 @@ esac
         const output = join(dir, 'outputs');
         const result = spawnSync(process.execPath, [script, ...(release ? ['release'] : [])], {
             cwd: dir,
-            env: { PATH: `${dir}:${process.env.PATH}`, STAGING_DB_URL: url, GITHUB_SHA: release ? 'f'.repeat(40) : sha, RELEASE_REVISION: sha, GITHUB_OUTPUT: output },
+            // GITHUB_SHA is the default-branch tip under workflow_run, not the verified revision (issue #215).
+            env: { PATH: `${dir}:${process.env.PATH}`, STAGING_DB_URL: url, GITHUB_SHA: 'f'.repeat(40), STAGING_REVISION: sha, RELEASE_REVISION: sha, GITHUB_OUTPUT: output },
             encoding: 'utf8',
             timeout: 5000
         });
@@ -103,7 +104,7 @@ exit ${exitCode}
         }
     });
 
-    it('gates deploy on opt-in master verification and limits its secret to the deploy step', () => {
+    it('deploys only the exact revision of a successful master CI push, or a freshly verified manual run, with one secret step', () => {
         const path = '.github/workflows/staging-migrations.yml';
         const parsed = parseDocument(existsSync(path) ? readFileSync(path, 'utf8') : '');
         expect(parsed.errors).toEqual([]);
@@ -111,14 +112,14 @@ exit ${exitCode}
         const setupNode = verify.getIn(['jobs', 'verify', 'steps', 2, 'uses']);
         expect(setupNode).toMatch(/^actions\/setup-node@[a-f0-9]{40}$/);
         const actual = parsed.toJS();
+        const verifiedRevision = '${{ github.event.workflow_run.head_sha || github.sha }}';
         expect(actual, 'staging migration workflow exists').toMatchObject({
             name: 'Staging migrations',
-            on: { push: { branches: ['master'] }, workflow_dispatch: null },
+            on: { workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['master'] }, workflow_dispatch: null },
             permissions: { contents: 'read' },
-            concurrency: { group: 'fcookbook-staging-migrations', 'cancel-in-progress': false },
+            concurrency: { 'cancel-in-progress': false },
             jobs: {
                 verify: {
-                    if: "vars.STAGING_MIGRATIONS_ENABLED == 'true' && github.ref == 'refs/heads/master'",
                     uses: './.github/workflows/verify.yml',
                     with: { revision: '${{ github.sha }}' }
                 },
@@ -126,18 +127,21 @@ exit ${exitCode}
                     needs: 'verify',
                     steps: [
                         { uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
-                            with: { ref: '${{ github.sha }}', 'persist-credentials': false } },
+                            with: { ref: verifiedRevision, 'persist-credentials': false } },
                         { uses: setupNode, with: { 'node-version-file': '.nvmrc' } },
                         { run: 'npx --yes supabase@3.5.0 --version' },
-                        { run: expect.stringContaining('node scripts/deploy-staging-migrations.mjs'), env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}' } },
+                        { run: expect.stringContaining('node scripts/deploy-staging-migrations.mjs'),
+                            env: { STAGING_DB_URL: '${{ secrets.STAGING_DB_URL }}', STAGING_REVISION: verifiedRevision } },
                         { name: 'Retain the staging migration manifest' }
                     ]
                 }
             }
         });
-        expect(Object.keys(actual.on)).toEqual(['push', 'workflow_dispatch']);
+        expect(actual.jobs.verify.with).toEqual({ revision: '${{ github.sha }}' });
+        expect(Object.keys(actual.on)).toEqual(['workflow_run', 'workflow_dispatch']);
         expect(JSON.stringify(actual).match(/secrets\.[A-Z_]+/g)).toEqual(['secrets.STAGING_DB_URL']);
         expect(actual.jobs.deploy.steps.slice(0, 3).every((step: {env?: unknown}) => step.env === undefined)).toBe(true);
+        expect(actual.jobs.deploy['continue-on-error']).toBeUndefined();
     });
 
     it('previews then applies staging migrations and reports the checked-out manifest without child output', () => {

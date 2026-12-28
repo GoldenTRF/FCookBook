@@ -164,8 +164,8 @@ Writes go through SECURITY DEFINER RPCs with an empty `search_path`. These RPCs 
 
 ## Delivery
 
-- **CI** (`ci.yml`, which calls the reusable `verify.yml`): checks the PR title against Conventional Commits. It then runs a locked install, lint, tests and build, using placeholder Vite values, Node from `.nvmrc` and read-only permissions. It also runs secret-free PostgreSQL checks in one disposable container: `tests/supabase-baseline/auth-profiles.integration.mjs` (including signup seeding of recipe groups), `tests/recipes-db/run.mjs`, `tests/recipes-db/run-groups.mjs`, `tests/recipes-db/run-images.mjs` (recipe photo storage policies, ADR 0015), `tests/recipes-db/run-publication.mjs` (published and private recipes, ADR 0016) and `tests/recipes-db/run-group-management.mjs` (group management, ADR 0014). The other suites (`tests/supabase-recovery`, `tests/update-notification-db`) are run by the owner separately in disposable containers.
-- **Release** (`release.yml`): Release Please proposes PRs with the version and changelog. `scripts/release-publish.mjs` publishes only the exact verified candidate SHA and keeps the build artifact ([ADR 0005](decisions/0005-exact-candidate-publication.md)).
+- **CI** (`ci.yml`, which calls the reusable `verify.yml`; issue #215): on PRs a `changes` job (`scripts/ci-changed-paths.mjs`) classifies the changed paths. `verify.yml` runs a locked install, lint, tests and build, using placeholder Vite values, Node from `.nvmrc` and read-only permissions, then secret-free PostgreSQL checks in one disposable container through `tests/recipes-db/run-all.mjs` (the suite list lives in the repository, so each revision runs its own list). PRs that change only the docs-only allowlist skip both jobs, and PRs without database paths skip the database job; a skipped job keeps its check name. Pushes to `master` always run everything. The PR title is checked by the separate `pr-title.yml` (also on `edited`). The allowlists are in [release-process.md](release-process.md). The other suites (`tests/supabase-recovery`, `tests/update-notification-db`) are run by the owner separately in disposable containers.
+- **Release** (`release.yml`, started by `workflow_run` of a successful CI push run on `master`): reuses that CI result when the candidate SHA equals the verified `head_sha` and verifies any other candidate first. Release Please proposes PRs with the version and changelog. `scripts/release-publish.mjs` publishes only the exact verified candidate SHA and keeps the build artifact ([ADR 0005](decisions/0005-exact-candidate-publication.md)).
 - **Deploy** (`deploy.yml`, called by the release workflow or run manually as a retry):
   1. Resolves the published tag.
   2. Applies pending SQL on staging.
@@ -173,7 +173,7 @@ Writes go through SECURITY DEFINER RPCs with an empty `search_path`. These RPCs 
   4. Deploys the retained artifact with Wrangler and checks `/version.json`.
 
   Both repository variables `STAGING_MIGRATIONS_ENABLED` and `PRODUCTION_MIGRATION_APPLY_ENABLED` must be `true`. Otherwise the staging job fails, and the release deployment stops before the frontend is deployed. Enabling production SQL is a separate owner action, and its hosted activation is pending.
-- **Staging migrations** (`staging-migrations.yml`): applies migrations to staging on each push to `master`, when the repository variable `STAGING_MIGRATIONS_ENABLED` is `true`.
+- **Staging migrations** (`staging-migrations.yml`): applies migrations to staging after a successful CI run for a push to `master` (`workflow_run`, exact `head_sha`, no second verification), when the repository variable `STAGING_MIGRATIONS_ENABLED` is `true`.
 - **Environments:**
   - Supabase: production project `yzjuwjcurtxiqhfdmfsk`, staging project `ysncsphnwaizkeilvcvp`.
   - Cloudflare: Worker `fcookbook`, on its `workers.dev` address, with SPA fallback.
