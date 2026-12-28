@@ -31,6 +31,7 @@ Almost all of a run's time is model time: every turn re-reads the whole context.
 1. **Components first**, once per component set: `figma_search_components`, then `figma_get_component` on the set. Set descriptions already carry much of the spec; reuse them instead of re-deriving the component from every frame that uses it.
 2. **Frames:** for each frame record its composition (which components, in what order and layout). For further states of the same layout (loading, empty, error, menu open, other breakpoint), record only the delta from the base frame.
 3. **Dark variants:** check that every colour is bound to a semantic token that has a dark value; do not repeat the full pass. An unbound colour is UNMAPPED.
+4. **Repeated pages:** when the brief names an accepted page that the new design repeats, list the spec IDs in force that apply unchanged under `Inherits:` and read only the frames of the differences (`figma-design`, Repeated pages). New requirements describe only what differs; an inherited ID that the new page changes is listed under `Supersedes:` for this page, not repeated. A difference given as a copy table in the section caption is a requirement like any frame.
 
 ## Extract (checklist for the base frame of each layout, mobile and desktop separately)
 
@@ -71,6 +72,7 @@ Date: <YYYY-MM-DD>
 Task: <issue or task reference>
 Source: Figma Desktop Bridge. File: <name>. Frames: <names and node ids>. Version/last modified: <value or unknown>
 Supersedes: <spec and IDs, or "nothing">
+Inherits: <accepted spec and the IDs in force that apply unchanged, or "nothing">
 
 ## Scope
 What screens and states this spec covers. What it explicitly does not cover.

@@ -85,6 +85,18 @@ The design is the input for `ui-spec-analyst` (`figma-ui-spec` skill). Anything 
 - open overlays: menus, dialogs, sheets, with their trigger visible;
 - the navigation a control leads to, as a short annotation (`figma_set_annotations`) when it is not obvious.
 
+### Repeated pages: draw only the differences
+
+When a new page or state repeats an accepted design (for example «Избранное» repeats «Мои рецепты»), the brief names the accepted section and its frames reused unchanged. The list above then applies only to what is new:
+
+- Draw only the differences: a changed or new component, a new state, a new element. A new component gets one board of its states, not page copies showing it.
+- Show each difference once, in context, on the device where it is decided (usually Desktop and Mobile). Add Tablet only when the difference changes the tablet layout.
+- Dark: only for a new component or colour role that the `Colors — Dark` tokens do not already cover; one dark board of it, never dark copies of unchanged pages.
+- Copy that differs (title, empty and error texts, toast text) goes into a table in the section caption («Отличия от <section>»), not into extra frames.
+- A new list page starts from an instance of the `Recipe List Page` template (`Design System`, section `Recipe Lists — 0.5.0`): set its properties and put the content (grid, skeleton, `State Block`) in its slot instead of copying a screen.
+- A full set of frames (every device, theme and data state) is drawn only for a new page layout, a new navigation or shell pattern, or a new breakpoint behaviour. When in doubt, ask in your first message.
+- Accepted sections are never rebuilt or replaced: frozen UI specs point to their node ids.
+
 ## Working efficiently
 
 - Read before writing, but no full dumps: `figma_get_design_system_summary`, `figma_search_components` with a query, `figma_get_variables` with `format: "filtered"` and a name pattern.
@@ -105,6 +117,7 @@ Frames: <name - node id>, ...
 Components: reused <names>; new <names, where, why>
 Gaps: <GAP notes with location>; missing tokens: <names>
 Checks: adherence <score>/<errors>, WCAG <critical>/<warnings> per root frame
+Reused unchanged: <accepted section and frames, for repeated pages>
 Not drawn: <states or themes and why>
 Questions for the owner: <with a proposed default each>
 ```
