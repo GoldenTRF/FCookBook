@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Compass, Heart, SearchX } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { GroupLoadError, GroupStateBlock, groupStateTitleClass } from '@/components/groups/GroupStateBlock';
 import { Skeleton } from '@/components/common/Skeleton';
 import { formatRecipeCount } from '@/components/recipes/formatRecipeCount';
+import { FavouriteGhostCard } from '@/components/recipes/FavouriteGhostCard';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { recipeCardFavouriteId } from '@/components/recipes/recipe-card-ids';
 import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
@@ -18,7 +19,8 @@ import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import { recipeService } from '@/services/recipes';
 import { useListFilter } from '@/pages/recipes/useListFilter';
 import { useRecipeListRoutes } from '@/pages/recipes/useRecipeListRoutes';
-import type { FavoriteRecipeListItem } from '@/types/recipes';
+import { useGhostRemoval } from './useGhostRemoval';
+import type { AvailableFavoriteRecipe, FavoriteListEntry } from '@/types/recipes';
 
 const list = { path: '/favourites', title: 'Избранное' };
 
@@ -38,40 +40,58 @@ function FavouritesView({ editor }: { editor: boolean }) {
     // Read once on mount and on «Повторить» (UI-037); a ♥ change never re-reads (UI-020..UI-022). Edits and deletes re-read
     // like the other lists (UI-017, UI-031).
     const [revision, setRevision] = useState(0);
-    const read = useRecipeRead<FavoriteRecipeListItem[]>(recipeService.listFavoriteRecipes, revision);
+    const read = useRecipeRead<FavoriteListEntry[]>(recipeService.listFavoriteEntries, revision);
+    // One array per read: the list routes keep their card patches per read identity.
+    const readable = useMemo(() => read.value?.filter((entry): entry is AvailableFavoriteRecipe => !entry.is_unavailable), [read.value]);
     // UI-012: stored per user under its own name.
     const categoryFilter = useListFilter(recipeService.listCategories, 'favourites-categories', profileId);
     // The list waits for the first category read too, so a stored filter never flashes unfiltered results.
     const loading = read.loading || !categoryFilter.options.settled;
-    const { recipes, container, heading, toast, errorToast, cardProps, detailProps, favouriteOf } = useRecipeListRoutes({
-        list, id, editor, items: read.value, loading, onListChanged: () => setRevision(value => value + 1)
+    const { recipes, container, heading, notify, fail, toast, errorToast, cardProps, detailProps, favouriteOf } = useRecipeListRoutes({
+        list, id, editor, items: readable, loading, onListChanged: () => setRevision(value => value + 1)
     });
+    // favourites-ghost-card UI-014, UI-015: a ghost leaves at once and returns after a failed save, with the ♥ toasts.
+    const ghosts = useGhostRemoval({ onRemoved: () => notify('Рецепт убран из «Избранного»'), onFailed: () => fail('Не удалось обновить «Избранное»') });
     // UI-020, UI-022, UI-032: a recipe the viewer turned off (saving or saved) leaves the list at once; a failed save turns it
-    // on again, so it returns to its place.
-    const favourites = recipes.filter(recipe => favouriteOf(recipe.id, recipe.is_favorite).on);
-    const shown = filterBySelectedIds(favourites, categoryFilter.selectedIds, recipe => recipe.categories.map(({ id: categoryId }) => categoryId));
+    // on again, so it returns to its place. The merged read gives the order of readable cards and ghosts (ghost UI-001).
+    const readableById = new Map(recipes.map(recipe => [recipe.id, recipe]));
+    const favourites = (read.value ?? []).flatMap((entry): FavoriteListEntry[] => {
+        if (entry.is_unavailable) return ghosts.isRemoved(entry.id) ? [] : [entry];
+        const recipe = readableById.get(entry.id);
+        return recipe && favouriteOf(recipe.id, recipe.is_favorite).on ? [recipe] : [];
+    });
+    // Ghost UI-002: a ghost matches by the dish types of its snapshot.
+    const shown = filterBySelectedIds(favourites, categoryFilter.selectedIds, entry => entry.categories.map(({ id: categoryId }) => categoryId));
+    const shownReadable = shown.filter((entry): entry is AvailableFavoriteRecipe => !entry.is_unavailable);
 
     // UI-023: when the ♥ of a leaving card had focus, the ♥ of the card that took its place, else of the one before it, else
-    // the H1 takes it once the card is gone.
-    const focusAfterRemoval = useRef<{ removed: string; candidates: string[] } | null>(null);
+    // the H1 takes it once the card is gone. Ghost UI-016: after a ghost's removal, the first control of those cards.
+    const focusAfterRemoval = useRef<{ removed: string; candidates: string[]; target: (recipeId: string) => HTMLElement | null } | null>(null);
     useEffect(() => {
         const pending = focusAfterRemoval.current;
         if (!pending) return;
         focusAfterRemoval.current = null;
         if (document.getElementById(recipeCardFavouriteId(pending.removed))) return;
-        const next = pending.candidates.map(candidate => document.getElementById(recipeCardFavouriteId(candidate))).find(element => element);
+        const next = pending.candidates.map(pending.target).find(element => element);
         (next ?? heading.current)?.focus();
     });
-    function favouriteFor(recipe: FavoriteRecipeListItem) {
+    const neighbours = (recipeId: string) => {
+        const index = shown.findIndex(({ id: shownId }) => shownId === recipeId);
+        return [shown[index + 1], shown[index - 1]].flatMap(card => card ? [card.id] : []);
+    };
+    function favouriteFor(recipe: AvailableFavoriteRecipe) {
         // UI-021: the removal's success toast comes from the shared ♥ (favourites-page-v2 UI-002).
         const favourite = favouriteOf(recipe.id, recipe.is_favorite);
         return { on: favourite.on, toggle: () => {
             if (document.activeElement?.id === recipeCardFavouriteId(recipe.id)) {
-                const index = shown.findIndex(({ id: shownId }) => shownId === recipe.id);
-                focusAfterRemoval.current = { removed: recipe.id, candidates: [shown[index + 1], shown[index - 1]].flatMap(card => card ? [card.id] : []) };
+                focusAfterRemoval.current = { removed: recipe.id, candidates: neighbours(recipe.id), target: favouriteHeart };
             }
             favourite.toggle();
         } };
+    }
+    function removeGhost(recipeId: string) {
+        focusAfterRemoval.current = { removed: recipeId, candidates: neighbours(recipeId), target: firstCardControl };
+        ghosts.remove(recipeId);
     }
 
     let content: ReactNode;
@@ -89,8 +109,11 @@ function FavouritesView({ editor }: { editor: boolean }) {
             body = <EmptyFavourites />;
         } else {
             description = <p className="text-sm text-muted-foreground">{formatRecipeCount(favourites.length)}</p>;
-            body = shown.length === 0 ? <NoResults onReset={categoryFilter.clear} /> : <RecipeCardGrid>
-                {shown.map(recipe => <RecipeCard key={recipe.id} recipe={recipe} {...cardProps(recipe, shown)} favourite={favouriteFor(recipe)} />)}
+            // Ghost UI-009: a ghost is taller by its button; the cards of a row keep their own height.
+            body = shown.length === 0 ? <NoResults onReset={categoryFilter.clear} /> : <RecipeCardGrid className="items-start">
+                {shown.map(entry => entry.is_unavailable
+                    ? <FavouriteGhostCard key={entry.id} recipe={entry} onRemove={() => removeGhost(entry.id)} />
+                    : <RecipeCard key={entry.id} recipe={entry} {...cardProps(entry, shownReadable)} favourite={favouriteFor(entry)} />)}
             </RecipeCardGrid>;
         }
         content = <section className="flex flex-col gap-4 lg:gap-6">
@@ -113,6 +136,11 @@ function FavouritesView({ editor }: { editor: boolean }) {
         <ErrorToast {...errorToast} />
     </>;
 }
+
+const favouriteHeart = (recipeId: string) => document.getElementById(recipeCardFavouriteId(recipeId));
+// The first focusable element of a card in DOM order: the link of a normal card, the ♥ of a ghost (ghost UI-016).
+const firstCardControl = (recipeId: string) => favouriteHeart(recipeId)?.closest('[data-slot="recipe-card"]')
+    ?.querySelector<HTMLElement>('a[href], button:not(:disabled)') ?? null;
 
 // UI-034: the card skeletons announce the loading state once.
 function CardsSkeleton() {

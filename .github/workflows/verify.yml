@@ -101,6 +101,7 @@ jobs:
               node tests/recipes-db/run-reactions.mjs --container "$container"
               node tests/recipes-db/run-group-colors.mjs --container "$container"
               node tests/recipes-db/run-favorites.mjs --container "$container"
+              node tests/recipes-db/run-favourite-ghosts.mjs --container "$container"
               exit 0
             fi
             sleep 1

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { AlertDialog } from 'radix-ui';
 import { Button } from '@/components/ui/button';
+import { recipeConfirmButtonsClass, recipeConfirmContentClass, recipeConfirmDestructiveClass, recipeConfirmOverlayClass } from './recipe-dialog';
 import { recipeService } from '@/services/recipes';
 import type { RecipeImagePaths } from '@/types/recipes';
 
@@ -37,17 +38,17 @@ export function RecipeDeleteDialog({ recipe, open, onOpenChange, onDeleted, retu
         finally { pending.current = false; if (active.current) setBusy(false); }
     }
     return <AlertDialog.Root open={open} onOpenChange={next => { if (!busy) { onOpenChange(next); setError(false); } }}>
-        <AlertDialog.Portal><AlertDialog.Overlay data-slot="recipe-delete-overlay" className="fixed inset-0 z-50 bg-overlay" />
+        <AlertDialog.Portal><AlertDialog.Overlay data-slot="recipe-delete-overlay" className={recipeConfirmOverlayClass} />
             <AlertDialog.Content onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}
-                className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100svh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg bg-popover p-6 text-popover-foreground shadow-(--shadow-menu) md:w-[440px]">
+                className={recipeConfirmContentClass}>
                 <AlertDialog.Title className="text-lg font-semibold break-words text-popover-foreground">Удалить «{recipe.title}»?</AlertDialog.Title>
                 <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">Рецепт будет удалён, вы уверены?</AlertDialog.Description>
                 {error && <p role="alert" className="mt-4 text-sm text-destructive">Не удалось удалить рецепт. Попробуйте ещё раз.</p>}
                 {/* UI-056: «Удалить» above «Отмена» below 768px, «Отмена» then «Удалить» at the right from 768px. */}
-                <div className="mt-6 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+                <div className={recipeConfirmButtonsClass}>
                     <AlertDialog.Cancel asChild><Button variant="outline" disabled={busy} className="w-full md:w-auto">Отмена</Button></AlertDialog.Cancel>
                     <Button disabled={busy} onClick={() => void remove()}
-                        className="w-full bg-destructive text-primary-foreground hover:bg-destructive-hover md:w-auto">Удалить</Button>
+                        className={recipeConfirmDestructiveClass}>Удалить</Button>
                 </div>
                 {busy && <p role="status" className="mt-4 text-sm">Удаление…</p>}
             </AlertDialog.Content>

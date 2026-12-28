@@ -9,9 +9,10 @@ function draft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
 const groupA = '40000000-0000-4000-8000-00000000000a';
 const groupB = '40000000-0000-4000-8000-00000000000b';
 
-const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
+import { clearRecipeImageUrlCache } from '../src/services/recipe-images';
 // get_recipe always returns favorited_at (issue #158); a recipe fixture reads as not liked unless it sets the key.
 const asDetail = (recipe: object) => ({ favorited_at: null, ...recipe });
 
@@ -651,4 +652,107 @@ describe('recipe favourites (issue #158)', () => {
         const { recipe_category_memberships: memberships, ...item } = favoriteRow;
         return { ...item, id, categories: memberships, thumb_url: null, is_favorite: true };
     }
+});
+
+describe('unavailable favourites (issue #202, ADR 0024)', () => {
+    const bucket = { remove: vi.fn(), createSignedUrls: vi.fn() };
+    const readableRow = (id: string, favorited_at: string) => ({ id, title: 'Пирог', description: '', created_by: 'member-1',
+        created_at: '', updated_at: '', is_published: true, image_thumb_path: null, image_full_path: null,
+        recipe_category_memberships: [], ...noFacts, ...noReactions, favorited_at });
+    const ghostPath = 'snapshots/ghost-1/thumb.webp';
+    const ghostRow = (id: string, favorited_at: string, overrides: Record<string, unknown> = {}) => ({
+        id, title: 'Суп', cooking_time_minutes: 30, servings: 2, difficulty: 'easy', ingredient_count: 3,
+        categories: [categories[1]], creator_name: 'anna', image_thumb_path: null, favorited_at, is_unavailable: true, ...overrides
+    });
+    const expectedReadable = (id: string, favorited_at: string) => ({ id, title: 'Пирог', description: '', created_by: 'member-1',
+        created_at: '', updated_at: '', is_published: true, image_thumb_path: null, image_full_path: null, ...noFacts, ...noReactions,
+        favorited_at, categories: [], thumb_url: null, is_favorite: true, is_unavailable: false });
+    function backend(readableRows: unknown[], ghosts: { data: unknown; error: unknown }) {
+        const query = queryPages([page(readableRows)]);
+        sdk.rpc.mockResolvedValue(ghosts);
+        return query;
+    }
+    beforeEach(() => {
+        clearRecipeImageUrlCache();
+        sdk.storage.from.mockReturnValue(bucket);
+        bucket.remove.mockResolvedValue({ data: [], error: null });
+        bucket.createSignedUrls.mockImplementation((paths: string[]) => Promise.resolve({
+            data: paths.map(path => ({ path, signedUrl: `https://storage.test/${path}`, error: null })), error: null
+        }));
+    });
+
+    it('merges readable favourites and ghosts by like date, newest first, ties by id, with signed ghost photos', async () => {
+        backend([readableRow('r-1', '2026-12-05T12:00:00+00:00'), readableRow('r-2', '2026-12-01T08:00:00+00:00')], {
+            data: [ghostRow('ghost-1', '2026-12-03T10:00:00+00:00', { image_thumb_path: ghostPath }),
+                ghostRow('a-ghost', '2026-12-01T08:00:00+00:00')], error: null
+        });
+        expect(await recipeService.listFavoriteEntries()).toEqual([
+            expectedReadable('r-1', '2026-12-05T12:00:00+00:00'),
+            { ...ghostRow('ghost-1', '2026-12-03T10:00:00+00:00', { image_thumb_path: ghostPath }), thumb_url: `https://storage.test/${ghostPath}` },
+            { ...ghostRow('a-ghost', '2026-12-01T08:00:00+00:00'), thumb_url: null },
+            expectedReadable('r-2', '2026-12-01T08:00:00+00:00')
+        ]);
+        expect(sdk.rpc.mock.calls).toEqual([['list_unavailable_favourites']]);
+        expect(bucket.createSignedUrls).toHaveBeenCalledWith([ghostPath], 3600);
+    });
+    it('keeps a recipe present in both reads once, as the readable entry', async () => {
+        backend([readableRow('r-1', '2026-12-05T12:00:00+00:00')], { data: [ghostRow('r-1', '2026-12-05T12:00:00+00:00')], error: null });
+        expect(await recipeService.listFavoriteEntries()).toEqual([expectedReadable('r-1', '2026-12-05T12:00:00+00:00')]);
+    });
+    it('returns an empty list when both reads are empty', async () => {
+        backend([], { data: [], error: null });
+        expect(await recipeService.listFavoriteEntries()).toEqual([]);
+    });
+    it('keeps a ghost without a URL when signing fails', async () => {
+        bucket.createSignedUrls.mockRejectedValue(new Error('offline'));
+        backend([], { data: [ghostRow('ghost-1', '2026-12-03T10:00:00+00:00', { image_thumb_path: ghostPath })], error: null });
+        expect((await recipeService.listFavoriteEntries())[0]).toMatchObject({ id: 'ghost-1', image_thumb_path: ghostPath, thumb_url: null });
+    });
+    it('rejects with the ghost read error or a failed readable read', async () => {
+        const error = { code: '42501', message: 'Recipe favorite denied' };
+        backend([], { data: null, error });
+        await expect(recipeService.listFavoriteEntries()).rejects.toBe(error);
+        queryPages([{ data: null, count: 1, error: new Error('network') }]);
+        sdk.rpc.mockResolvedValue({ data: [], error: null });
+        await expect(recipeService.listFavoriteEntries()).rejects.toThrow('network');
+    });
+    it.each([
+        ['a non-array result', null],
+        ['a missing marker', [ghostRow('g', '2026-12-03T10:00:00+00:00', { is_unavailable: undefined })]],
+        ['a false marker', [ghostRow('g', '2026-12-03T10:00:00+00:00', { is_unavailable: false })]],
+        ['an empty id', [ghostRow('', '2026-12-03T10:00:00+00:00')]],
+        ['a numeric title', [ghostRow('g', '2026-12-03T10:00:00+00:00', { title: 1 })]],
+        ['a missing like date', [ghostRow('g', '2026-12-03T10:00:00+00:00', { favorited_at: null })]],
+        ['malformed categories', [ghostRow('g', '2026-12-03T10:00:00+00:00', { categories: [{ id: 'salad' }] })]],
+        ['a numeric creator', [ghostRow('g', '2026-12-03T10:00:00+00:00', { creator_name: 7 })]],
+        ['an empty photo path', [ghostRow('g', '2026-12-03T10:00:00+00:00', { image_thumb_path: '' })]],
+        ['an unknown difficulty', [ghostRow('g', '2026-12-03T10:00:00+00:00', { difficulty: 'extreme' })]],
+        ['a negative ingredient count', [ghostRow('g', '2026-12-03T10:00:00+00:00', { ingredient_count: -1 })]]
+    ])('rejects a ghost read with %s', async (_label, data) => {
+        backend([], { data, error: null });
+        await expect(recipeService.listFavoriteEntries()).rejects.toThrow(/malformed/);
+    });
+
+    it('removes a ghost and the photo of its deleted snapshot, best effort', async () => {
+        sdk.rpc.mockResolvedValue({ data: ghostPath, error: null });
+        await expect(recipeService.removeUnavailableFavorite('ghost-1')).resolves.toBeUndefined();
+        expect(sdk.rpc.mock.calls).toEqual([['remove_unavailable_favourite', { p_recipe_id: 'ghost-1' }]]);
+        expect(bucket.remove).toHaveBeenCalledWith([ghostPath]);
+        bucket.remove.mockRejectedValue(new Error('offline'));
+        await expect(recipeService.removeUnavailableFavorite('ghost-1')).resolves.toBeUndefined();
+    });
+    it('removes a ghost without touching storage when the snapshot stays or had no photo', async () => {
+        sdk.rpc.mockResolvedValue({ data: null, error: null });
+        await expect(recipeService.removeUnavailableFavorite('ghost-1')).resolves.toBeUndefined();
+        expect(bucket.remove).not.toHaveBeenCalled();
+    });
+    it('rejects a ghost removal on an empty id, a backend error or a malformed result', async () => {
+        await expect(recipeService.removeUnavailableFavorite('')).rejects.toThrow('Recipe is required');
+        expect(sdk.rpc).not.toHaveBeenCalled();
+        const error = { code: '42501', message: 'Recipe favorite denied' };
+        sdk.rpc.mockResolvedValue({ data: null, error });
+        await expect(recipeService.removeUnavailableFavorite('ghost-1')).rejects.toBe(error);
+        sdk.rpc.mockResolvedValue({ data: 1, error: null });
+        await expect(recipeService.removeUnavailableFavorite('ghost-1')).rejects.toThrow('Unavailable favorite removal was not confirmed');
+    });
 });

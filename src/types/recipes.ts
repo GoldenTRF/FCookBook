@@ -52,6 +52,34 @@ export interface FavoriteRecipeListItem extends RecipeListItem {
     /** When the current user added the recipe to «Избранное» (ISO timestamp); the list is ordered by it, newest first. */
     favorited_at: string;
 }
+/**
+ * A ghost of «Избранное» (issue #202, ADR 0024): a recipe the current user liked that was hidden or deleted and that the
+ * user can no longer read. The card fields are the snapshot taken when it became unavailable and keep the names of
+ * `RecipeListItem`, so the card renders from either entry. It has no link, ⋯ menu, reactions or publication state.
+ */
+export interface UnavailableFavoriteRecipe extends RecipeCardFacts {
+    /** The id of the (hidden or deleted) recipe; unique within the list, never also present as a readable entry. */
+    id: string;
+    title: string;
+    /** Dish types as they were, in display order. */
+    categories: Category[];
+    /** The creator's username as it was; null when unknown or the creator was deleted. */
+    creator_name: string | null;
+    /** Object name of the snapshot thumbnail copy (`snapshots/<recipe_id>/thumb.<ext>`); null without a copy. */
+    image_thumb_path: string | null;
+    /** A signed URL of the snapshot thumbnail, valid for about an hour; null without a copy or when signing failed. */
+    thumb_url: string | null;
+    /** When the current user added the recipe to «Избранное» (ISO timestamp); its place in the list. */
+    favorited_at: string;
+    is_unavailable: true;
+}
+/** A readable entry of «Избранное»: the listed recipe, marked as available. */
+export interface AvailableFavoriteRecipe extends FavoriteRecipeListItem { is_unavailable: false }
+/**
+ * An entry of the merged «Избранное» list (ADR 0024): narrow by `is_unavailable`. The list is ordered by `favorited_at`,
+ * newest first, ties by id; a recipe appears at most once.
+ */
+export type FavoriteListEntry = AvailableFavoriteRecipe | UnavailableFavoriteRecipe;
 export interface Ingredient { id: string; name: string }
 /**
  * An ingredient of a stored recipe as read (issue #147). The amount is optional: «по вкусу» has neither quantity nor

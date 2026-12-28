@@ -7,6 +7,7 @@ const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi
 const bucket = vi.hoisted(() => ({
     upload: vi.fn<(path: string, body: Blob, options: { contentType: string; upsert: boolean }) => Promise<unknown>>(),
     remove: vi.fn<(paths: string[]) => Promise<unknown>>(),
+    copy: vi.fn<(from: string, to: string) => Promise<unknown>>(),
     createSignedUrls: vi.fn<(paths: string[], expiresIn: number) => Promise<unknown>>()
 }));
 const processing = vi.hoisted(() => ({ processRecipeImage: vi.fn() }));
@@ -389,5 +390,156 @@ describe('recipe photo deletion', () => {
         await recipeService.deleteRecipe(recipeId, previous(null, null));
         await recipeService.deleteRecipe(recipeId);
         expect(bucket.remove).not.toHaveBeenCalled();
+    });
+});
+
+describe('ghost snapshot photo (issue #202, ADR 0024)', () => {
+    const snapshotJpg = `snapshots/${recipeId}/thumb.jpg`;
+    const snapshotWebp = `snapshots/${recipeId}/thumb.webp`;
+    type Reply = { data: unknown; error: unknown };
+    /** RPC replies by name; any other name fails the test. */
+    function rpcs(replies: Record<string, Reply | (() => Promise<Reply>)>) {
+        sdk.rpc.mockImplementation((name: string) => {
+            const reply = replies[name];
+            if (!reply) return Promise.reject(new Error(`unexpected rpc ${name}`));
+            return typeof reply === 'function' ? reply() : Promise.resolve(reply);
+        });
+    }
+    const ok = (data: unknown): Reply => ({ data, error: null });
+    const rpcNames = () => sdk.rpc.mock.calls.map(([name]) => name);
+    const copied = () => bucket.copy.mockImplementation((_from: string, to: string) => Promise.resolve({ data: { path: to }, error: null }));
+    // A block body: a function returned from beforeEach would run as its teardown.
+    beforeEach(() => { copied(); });
+
+    it('hiding copies the thumbnail into the snapshot folder and attaches it', async () => {
+        rpcs({ set_recipe_published: ok(false), recipe_snapshot_pending_image: ok(oldThumb), set_recipe_snapshot_image: ok(true) });
+        await expect(recipeService.setRecipePublished(recipeId, false)).resolves.toBe(false);
+        expect(sdk.rpc.mock.calls).toEqual([
+            ['set_recipe_published', { p_recipe_id: recipeId, p_is_published: false }],
+            ['recipe_snapshot_pending_image', { p_recipe_id: recipeId }],
+            ['set_recipe_snapshot_image', { p_recipe_id: recipeId, p_path: snapshotJpg }]
+        ]);
+        // Leftover files of an earlier snapshot are cleared first; the snapshot has no photo, so nothing references them.
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]]]);
+        expect(bucket.copy.mock.calls).toEqual([[oldThumb, snapshotJpg]]);
+        expect(bucket.remove.mock.invocationCallOrder[0]).toBeLessThan(bucket.copy.mock.invocationCallOrder[0]);
+        expect(bucket.copy.mock.invocationCallOrder[0]).toBeLessThan(sdk.rpc.mock.invocationCallOrder[2]);
+    });
+    it('hiding names a WebP copy after a WebP thumbnail', async () => {
+        rpcs({ set_recipe_published: ok(false), recipe_snapshot_pending_image: ok(newThumb), set_recipe_snapshot_image: ok(true) });
+        await recipeService.setRecipePublished(recipeId, false);
+        expect(bucket.copy.mock.calls).toEqual([[newThumb, snapshotWebp]]);
+    });
+    it.each([
+        ['no snapshot needs a photo', ok(null)],
+        ['the check fails', { data: null, error: { code: '42501' } }],
+        ['the check returns a malformed value', ok(1)]
+    ])('hiding copies nothing when %s', async (_name, pending) => {
+        rpcs({ set_recipe_published: ok(false), recipe_snapshot_pending_image: pending });
+        await expect(recipeService.setRecipePublished(recipeId, false)).resolves.toBe(false);
+        expect(rpcNames()).toEqual(['set_recipe_published', 'recipe_snapshot_pending_image']);
+        expect(sdk.storage.from).not.toHaveBeenCalled();
+    });
+    it.each([
+        ['an error result', () => bucket.copy.mockResolvedValue({ data: null, error: new Error('denied') })],
+        ['a rejected request', () => bucket.copy.mockRejectedValue(new Error('network'))]
+    ])('hiding does not attach when the copy fails with %s', async (_name, fail) => {
+        fail();
+        rpcs({ set_recipe_published: ok(false), recipe_snapshot_pending_image: ok(oldThumb) });
+        await expect(recipeService.setRecipePublished(recipeId, false)).resolves.toBe(false);
+        expect(rpcNames()).toEqual(['set_recipe_published', 'recipe_snapshot_pending_image']);
+    });
+    it.each([
+        ['returns false', ok(false)],
+        ['fails', { data: null, error: { code: '22023' } }]
+    ])('hiding removes the copy when the attach %s', async (_name, attach) => {
+        rpcs({ set_recipe_published: ok(false), recipe_snapshot_pending_image: ok(oldThumb), set_recipe_snapshot_image: attach });
+        await expect(recipeService.setRecipePublished(recipeId, false)).resolves.toBe(false);
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]], ['remove', [snapshotJpg]]]);
+    });
+    it('hiding stays confirmed when the copy cleanup fails', async () => {
+        bucket.remove.mockRejectedValue(new Error('network'));
+        rpcs({ set_recipe_published: ok(false), recipe_snapshot_pending_image: ok(oldThumb), set_recipe_snapshot_image: ok(false) });
+        await expect(recipeService.setRecipePublished(recipeId, false)).resolves.toBe(false);
+    });
+    it('publishing removes the snapshot copy, best effort', async () => {
+        rpcs({ set_recipe_published: ok(true) });
+        await expect(recipeService.setRecipePublished(recipeId, true)).resolves.toBe(true);
+        expect(rpcNames()).toEqual(['set_recipe_published']);
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]]]);
+        bucket.remove.mockRejectedValue(new Error('network'));
+        await expect(recipeService.setRecipePublished(recipeId, true)).resolves.toBe(true);
+    });
+    it('a failed publication change touches no files', async () => {
+        rpcs({ set_recipe_published: { data: null, error: { code: '42501' } } });
+        await expect(recipeService.setRecipePublished(recipeId, false)).rejects.toEqual({ code: '42501' });
+        expect(sdk.storage.from).not.toHaveBeenCalled();
+    });
+
+    // The copy source comes only from the database (recipe_snapshot_pending_image): the public photo of the snapshot, never
+    // a photo added or replaced while the recipe was hidden.
+    const deleting = (pending: Reply, rest: Record<string, Reply> = {}) =>
+        rpcs({ recipe_snapshot_pending_image: pending, delete_recipe: ok(true), ...rest });
+    it('deleting clears leftover copies, copies the source the database returns before the delete, attaches it after, then removes the originals', async () => {
+        deleting(ok(oldThumb), { set_recipe_snapshot_image: ok(true) });
+        await recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull));
+        expect(sdk.rpc.mock.calls).toEqual([
+            ['recipe_snapshot_pending_image', { p_recipe_id: recipeId }],
+            ['delete_recipe', { p_recipe_id: recipeId }],
+            ['set_recipe_snapshot_image', { p_recipe_id: recipeId, p_path: snapshotJpg }]
+        ]);
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]], ['remove', [oldFull, oldThumb]]]);
+        expect(bucket.copy.mock.calls).toEqual([[oldThumb, snapshotJpg]]);
+        expect(bucket.remove.mock.invocationCallOrder[0]).toBeLessThan(bucket.copy.mock.invocationCallOrder[0]);
+        expect(bucket.copy.mock.invocationCallOrder[0]).toBeLessThan(sdk.rpc.mock.invocationCallOrder[1]);
+        expect(bucket.remove.mock.invocationCallOrder[1]).toBeGreaterThan(sdk.rpc.mock.invocationCallOrder[2]);
+    });
+    it('deleting copies the source the database returns, not the photo the caller holds', async () => {
+        deleting(ok(newThumb), { set_recipe_snapshot_image: ok(true) });
+        await recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull));
+        expect(bucket.copy.mock.calls).toEqual([[newThumb, snapshotWebp]]);
+    });
+    it.each([
+        ['no source (no other like keeps a snapshot, a photo never public, or one replaced while hidden)', ok(null)],
+        ['the check fails', { data: null, error: { code: '42501' } }],
+        ['the check returns a malformed value', ok(1)]
+    ])('deleting copies nothing when %s and still deletes', async (_name, pending) => {
+        deleting(pending);
+        await expect(recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull))).resolves.toBeUndefined();
+        expect(rpcNames()).toEqual(['recipe_snapshot_pending_image', 'delete_recipe']);
+        expect(bucket.copy).not.toHaveBeenCalled();
+        expect(storageCalls()).toEqual([['remove', [oldFull, oldThumb]]]);
+    });
+    it('deleting still deletes when the source check rejects', async () => {
+        rpcs({ recipe_snapshot_pending_image: () => Promise.reject(new Error('network')), delete_recipe: ok(true) });
+        await expect(recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull))).resolves.toBeUndefined();
+        expect(bucket.copy).not.toHaveBeenCalled();
+    });
+    it.each([
+        ['returns false (no other liker)', ok(false)],
+        ['fails', { data: null, error: { code: '42501' } }]
+    ])('deleting removes the copy with the originals when the attach %s', async (_name, attach) => {
+        deleting(ok(oldThumb), { set_recipe_snapshot_image: attach });
+        await expect(recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull))).resolves.toBeUndefined();
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]], ['remove', [snapshotJpg]], ['remove', [oldFull, oldThumb]]]);
+    });
+    it('a failed delete removes only the copy and keeps the originals', async () => {
+        rpcs({ recipe_snapshot_pending_image: ok(oldThumb), delete_recipe: { data: null, error: { code: '42501' } } });
+        await expect(recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull))).rejects.toEqual({ code: '42501' });
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]], ['remove', [snapshotJpg]]]);
+        expect(rpcNames()).toEqual(['recipe_snapshot_pending_image', 'delete_recipe']);
+    });
+    it('deleting does not attach when the copy fails, and deleting without a photo copies nothing', async () => {
+        bucket.copy.mockResolvedValue({ data: null, error: new Error('exists') });
+        deleting(ok(oldThumb));
+        await recipeService.deleteRecipe(recipeId, previous(oldThumb, oldFull));
+        expect(rpcNames()).toEqual(['recipe_snapshot_pending_image', 'delete_recipe']);
+        expect(storageCalls()).toEqual([['remove', [snapshotJpg, snapshotWebp]], ['remove', [oldFull, oldThumb]]]);
+        vi.clearAllMocks();
+        deleting(ok(null));
+        await recipeService.deleteRecipe(recipeId, previous(null, null));
+        await recipeService.deleteRecipe(recipeId);
+        expect(bucket.copy).not.toHaveBeenCalled();
+        expect(sdk.storage.from).not.toHaveBeenCalled();
     });
 });

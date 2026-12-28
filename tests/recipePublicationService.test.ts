@@ -91,7 +91,9 @@ describe('setRecipePublished', () => {
     it.each([true, false])('sends %j and returns the stored value', async published => {
         sdk.rpc.mockResolvedValue({ data: published, error: null });
         await expect(recipeService.setRecipePublished(recipeId, published)).resolves.toBe(published);
-        expect(sdk.rpc.mock.calls).toEqual([['set_recipe_published', { p_recipe_id: recipeId, p_is_published: published }]]);
+        // A hidden result then asks for the ghost snapshot photo (ADR 0024, tests/recipePhotoService.test.ts).
+        expect(sdk.rpc.mock.calls[0]).toEqual(['set_recipe_published', { p_recipe_id: recipeId, p_is_published: published }]);
+        expect(sdk.rpc.mock.calls.slice(1).map(([name]) => name)).toEqual(published ? [] : ['recipe_snapshot_pending_image']);
         expect(sdk.from).not.toHaveBeenCalled();
     });
     it('returns the stored value even when it differs from the request', async () => {

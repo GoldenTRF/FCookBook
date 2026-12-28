@@ -22,7 +22,7 @@ vi.mock('../src/services/recipes', async () => {
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
             createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
-            getGroup: vi.fn(), listGroupRecipes: vi.fn(), listFavoriteRecipes: vi.fn(), setRecipeFavorite: vi.fn()
+            getGroup: vi.fn(), listGroupRecipes: vi.fn(), listFavoriteEntries: vi.fn(), setRecipeFavorite: vi.fn()
         }
     };
 });
@@ -230,7 +230,7 @@ describe('♥ on the recipe page (favourites-page UI-025..UI-028, v2 UI-001..UI-
         expect(pageHeart().getAttribute('aria-pressed')).toBe('true');
         expect(pageHeart().getAttribute('aria-label')).toBe('Убрать из избранного');
         expect(service.getRecipe).toHaveBeenCalledOnce();
-        expect(service.listFavoriteRecipes).not.toHaveBeenCalled();
+        expect(service.listFavoriteEntries).not.toHaveBeenCalled();
         expect(service.setRecipeFavorite).not.toHaveBeenCalled();
     });
     it('UI-026 UI-027 flips at once, saves once while pending and has no disabled look', async () => {
