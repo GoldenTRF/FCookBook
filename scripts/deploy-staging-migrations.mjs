@@ -48,7 +48,7 @@ try {
     const args = process.argv.slice(2);
     const isRelease = args.length === 1 && args[0] === 'release';
     if (args.length && !isRelease) throw new StagingDeliveryError('Expected no arguments or the release command.');
-    const revision = isRelease ? process.env.RELEASE_REVISION : process.env.GITHUB_SHA;
+    const revision = isRelease ? process.env.RELEASE_REVISION : process.env.STAGING_REVISION;
     if (!fullRevision.test(revision ?? '')) throw new StagingDeliveryError('Invalid staging revision.');
     const migrations = migrationManifest(isRelease ? releasePath : '.', 'staging');
     const evidence = JSON.stringify({ revision, migrations });

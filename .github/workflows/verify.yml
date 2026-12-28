@@ -7,6 +7,16 @@ on:
         description: Full 40-character commit SHA to verify
         required: true
         type: string
+      code:
+        description: Run lint, tests and build. Only CI change detection on PRs passes false.
+        required: false
+        type: boolean
+        default: true
+      database:
+        description: Run the PostgreSQL suite after lint, tests and build. Only CI change detection on PRs passes false.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -14,6 +24,8 @@ permissions:
 jobs:
   verify:
     name: Lint, test and build
+    # A skipped job keeps its check name and reports as passing (issue #215).
+    if: inputs.code
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -59,6 +71,7 @@ jobs:
   database:
     name: Verify database migrations and recipe access
     needs: verify
+    if: inputs.database
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -87,21 +100,8 @@ jobs:
           # Wait for the TCP server rather than the temporary init server on the local socket.
           for attempt in {1..30}; do
             if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d recipes_test -t 1; then
-              BASELINE_TEST_CONTAINER="$container" node --test tests/supabase-baseline/auth-profiles.integration.mjs
-              node tests/recipes-db/run.mjs --container "$container"
-              node tests/recipes-db/run-groups.mjs --container "$container"
-              node tests/recipes-db/run-images.mjs --container "$container"
-              node tests/recipes-db/run-publication.mjs --container "$container"
-              node tests/recipes-db/run-group-management.mjs --container "$container"
-              node tests/recipes-db/run-dish-types.mjs --container "$container"
-              node tests/recipes-db/run-recipe-schema.mjs --container "$container"
-              node tests/recipes-db/run-ingredient-count.mjs --container "$container"
-              node tests/recipes-db/run-recipe-defaults.mjs --container "$container"
-              node tests/recipes-db/run-recipe-page-read.mjs --container "$container"
-              node tests/recipes-db/run-reactions.mjs --container "$container"
-              node tests/recipes-db/run-group-colors.mjs --container "$container"
-              node tests/recipes-db/run-favorites.mjs --container "$container"
-              node tests/recipes-db/run-favourite-ghosts.mjs --container "$container"
+              # The suite list lives in the checked-out revision (issue #215): PR runs load this file from the merge ref.
+              node tests/recipes-db/run-all.mjs --container "$container"
               exit 0
             fi
             sleep 1

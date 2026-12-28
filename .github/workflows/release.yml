@@ -1,7 +1,11 @@
 name: Release
 
+# Issue #215: runs after CI succeeded for a push to master in this repository and reuses that verification
+# for the same revision. Manual dispatch has no CI result to reuse and always verifies.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [master]
   workflow_dispatch:
 
@@ -9,14 +13,17 @@ permissions:
   contents: read
 
 # Cutover is a separate owner-authorized operation. No release job runs by default.
+# Only eligible runs join the release lock, so a run for a failed CI cannot replace a pending release run.
 concurrency:
-  group: release-${{ github.repository }}
+  group: ${{ (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository)) && format('release-{0}', github.repository) || format('release-skip-{0}-{1}', github.repository, github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   select:
     name: Select release candidate
-    if: vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == 'refs/heads/master'
+    if: >-
+      vars.RELEASE_AUTOMATION_ENABLED == 'true' && github.ref == 'refs/heads/master' &&
+      (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -29,6 +36,8 @@ jobs:
       - name: Checkout trusted event revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # ADR 0005: controller code comes from github.sha, the revision this workflow was loaded from (the
+          # default-branch tip under workflow_run). The CI-verified head_sha is only the input revision below.
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Setup Node
@@ -41,12 +50,14 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_REVISION: ${{ github.sha }}
+          RELEASE_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: node scripts/release-publish.mjs select
 
   verify:
     name: Verify release candidate
     needs: select
+    # CI already verified the workflow_run head, which is also the revision when no candidate is pending.
+    if: github.event_name != 'workflow_run' || needs.select.outputs.revision != github.event.workflow_run.head_sha
     permissions:
       contents: read
     uses: ./.github/workflows/verify.yml
@@ -56,6 +67,11 @@ jobs:
   publish:
     name: Publish verified release
     needs: [select, verify]
+    # Publish only a revision verified in this run or, under workflow_run, the exact head_sha CI verified.
+    if: >-
+      ${{ !cancelled() && needs.select.result == 'success' && (needs.verify.result == 'success' ||
+      (needs.verify.result == 'skipped' && github.event_name == 'workflow_run' &&
+      needs.select.outputs.revision == github.event.workflow_run.head_sha)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -76,6 +92,7 @@ jobs:
       - name: Checkout trusted publication controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Same trusted workflow event SHA as the selector and deploy.yml; never the candidate or CI head_sha.
           ref: ${{ github.sha }}
           path: .release-controller
           persist-credentials: false

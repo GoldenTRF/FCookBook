@@ -28,6 +28,12 @@ The local Auth API check used a synthetic account to verify pending profile crea
 
 See the [Supabase CLI local development guide](https://supabase.com/docs/guides/local-development/cli/getting-started).
 
+CI runs every isolated PostgreSQL suite through `tests/recipes-db/run-all.mjs` (issue #215): the baseline suite first, then the recipe suites in the order of its list. "CI runs it after …" in the sections below refers to that list. Add a new suite runner to `run-all.mjs`, not to `verify.yml`. The same command runs them all locally; the baseline suite accepts only the container name `fcookbook-recipes-test-baseline`:
+
+```zsh
+node tests/recipes-db/run-all.mjs --container fcookbook-recipes-test-baseline
+```
+
 ## Recipe-owned ingredients
 
 Run these commands from the FCookBook repository root. To keep the test accounts and recipes in your existing isolated stack, set `FCOOKBOOK_REPLAY_DIR` to its original local project directory. Copy the current migration chain and apply only the pending versions.
