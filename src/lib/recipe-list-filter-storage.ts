@@ -1,8 +1,8 @@
 /**
  * Browser persistence of the recipe list filters, one entry per filter and user (issue #91 groups, issue #93 categories
- * per page). The key `fcookbook:my-recipes-groups:<profileId>` predates the categories and must not change. Never throws.
+ * per page, issue #158 «Избранное» categories). The key `fcookbook:my-recipes-groups:<profileId>` predates the categories and must not change. Never throws.
  */
-export type ListFilterName = 'my-recipes-groups' | 'my-recipes-categories' | 'all-recipes-categories';
+export type ListFilterName = 'my-recipes-groups' | 'my-recipes-categories' | 'all-recipes-categories' | 'favourites-categories';
 
 export function listFilterKey(filter: ListFilterName, profileId: string): string {
     return `fcookbook:${filter}:${profileId}`;

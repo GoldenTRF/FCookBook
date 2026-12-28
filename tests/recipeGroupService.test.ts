@@ -10,6 +10,8 @@ import {
     recipeService, RecipeGroupColorInvalidError, RecipeGroupLimitError, RecipeGroupNameInvalidError, RecipeGroupNameTakenError, RecipeGroupNotFoundError,
     RecipeGroupUnavailableError
 } from '../src/services/recipes';
+// get_recipe always returns favorited_at (issue #158); a recipe fixture reads as not liked unless it sets the key.
+const asDetail = (recipe: object) => ({ favorited_at: null, ...recipe });
 
 const groupA = '40000000-0000-4000-8000-00000000000a';
 const groupB = '40000000-0000-4000-8000-00000000000b';
@@ -168,7 +170,7 @@ describe('recipe save with a group deleted meanwhile (GM-11)', () => {
             await expect(recipeService.createRecipe(makeDraft())).rejects.toBe(cause);
         });
     it('a successful save is unaffected', async () => {
-        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: makeRecipe(), error: null });
+        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
         expect((await recipeService.createRecipe(makeDraft())).id).toBe(recipeId);
     });
 });
@@ -294,17 +296,18 @@ describe('one group (#173)', () => {
 
 describe('recipes of one group (#173)', () => {
     const LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,' +
-        'cooking_time_minutes,servings,difficulty,ingredient_count,reactions,recipe_category_memberships(category:recipe_categories(id,name))';
+        'cooking_time_minutes,servings,difficulty,ingredient_count,reactions,favorited_at,recipe_category_memberships(category:recipe_categories(id,name))';
     const listed = (id: string, createdBy: string) => ({
         id, title: 'Пирог', description: '', created_by: createdBy, created_at: '', updated_at: '', is_published: true,
         cooking_time_minutes: 30, servings: 2, difficulty: 'easy', ingredient_count: 3,
         reactions: { counts: { like: 1, dislike: 0, love: 0, skull: 0, star: 2 }, own: 'star' }
     });
     const rowOf = (id: string, createdBy: string) => ({
-        ...listed(id, createdBy), recipe_category_memberships: [], recipe_group_memberships: [{ group_id: groupA }]
+        ...listed(id, createdBy), favorited_at: null, recipe_category_memberships: [], recipe_group_memberships: [{ group_id: groupA }]
     });
     const asItem = (id: string, createdBy: string) => ({
-        ...listed(id, createdBy), categories: [], image_thumb_path: null, image_full_path: null, thumb_url: null
+        ...listed(id, createdBy), categories: [], image_thumb_path: null, image_full_path: null, thumb_url: null,
+        is_favorite: false
     });
 
     it('reads the readable members of the group by membership, newest first, as list items of any creator', async () => {

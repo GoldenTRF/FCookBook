@@ -12,31 +12,40 @@ const groupB = '40000000-0000-4000-8000-00000000000b';
 const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
 import { recipeService, RecipeSavedReadError } from '../src/services/recipes';
+// get_recipe always returns favorited_at (issue #158); a recipe fixture reads as not liked unless it sets the key.
+const asDetail = (recipe: object) => ({ favorited_at: null, ...recipe });
 
 function queryPages(pages: { data: unknown; count?: number | null; error: unknown }[]) {
     const next = () => Promise.resolve(pages.shift() ?? { data: [], count: 0, error: null });
     const query = {
-        select: vi.fn(), eq: vi.fn(), order: vi.fn(), range: vi.fn(), overrideTypes: vi.fn(),
+        select: vi.fn(), eq: vi.fn(), not: vi.fn(), order: vi.fn(), range: vi.fn(), overrideTypes: vi.fn(),
         then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => next().then(resolve, reject)
     };
     query.select.mockReturnValue(query);
     query.eq.mockReturnValue(query);
+    query.not.mockReturnValue(query);
     query.order.mockReturnValue(query);
     query.range.mockReturnValue(query);
     query.overrideTypes.mockReturnValue(query);
     sdk.from.mockReturnValue(query);
     return query;
 }
-const page = (data: unknown[], count: number | null = data.length) => ({ data, count, error: null });
+// Every recipe listing select returns favorited_at (issue #158); a recipe row (it has a title; category and group rows
+// do not) reads as not liked unless it sets the key.
+const withFavoriteColumn = (row: unknown) => typeof row === 'object' && row !== null && 'title' in row && !('favorited_at' in row)
+    ? { ...row, favorited_at: null } : row;
+const page = (data: unknown[], count: number | null = data.length) => ({ data: data.map(withFavoriteColumn), count, error: null });
 // Listing rows without photo columns read as recipes without a photo (ADR 0015).
 const noPhoto = { image_thumb_path: null, image_full_path: null, thumb_url: null };
 // The reactions summary of a recipe nobody reacted to (ADR 0022).
 const noReactions = { reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null } };
+// The favourite state of a listed row without a like (favorited_at null, issue #158).
+const notFavorite = { is_favorite: false };
 // Card facts of a recipe saved before 0.5.0 (issues #138, #146): no time, the database defaults for servings (1) and
 // difficulty (medium), no ingredients.
 const noFacts = { cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0 };
 const LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_at,is_published,image_thumb_path,image_full_path,' +
-    'cooking_time_minutes,servings,difficulty,ingredient_count,reactions,recipe_category_memberships(category:recipe_categories(id,name))';
+    'cooking_time_minutes,servings,difficulty,ingredient_count,reactions,favorited_at,recipe_category_memberships(category:recipe_categories(id,name))';
 beforeEach(() => vi.resetAllMocks());
 
 describe('recipe browser service', () => {
@@ -54,9 +63,9 @@ describe('recipe browser service', () => {
         ]);
 
         expect(await recipeService.listRecipes()).toEqual([
-            { ...a, ...noPhoto, ...noReactions, categories: [categories[0], categories[7]] },
-            { ...b, ...noPhoto, ...noReactions, categories: [] },
-            { ...c, ...noPhoto, ...noReactions, categories: [categories[3]] }
+            { ...a, ...noPhoto, ...noReactions, ...notFavorite, categories: [categories[0], categories[7]] },
+            { ...b, ...noPhoto, ...noReactions, ...notFavorite, categories: [] },
+            { ...c, ...noPhoto, ...noReactions, ...notFavorite, categories: [categories[3]] }
         ]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
@@ -84,7 +93,7 @@ describe('recipe browser service', () => {
         expect(sdk.from).toHaveBeenCalledWith('recipes');
     });
     it('loads detail with canonical relationships and preserves ordered links', async () => {
-        const canonical = makeRecipe(); sdk.rpc.mockResolvedValue({ data: canonical, error: null });
+        const canonical = makeRecipe(); sdk.rpc.mockResolvedValue({ data: asDetail(canonical), error: null });
         expect(await recipeService.getRecipe(recipeId)).toEqual(canonical);
         expect(sdk.rpc).toHaveBeenCalledWith('get_recipe', { p_recipe_id: recipeId });
     });
@@ -93,7 +102,7 @@ describe('recipe browser service', () => {
             makeIngredient({ quantity: 0.5, unit: 'кг' }),
             makeIngredient({ id: recipeId, name: 'Соль', quantity: 1.25, unit: 'ч\\л' })
         ] });
-        sdk.rpc.mockResolvedValue({ data: canonical, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail(canonical), error: null });
         const recipe = await recipeService.getRecipe(recipeId);
         expect(recipe?.ingredients.map(({ quantity, unit }) => [quantity, unit])).toEqual([[0.5, 'кг'], [1.25, 'ч\\л']]);
     });
@@ -106,7 +115,7 @@ describe('recipe browser service', () => {
         ['numeric unit', { id: ingredientId, name: 'Мука', quantity: 1, unit: 3 }],
         ['null ingredient', null]
     ])('rejects a detail with an ingredient with %s', async (_label, ingredient) => {
-        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), ingredients: [ingredient] }, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), ingredients: [ingredient] }), error: null });
         await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe ingredients are malformed');
     });
     // Issue #147: the recipe page fields of the detail read.
@@ -124,12 +133,12 @@ describe('recipe browser service', () => {
         ]
     });
     it('loads the recipe page fields: facts, author, ordered steps and groups, ingredients with optional amounts', async () => {
-        const canonical = pageRecipe(); sdk.rpc.mockResolvedValue({ data: canonical, error: null });
+        const canonical = pageRecipe(); sdk.rpc.mockResolvedValue({ data: asDetail(canonical), error: null });
         expect(await recipeService.getRecipe(recipeId)).toEqual(canonical);
     });
     it('returns a null author and no time for a recipe whose creator was deleted', async () => {
         const canonical = makeRecipe({ created_by: null, author_username: null, cooking_time_minutes: null });
-        sdk.rpc.mockResolvedValue({ data: canonical, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail(canonical), error: null });
         expect(await recipeService.getRecipe(recipeId)).toEqual(canonical);
     });
     it.each([
@@ -178,11 +187,11 @@ describe('recipe browser service', () => {
     ])('accepts a detail with an ingredient with %s', async (_label, fields) => {
         const recipe = pageRecipe();
         const canonical = { ...recipe, ingredients: [{ ...recipe.ingredients[0], ...fields }, ...recipe.ingredients.slice(1)] };
-        sdk.rpc.mockResolvedValue({ data: canonical, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail(canonical), error: null });
         expect(await recipeService.getRecipe(recipeId)).toEqual(canonical);
     });
     it('rejects a detail whose ingredients are not an array', async () => {
-        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), ingredients: null }, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), ingredients: null }), error: null });
         await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe ingredients are malformed');
     });
     it('returns null for a missing detail', async () => {
@@ -206,7 +215,7 @@ describe('recipe browser service', () => {
         const canonical = makeRecipe({ title: 'Канонический пирог', ingredients: [
             makeIngredient({ id: recipeId, name: 'Корица', quantity: 1, unit: 'ч\\л' }), makeIngredient({ quantity: 2, unit: 'гр' })
         ] });
-        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: canonical, error: null });
+        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(canonical), error: null });
         const result = mode === 'create' ? await recipeService.createRecipe(value) : await recipeService.updateRecipe(recipeId, value);
         expect(result).toEqual(canonical);
         expect(sdk.rpc.mock.calls).toEqual([
@@ -227,7 +236,7 @@ describe('recipe browser service', () => {
         ['create', 'empty', [], []], ['update', 'empty', [], []],
         ['create', 'listed', [groupB, groupA], [groupB, groupA]], ['update', 'listed', [groupB, groupA], [groupB, groupA]]
     ] as const)('on %s sends an %s group selection as p_group_ids', async (mode, _label, group_ids, expected) => {
-        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: makeRecipe(), error: null });
+        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
         const value = draft({ group_ids: group_ids === undefined || group_ids === null ? group_ids : [...group_ids] });
         await (mode === 'create' ? recipeService.createRecipe(value) : recipeService.updateRecipe(recipeId, value));
         expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe', expect.objectContaining({
@@ -240,14 +249,14 @@ describe('recipe browser service', () => {
     });
     it('returns the caller groups of the recipe from the detail read', async () => {
         const groups = [{ id: groupA, name: 'На неделю' }, { id: groupB, name: 'Любимые' }];
-        sdk.rpc.mockResolvedValue({ data: makeRecipe({ groups }), error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail(makeRecipe({ groups })), error: null });
         expect((await recipeService.getRecipe(recipeId))?.groups).toEqual(groups);
     });
     it.each([
         ['missing groups', undefined], ['null groups', null], ['a null group', [null]],
         ['a group without a name', [{ id: groupA }]], ['a numeric group id', [{ id: 1, name: 'Любимые' }]]
     ])('rejects a detail with %s', async (_label, groups) => {
-        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), groups }, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), groups }), error: null });
         await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe groups are malformed');
     });
     it.each([
@@ -335,7 +344,7 @@ describe('recipes by creator', () => {
             page([{ ...a, ...noGroups, recipe_category_memberships: [{ category: categories[5] }, { category: null }, { category: categories[1] }] }])
         ]);
 
-        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, ...noReactions, categories: [categories[1], categories[5]], group_ids: [] }]);
+        expect(await recipeService.listRecipesByCreator(creatorId)).toEqual([{ ...a, ...noPhoto, ...noReactions, ...notFavorite, categories: [categories[1], categories[5]], group_ids: [] }]);
         expect(sdk.from).toHaveBeenCalledWith('recipes');
         expect(query.select).toHaveBeenCalledWith(
             `${LIST_COLUMNS},recipe_group_memberships(group_id)`,
@@ -503,11 +512,11 @@ describe('recipe reactions (issue #179)', () => {
         }
     });
     it('loads the reactions of the detail', async () => {
-        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), reactions: full }, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), reactions: full }), error: null });
         expect((await recipeService.getRecipe(recipeId))?.reactions).toEqual(full);
     });
     it.each(malformed)('rejects a detail with %s', async (_label, reactions) => {
-        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), reactions }, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), reactions }), error: null });
         await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe reactions are malformed');
     });
     it.each(['like', 'dislike', 'love', 'skull', 'star'] as const)('sets the reaction %s and returns the server summary', async code => {
@@ -537,4 +546,109 @@ describe('recipe reactions (issue #179)', () => {
         await expect(recipeService.setRecipeReaction(id, code as 'like')).rejects.toThrow();
         expect(sdk.rpc).not.toHaveBeenCalled();
     });
+});
+
+describe('recipe favourites (issue #158)', () => {
+    const at = '2026-12-05T12:00:00+00:00';
+    // A row of the favourites select, which embeds no group memberships, and the same row as "My recipes" reads it.
+    const favoriteRow = { id: recipeId, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '',
+        is_published: true, image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], ...noFacts, ...noReactions };
+    const base = { ...favoriteRow, recipe_group_memberships: [] };
+    const listings = [
+        ['"All recipes"', () => recipeService.listRecipes()],
+        ['"My recipes"', () => recipeService.listRecipesByCreator('member-1')],
+        ['a group page', () => recipeService.listGroupRecipes(groupA)]
+    ] as const;
+    const malformed: [string, unknown][] = [['a missing date', undefined], ['an empty date', ''], ['a numeric date', 1], ['a boolean date', true]];
+
+    it.each(listings)('%s derives is_favorite from favorited_at of the same paginated read', async (_name, list) => {
+        const query = queryPages([page([{ ...base, favorited_at: at }, { ...base, id: 'second', favorited_at: null }])]);
+        const items = await list();
+        expect(items.map(({ id, is_favorite }) => ({ id, is_favorite }))).toEqual([
+            { id: recipeId, is_favorite: true }, { id: 'second', is_favorite: false }
+        ]);
+        expect(items.every(item => !('favorited_at' in item))).toBe(true);
+        expect(query.select).toHaveBeenCalledWith(expect.stringContaining(',favorited_at,'), { count: 'exact' });
+    });
+    it.each(malformed)('rejects a listing row with %s', async (_label, favorited_at) => {
+        for (const [, list] of listings) {
+            queryPages([page([{ ...base, favorited_at }])]);
+            await expect(list()).rejects.toThrow('Recipe favorite state is malformed');
+        }
+    });
+    it('reads the favourite state of the detail without exposing the date', async () => {
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), favorited_at: at }), error: null });
+        const liked = await recipeService.getRecipe(recipeId);
+        expect(liked?.is_favorite).toBe(true);
+        expect(liked && 'favorited_at' in liked).toBe(false);
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), favorited_at: null }), error: null });
+        expect((await recipeService.getRecipe(recipeId))?.is_favorite).toBe(false);
+    });
+    it.each(malformed)('rejects a detail with %s', async (_label, favorited_at) => {
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), favorited_at }), error: null });
+        await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe favorite state is malformed');
+    });
+
+    it('lists the caller\'s favourites across pages, newest like first, with the date and is_favorite true', async () => {
+        const query = queryPages([
+            page([{ ...favoriteRow, favorited_at: at }], 2),
+            page([{ ...favoriteRow, id: 'second', favorited_at: '2026-12-01T08:00:00+00:00' }], 2)
+        ]);
+        expect(await recipeService.listFavoriteRecipes()).toEqual([
+            { ...makeRecipeListItem(recipeId), favorited_at: at },
+            { ...makeRecipeListItem('second'), favorited_at: '2026-12-01T08:00:00+00:00' }
+        ]);
+        expect(sdk.from).toHaveBeenCalledWith('recipes');
+        expect(query.select).toHaveBeenCalledWith('id,title,description,created_by,created_at,updated_at,is_published,' +
+            'image_thumb_path,image_full_path,cooking_time_minutes,servings,difficulty,ingredient_count,reactions,favorited_at,' +
+            'recipe_category_memberships(category:recipe_categories(id,name))', { count: 'exact' });
+        expect(query.not.mock.calls).toEqual([['favorited_at', 'is', null], ['favorited_at', 'is', null]]);
+        expect(query.order.mock.calls).toEqual([
+            ['favorited_at', { ascending: false }], ['id', { ascending: true }],
+            ['favorited_at', { ascending: false }], ['id', { ascending: true }]
+        ]);
+        expect(query.range.mock.calls).toEqual([[0, 99], [1, 100]]);
+        expect(query.eq).not.toHaveBeenCalled();
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('returns an empty favourites list when the backend confirms zero rows', async () => {
+        queryPages([page([], 0)]);
+        expect(await recipeService.listFavoriteRecipes()).toEqual([]);
+    });
+    it.each([
+        ['a page error', [{ data: null, count: 1, error: new Error('network') }]],
+        ['a missing count', [page([{ ...base, favorited_at: at }], null)]],
+        ['a short final page', [page([{ ...base, favorited_at: at }], 2), page([], 2)]]
+    ])('rejects the favourites list on %s', async (_label, pages) => {
+        queryPages(pages);
+        await expect(recipeService.listFavoriteRecipes()).rejects.toThrow();
+    });
+    it.each([...malformed, ['a null date', null]] as [string, unknown][])('rejects a favourites row with %s', async (_label, favorited_at) => {
+        queryPages([page([{ ...base, favorited_at }])]);
+        await expect(recipeService.listFavoriteRecipes()).rejects.toThrow('Recipe favorite state is malformed');
+    });
+
+    it.each([true, false])('sets the favourite state %s and resolves with the stored state', async favorite => {
+        sdk.rpc.mockResolvedValue({ data: favorite, error: null });
+        expect(await recipeService.setRecipeFavorite(recipeId, favorite)).toBe(favorite);
+        expect(sdk.rpc).toHaveBeenCalledWith('set_recipe_favorite', { p_recipe_id: recipeId, p_favorite: favorite });
+    });
+    it('rejects with the backend error', async () => {
+        const error = { code: '42501', message: 'Recipe favorite denied' };
+        sdk.rpc.mockResolvedValue({ data: null, error });
+        await expect(recipeService.setRecipeFavorite(recipeId, true)).rejects.toBe(error);
+    });
+    it.each([null, 'true', 1, undefined])('rejects a non-boolean response %s', async data => {
+        sdk.rpc.mockResolvedValue({ data, error: null });
+        await expect(recipeService.setRecipeFavorite(recipeId, true)).rejects.toThrow('Recipe favorite was not confirmed');
+    });
+    it('rejects an empty recipe id before calling the backend', async () => {
+        await expect(recipeService.setRecipeFavorite('', true)).rejects.toThrow('Recipe is required');
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+
+    function makeRecipeListItem(id: string) {
+        const { recipe_category_memberships: memberships, ...item } = favoriteRow;
+        return { ...item, id, categories: memberships, thumb_url: null, is_favorite: true };
+    }
 });

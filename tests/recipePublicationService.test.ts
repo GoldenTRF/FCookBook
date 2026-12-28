@@ -5,6 +5,8 @@ import { makeDraft, makeRecipe, recipeId } from './recipeFixtures';
 const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
 import { recipeService } from '../src/services/recipes';
+// get_recipe always returns favorited_at (issue #158); a recipe fixture reads as not liked unless it sets the key.
+const asDetail = (recipe: object) => ({ favorited_at: null, ...recipe });
 
 function queryPages(pages: { data: unknown; count: number | null; error: unknown }[]) {
     const next = () => Promise.resolve(pages.shift() ?? { data: [], count: 0, error: null });
@@ -21,7 +23,7 @@ const row = (id: string, is_published: unknown) => ({
     id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published,
     image_thumb_path: null, image_full_path: null, recipe_category_memberships: [], recipe_group_memberships: [],
     cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0,
-    reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }
+    reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }, favorited_at: null
 });
 const malformed = [['a missing status', undefined], ['a null status', null], ['a string status', 'true'], ['a numeric status', 1]] as const;
 
@@ -52,18 +54,18 @@ describe('recipe listings', () => {
 
 describe('recipe detail', () => {
     it.each([true, false])('returns the stored status %j', async status => {
-        sdk.rpc.mockResolvedValue({ data: makeRecipe({ is_published: status }), error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail(makeRecipe({ is_published: status })), error: null });
         expect((await recipeService.getRecipe(recipeId))?.is_published).toBe(status);
     });
     it.each(malformed)('rejects a detail with %s', async (_label, status) => {
-        sdk.rpc.mockResolvedValue({ data: { ...makeRecipe(), is_published: status }, error: null });
+        sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), is_published: status }), error: null });
         await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe publication status is malformed');
     });
 });
 
 describe('saving with a publication status', () => {
     beforeEach(() => {
-        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: makeRecipe(), error: null });
+        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
     });
     const sentStatus = () => (sdk.rpc.mock.calls[0] as [string, Record<string, unknown>])[1].p_is_published;
 

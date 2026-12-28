@@ -158,27 +158,14 @@ describe('author row (UI-014..UI-018)', () => {
         await page();
         expect(within(authorRow()).queryByText('Скрыт')).toBeNull();
     });
-    it('UI-018 toggles the mock ♥ locally without requests or navigation and starts off on every open', async () => {
-        const user = userEvent.setup();
-        const first = open(`/recipes/${recipeId}`, otherUser());
+    // The mock clause of UI-018 is superseded by favourites-page UI-025..UI-029 (tests/recipeFavourites.test.tsx); the look stays.
+    it('UI-018 favourites-page UI-030 fills the on ♥ with --destructive', async () => {
+        service.getRecipe.mockResolvedValue(fullRecipe({ is_favorite: true }));
+        open(`/recipes/${recipeId}`, otherUser());
         await page();
-        const calls = service.getRecipe.mock.calls.length;
-        const off = screen.getByRole('button', { name: 'Добавить в избранное' });
-        expect(off.getAttribute('aria-pressed')).toBe('false');
-        await user.click(off);
         const on = screen.getByRole('button', { name: 'Убрать из избранного' });
         expect(on.getAttribute('aria-pressed')).toBe('true');
         expect(classes(on.querySelector('svg'))).toEqual(expect.arrayContaining(['fill-destructive', 'text-destructive']));
-        await user.click(on);
-        expect(screen.getByRole('button', { name: 'Добавить в избранное' }).getAttribute('aria-pressed')).toBe('false');
-        await user.click(screen.getByRole('button', { name: 'Добавить в избранное' }));
-        expect(service.getRecipe.mock.calls.length).toBe(calls);
-        expect(location()).toBe(`/recipes/${recipeId}`);
-        expect(localStorage.length).toBe(0);
-        first.unmount();
-        open(`/recipes/${recipeId}`, otherUser());
-        await page();
-        expect(screen.getByRole('button', { name: 'Добавить в избранное' }).getAttribute('aria-pressed')).toBe('false');
     });
     it('UI-018 shows ⋯ with menu semantics to another user on a published recipe', async () => {
         service.getRecipe.mockResolvedValue(fullRecipe({ is_published: true }));

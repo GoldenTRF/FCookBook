@@ -505,7 +505,7 @@ describe('recipe photos on cards', () => {
     const thumbPath = 'a/b/thumb.webp';
     const photoRecipe = makeRecipe({ thumb_url: thumbUrl, image_thumb_path: thumbPath, image_full_path: 'a/b/full.webp' });
     const freshUrl = 'https://storage.test/signed/thumb.webp?token=fresh';
-    const card = (recipe: typeof photoRecipe) => <MemoryRouter><RecipeCard recipe={recipe} onClick={() => undefined} /></MemoryRouter>;
+    const card = (recipe: typeof photoRecipe) => <MemoryRouter><RecipeCard recipe={recipe} onClick={() => undefined} favourite={{ on: false, toggle: vi.fn() }} /></MemoryRouter>;
     const shownCard = () => screen.getByRole('link', { name: 'Пирог' });
     it('falls back to the placeholder when the thumbnail fails to load and retries a new URL', async () => {
         thumbService.mockResolvedValue(null);

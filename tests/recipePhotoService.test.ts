@@ -18,6 +18,8 @@ vi.mock('../src/lib/recipe-image-processing', async importActual => ({
 import { RecipeImageValidationError } from '../src/lib/recipe-image-processing';
 import { clearRecipeImageUrlCache, getThumbUrl, recipeImageUrlCacheSize } from '../src/services/recipe-images';
 import { RecipePhotoSaveError, recipeService, RecipeSavedReadError } from '../src/services/recipes';
+// get_recipe always returns favorited_at (issue #158); a recipe fixture reads as not liked unless it sets the key.
+const asDetail = (recipe: object) => ({ favorited_at: null, ...recipe });
 
 const uploadId = '30000000-0000-4000-8000-00000000000f';
 const newThumb = `${recipeId}/${uploadId}/thumb.webp`;
@@ -53,7 +55,7 @@ function backend({ save, setImage, read }: {
             stored = previous(args.p_thumb_path as string | null, args.p_full_path as string | null);
             return Promise.resolve(result);
         }
-        if (name === 'get_recipe') return Promise.resolve(read ?? { data: makeRecipe(stored), error: null });
+        if (name === 'get_recipe') return Promise.resolve(read ?? { data: asDetail(makeRecipe(stored)), error: null });
         return Promise.reject(new Error(`unexpected rpc ${name}`));
     });
     return { setStored: (thumb: string | null, full: string | null) => { stored = previous(thumb, full); } };
@@ -76,7 +78,7 @@ const row = (id: string, thumb: string | null, full: string | null = thumb && `$
     id, title: 'Пирог', description: '', created_by: 'member-1', created_at: '', updated_at: '', is_published: true,
     image_thumb_path: thumb, image_full_path: full, recipe_category_memberships: [], recipe_group_memberships: [],
     cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0,
-    reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }
+    reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }, favorited_at: null
 });
 /** Storage call order across the bucket, for flow assertions. */
 const storageCalls = () => [

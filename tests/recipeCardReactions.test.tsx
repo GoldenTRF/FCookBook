@@ -18,7 +18,7 @@ const summary = (counts: Partial<RecipeReactionSummary['counts']>, own: RecipeRe
 function renderCard(overrides: Partial<RecipeListItem> = {}, pending?: boolean) {
     const recipe = makeRecipe(overrides);
     const reactions = pending === undefined ? undefined : { summary: recipe.reactions, pending };
-    renderWithAuth(<RecipeCard recipe={recipe} onClick={() => undefined} reactions={reactions} />, memberAuth(), '/recipes');
+    renderWithAuth(<RecipeCard recipe={recipe} onClick={() => undefined} reactions={reactions} favourite={{ on: false, toggle: vi.fn() }} />, memberAuth(), '/recipes');
     return screen.getByRole('link', { name: recipe.title });
 }
 const group = () => screen.getByRole('group', { name: 'Реакции' });
