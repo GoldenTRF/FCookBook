@@ -5,7 +5,7 @@ import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-ima
 import { getThumbUrl, removeRecipeImageFiles, signThumbUrls, uploadRecipeImage } from './recipe-images';
 import { RECIPE_REACTIONS } from '../types/recipes';
 import type {
-    Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
     RecipeReaction, RecipeReactionSummary, RecipeSummary
 } from '../types/recipes';
 
@@ -78,7 +78,7 @@ async function collectPages<T>(
 type CardFactsColumns = Record<keyof RecipeCardFacts, unknown>;
 
 interface RecipeListRow extends Omit<RecipeSummary, keyof RecipeImagePaths | 'is_published'>, Partial<CardFactsColumns> {
-    image_thumb_path?: unknown; image_full_path?: unknown; is_published?: unknown; reactions?: unknown;
+    image_thumb_path?: unknown; image_full_path?: unknown; is_published?: unknown; reactions?: unknown; favorited_at?: unknown;
     recipe_category_memberships: { category: Category | null }[];
 }
 
@@ -92,6 +92,8 @@ const RECIPE_LIST_COLUMNS = 'id,title,description,created_by,created_at,updated_
     'cooking_time_minutes,servings,difficulty,ingredient_count,' +
     // reactions is the computed field public.reactions(recipes): counts and the caller's own reaction (ADR 0022).
     'reactions,' +
+    // favorited_at is the computed field public.favorited_at(recipes): the caller's own like date or null (ADR 0023).
+    'favorited_at,' +
     'recipe_category_memberships(category:recipe_categories(id,name))';
 // A to-many embed is aggregated per recipe, so it neither repeats recipe rows nor changes the exact count. Row-level
 // security returns only memberships of the caller's own groups (ADR 0014).
@@ -197,10 +199,20 @@ function reactionsOf(value: unknown): RecipeReactionSummary {
     return { counts: { like: read('like'), dislike: read('dislike'), love: read('love'), skull: read('skull'), star: read('star') }, own };
 }
 
-function toListItem({ recipe_category_memberships, ...recipe }: RecipeListRow): RecipeListItem {
+/**
+ * The caller's like date of the list field or get_recipe (ADR 0023): a non-empty string or null (not liked). A missing
+ * or other value fails the read.
+ */
+function favoritedAtOf(value: unknown): string | null {
+    if (value === null || (isString(value) && value !== '')) return value;
+    throw new Error('Recipe favorite state is malformed');
+}
+
+function toListItem({ recipe_category_memberships, favorited_at, ...recipe }: RecipeListRow): RecipeListItem {
     return {
         ...recipe, is_published: publicationOf(recipe), ...imagePathsOf(recipe), ...cardFactsOf(recipe), thumb_url: null,
         reactions: reactionsOf(recipe.reactions),
+        is_favorite: favoritedAtOf(favorited_at) !== null,
         categories: recipe_category_memberships.flatMap(({ category }) => category ? [category] : []).sort(compareCategories)
     };
 }
@@ -275,18 +287,19 @@ async function getRecipe(id: string): Promise<Recipe | null> {
     if (error) throw error;
     if (data === null) return null;
     if (!isRecord(data)) throw new Error('Recipe is malformed');
+    const { favorited_at: favoritedAt, ...detail } = data;
     const facts = recipeFactsOf(data);
     const author_username = authorOf(data.author_username);
     if (!isListOf(data.steps, ['id', 'title', 'body'])) throw new Error('Recipe steps are malformed');
     if (!isListOf(data.ingredient_groups, ['id', 'name'])) throw new Error('Recipe ingredient groups are malformed');
     if (!hasValidIngredients(data)) throw new Error('Recipe ingredients are malformed');
     // The other fields pass through unvalidated, as before issue #147 (the RPC result is untyped).
-    const recipe = data as unknown as Recipe;
+    const recipe = detail as unknown as Recipe;
     if (!hasValidGroups(recipe)) throw new Error('Recipe groups are malformed');
     const paths = imagePathsOf(data);
     return {
         ...recipe, ...facts, author_username, is_published: publicationOf(data), ...paths,
-        reactions: reactionsOf(data.reactions),
+        reactions: reactionsOf(data.reactions), is_favorite: favoritedAtOf(favoritedAt) !== null,
         thumb_url: await getThumbUrl(paths.image_thumb_path)
     };
 }
@@ -550,6 +563,41 @@ async function setRecipeReaction(recipeId: string, reaction: RecipeReaction | nu
     return reactionsOf(data);
 }
 
+/**
+ * The current user's «Избранное» (issue #158): every recipe the user marked and can still read, by date added, newest
+ * first (ties by id), complete across pages like the other listings. Rejects with the backend error or on a malformed
+ * row; an empty list is a valid result.
+ */
+async function listFavoriteRecipes(): Promise<FavoriteRecipeListItem[]> {
+    // The filter and the order use the computed field; the recipes policy keeps only readable recipes (ADR 0023).
+    const rows = await collectPages<RecipeListRow>((from, to) => supabase.from('recipes')
+        .select(RECIPE_LIST_COLUMNS, { count: 'exact' })
+        .not('favorited_at', 'is', null)
+        .order('favorited_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+        .overrideTypes<RecipeListRow[], { merge: false }>());
+    return withThumbUrls(rows.map(row => {
+        const favorited_at = favoritedAtOf(row.favorited_at);
+        if (favorited_at === null) throw new Error('Recipe favorite state is malformed');
+        return { ...toListItem(row), favorited_at };
+    }));
+}
+
+/**
+ * Adds the recipe to the current user's «Избранное» (`true`) or removes it (`false`), issue #158. Sends the target state,
+ * so repeated calls are safe, and resolves with the stored state. Rejects before any call on an empty recipe id, with the
+ * backend error (42501 for an unapproved caller or a recipe the caller cannot read, including an unknown one), or on a
+ * malformed response.
+ */
+async function setRecipeFavorite(recipeId: string, favorite: boolean): Promise<boolean> {
+    if (!recipeId) throw new Error('Recipe is required');
+    const { data, error } = await supabase.rpc('set_recipe_favorite', { p_recipe_id: recipeId, p_favorite: favorite });
+    if (error) throw error;
+    if (typeof data !== 'boolean') throw new Error('Recipe favorite was not confirmed');
+    return data;
+}
+
 export const recipeService = {
     listRecipes,
     listRecipesByCreator,
@@ -568,5 +616,7 @@ export const recipeService = {
     updateRecipe: (id: string, draft: RecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> => saveRecipe(id, draft, photo),
     deleteRecipe,
     setRecipePublished,
-    setRecipeReaction
+    setRecipeReaction,
+    listFavoriteRecipes,
+    setRecipeFavorite
 };

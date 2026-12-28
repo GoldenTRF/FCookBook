@@ -23,6 +23,8 @@ export interface RecipeBase extends RecipeSummary {
     /** A signed URL of the thumbnail, valid for about an hour; null without a photo or when signing failed. */
     thumb_url: string | null;
     reactions: RecipeReactionSummary;
+    /** Whether the recipe is in the current user's «Избранное» (issue #158); private to the user, no counts exist. */
+    is_favorite: boolean;
 }
 export type RecipeDifficulty = 'easy' | 'medium' | 'hard';
 /**
@@ -45,6 +47,11 @@ export interface RecipeCardFacts {
 export interface RecipeListItem extends RecipeBase, RecipeCardFacts {}
 /** A recipe of the "My recipes" listing with the IDs of the caller's groups that contain it (unique, unordered). */
 export interface MyRecipeListItem extends RecipeListItem { group_ids: string[] }
+/** A recipe of the current user's «Избранное» (issue #158); `is_favorite` is always true. */
+export interface FavoriteRecipeListItem extends RecipeListItem {
+    /** When the current user added the recipe to «Избранное» (ISO timestamp); the list is ordered by it, newest first. */
+    favorited_at: string;
+}
 export interface Ingredient { id: string; name: string }
 /**
  * An ingredient of a stored recipe as read (issue #147). The amount is optional: «по вкусу» has neither quantity nor

@@ -10,9 +10,9 @@ import { Skeleton } from '@/components/common/Skeleton';
 import { samePath } from '@/components/recipes/create-recipe-navigation';
 import { formatRecipeCount } from '@/components/recipes/formatRecipeCount';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
-import { RecipeCardGrid } from '@/components/recipes/RecipeCardGrid';
+import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
+import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolbar';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
-import { CategoryFilterSelect } from '@/components/recipes/RecipePickers';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
 import { ErrorToast, SuccessToast } from '@/components/recipes/SuccessToast';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,6 @@ import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import { recipeService, RecipeGroupNameTakenError } from '@/services/recipes';
 import { useListFilter } from '@/pages/recipes/useListFilter';
 import { useRecipeListRoutes } from '@/pages/recipes/useRecipeListRoutes';
-import type { Category } from '@/types/recipes';
 
 const failures = {
     rename: 'Не удалось переименовать группу. Попробуйте ещё раз.',
@@ -98,7 +97,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
     const listShown = !id;
     let content: ReactNode;
     if (group.loading || (listShown && group.value && recipesRead.loading)) {
-        content = <GroupSection><BackLink /><HeaderSkeleton /><Toolbar filter={categoryFilter} /><CardsSkeleton /></GroupSection>;
+        content = <GroupSection><BackLink /><HeaderSkeleton /><CategoryFilterToolbar categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} /><RecipeCardGridSkeleton /></GroupSection>;
     } else if (group.error || (listShown && recipesRead.error)) {
         content = <GroupSection><BackLink /><GroupLoadError heading="h1" title="Не удалось загрузить группу" onRetry={retry} /></GroupSection>;
     } else if (!group.value || name === undefined) content = <NotFound />;
@@ -125,7 +124,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
                 {/* UI-043: the count of the recipes listed below, so both follow each re-read together. */}
                 <p className="text-sm text-muted-foreground">{formatRecipeCount(recipes.length)}</p>
             </header>
-            {recipes.length > 0 && <Toolbar filter={categoryFilter} />}
+            {recipes.length > 0 && <CategoryFilterToolbar categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />}
             {body}
         </GroupSection>;
     }
@@ -150,15 +149,6 @@ function BackLink() {
     </Link>;
 }
 
-// UI-051: the «Мои рецепты» toolbar without the «Группы» filter: «Тип блюда» full width below 640px, a quarter from 640px.
-function Toolbar({ filter }: { filter: ReturnType<typeof useListFilter<Category>> }) {
-    return <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="w-full sm:w-1/4">
-            <CategoryFilterSelect categories={filter.options} selected={filter.selected} onToggle={filter.toggle} />
-        </div>
-    </div>;
-}
-
 // UI-053: the title row and the description as --muted bars.
 function HeaderSkeleton() {
     return <div role="status" aria-busy="true" className="flex flex-col gap-1 lg:gap-2">
@@ -168,18 +158,6 @@ function HeaderSkeleton() {
             <Skeleton className="h-8 w-48 lg:h-9" />
         </div>
         <Skeleton className="h-5 w-24" />
-    </div>;
-}
-
-// UI-053: recipe card skeletons in the card grid (UI-052).
-function CardsSkeleton() {
-    return <div aria-hidden="true">
-        <RecipeCardGrid>
-            {Array.from({ length: 3 }, (_, index) => <div key={index} className="overflow-hidden rounded-[8px]">
-                <Skeleton className="aspect-[4/3] w-full rounded-none" />
-                <div className="flex flex-col gap-2 px-4 pt-3 pb-4"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
-            </div>)}
-        </RecipeCardGrid>
     </div>;
 }
 

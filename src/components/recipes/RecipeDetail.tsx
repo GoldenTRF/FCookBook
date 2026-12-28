@@ -25,6 +25,7 @@ import { useFitsViewport } from './useFitsViewport';
 import { PageReactions } from './RecipeReactions';
 import { hasReactions } from './recipe-reactions';
 import type { RecipeReactions } from './useRecipeReactions';
+import type { FavouriteView } from './useRecipeFavourites';
 import { RecipeActionMenu } from './RecipeActionMenu';
 
 interface RecipeDetailProps {
@@ -44,16 +45,18 @@ interface RecipeDetailProps {
     onPublished: (published: boolean) => void;
     /** The shown reactions for the read summary and the way to change them; owned by the list, so the card shows changes too. */
     reactionsOf: (read: RecipeReactionSummary) => RecipeReactions;
+    /** The shown ♥ for the read state and its toggle; owned by the list, so the card shows changes too (favourites-page UI-025). */
+    favouriteOf: (read: boolean) => FavouriteView;
     /** The list the page belongs to (back link, edit path); All Recipes by default. */
     list?: RecipeListPlace;
 }
 
 /**
- * Recipe page at /recipes/:id, /my-recipes/:id or /groups/:groupId/:id (docs/ui-specs/recipe-page-0-5-0.md; history behaviour per
+ * Recipe page at /recipes/:id, /my-recipes/:id, /groups/:groupId/:id or /favourites/:id (docs/ui-specs/recipe-page-0-5-0.md; history behaviour per
  * recipe-page-v2). The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save
  * returned.
  */
-export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, reactionsOf, list = recipeScopes.all }: RecipeDetailProps) {
+export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, reactionsOf, favouriteOf, list = recipeScopes.all }: RecipeDetailProps) {
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
     // The recipe returned by the last save replaces the read one (owner, 2026-12-10: no re-read after saving).
     const [saved, setSaved] = useState<Recipe | null>(null);
@@ -99,7 +102,7 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
                     <PageReactions summary={reactions.summary} pending={reactions.pending} onChoose={reactions.choose} fallbackFocus={actionsTrigger} />
                 </div>}
                 <div className="mt-4">
-                    <RecipeAuthorRow username={recipe.author_username} published={recipe.is_published}
+                    <RecipeAuthorRow username={recipe.author_username} published={recipe.is_published} favourite={favouriteOf(recipe.is_favorite)}
                         actions={<RecipeActions recipe={recipe} listPath={list.path} onDeleted={onDeleted} triggerRef={actionsTrigger}
                             publishing={publication.pending} onPublish={publication.setPublished}
                             ownReaction={reactions?.summary.own ?? null} onReact={reaction => { reactions?.choose(reaction); }} />} />

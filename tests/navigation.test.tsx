@@ -29,6 +29,9 @@ function Shell({ admin = false }: { admin?: boolean }) {
         <Route path="/my-recipes/:id/edit" element={<h1>Редактирование моего рецепта</h1>} />
         <Route path="/groups" element={<h1>Группы</h1>} />
         <Route path="/groups/:groupId" element={<h1>Группа</h1>} />
+        <Route path="/favourites" element={<h1>Избранное</h1>} />
+        <Route path="/favourites/:id" element={<h1>Рецепт из избранного</h1>} />
+        <Route path="/favourites/:id/edit" element={<h1>Редактирование рецепта из избранного</h1>} />
         <Route path="/admin" element={<h1>Обзор администрации</h1>} />
         <Route path="/admin/users" element={<h1>Управление пользователями</h1>} />
     </Route></Routes>;
@@ -111,9 +114,10 @@ describe('application navigation', () => {
         expect(myRecipes.querySelector('svg.lucide-book-open')).not.toBeNull();
         expect(myRecipes.getAttribute('href')).toBe('/my-recipes');
         expect(myRecipes.hasAttribute('aria-disabled')).toBe(false);
-        expect(nav.getAllByRole('link').map(link => link.textContent).slice(0, 2)).toEqual(['Все рецепты', 'Мои рецепты']);
+        // favourites-page UI-005: the tablet sheet starts with «Избранное», then «Мои рецепты».
+        expect(nav.getAllByRole('link').map(link => link.textContent).slice(0, 2)).toEqual(['Избранное', 'Мои рецепты']);
 
-        nav.getByRole('link', { name: 'Все рецепты' }).focus();
+        nav.getByRole('link', { name: 'Избранное' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(myRecipes);
         await user.keyboard('{Enter}');
@@ -250,19 +254,21 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         expect(classes(label)).toEqual(expect.arrayContaining(['text-xs', 'text-muted-foreground']));
         expect(classes(label).some(name => /^(uppercase|tracking-)/.test(name))).toBe(false);
         const primary = within(nav).getByRole('group', { name: 'Рецепты' });
-        expect(linkNames(primary)).toEqual(['Все рецепты', 'Мои рецепты', 'Группы', 'Случайный рецепт, скоро']);
+        // favourites-page UI-002 supersedes the order of UI-014 (and groups-page UI-002).
+        expect(linkNames(primary)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро']);
+        expect(within(primary).getByRole('link', { name: 'Избранное' }).getAttribute('href')).toBe('/favourites');
         expect(within(primary).getByRole('link', { name: 'Все рецепты' }).getAttribute('href')).toBe('/recipes');
         expect(within(primary).getByRole('link', { name: 'Мои рецепты' }).getAttribute('href')).toBe('/my-recipes');
         const news = within(nav).getByRole('link', { name: 'Новости' });
         expect(primary.contains(news)).toBe(false);
         expect(precedes(primary, news)).toBe(true);
         expect(news.getAttribute('href')).toBe('/news');
-        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Группы', 'Случайный рецепт, скоро', 'Новости']);
+        expect(linkNames(nav)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости']);
     });
     it('UI-015 adds Администрирование after Новости for an approved administrator', () => {
         renderShell('/recipes', { isAdmin: true });
         const nav = desktopNav();
-        expect(linkNames(nav)).toEqual(['Все рецепты', 'Мои рецепты', 'Группы', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
+        expect(linkNames(nav)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
         expect(within(nav).getByRole('link', { name: 'Администрирование' }).getAttribute('href')).toBe('/admin');
         expect(within(nav).getByRole('group', { name: 'Рецепты' }).contains(within(nav).getByRole('link', { name: 'Администрирование' }))).toBe(false);
     });
@@ -285,7 +291,8 @@ describe('desktop sidebar (sidebar-desktop)', () => {
     it('UI-026 UI-052 uses 16px decorative Lucide icons in the member navigation', () => {
         renderShell('/news', { isAdmin: true });
         const nav = within(desktopNav());
-        for (const [name, icon] of [['Все рецепты', 'compass'], ['Мои рецепты', 'book-open'], ['Группы', 'folder'], ['Случайный рецепт, скоро', 'shuffle'],
+        // favourites-page UI-002 adds «Избранное» `heart` to the UI-026 icon list.
+        for (const [name, icon] of [['Избранное', 'heart'], ['Все рецепты', 'compass'], ['Мои рецепты', 'book-open'], ['Группы', 'folder'], ['Случайный рецепт, скоро', 'shuffle'],
             ['Новости', 'newspaper'], ['Администрирование', 'shield-check']]) {
             const svg = nav.getByRole('link', { name }).querySelector(`svg.lucide-${icon}`);
             expect(svg?.getAttribute('aria-hidden'), name).toBe('true');
@@ -377,8 +384,9 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         const nav = within(desktopNav());
         const expected = [
             panel().getByRole('link', { name: 'FCookBook' }), panel().getByRole('button', { name: 'Добавить рецепт' }),
-            nav.getByRole('link', { name: 'Все рецепты' }), nav.getByRole('link', { name: 'Мои рецепты' }), nav.getByRole('link', { name: 'Группы' }),
-            nav.getByRole('link', { name: 'Новости' }),
+            // favourites-page UI-002 order.
+            nav.getByRole('link', { name: 'Избранное' }), nav.getByRole('link', { name: 'Мои рецепты' }), nav.getByRole('link', { name: 'Группы' }),
+            nav.getByRole('link', { name: 'Все рецепты' }), nav.getByRole('link', { name: 'Новости' }),
             ...(isAdmin ? [nav.getByRole('link', { name: 'Администрирование' })] : []),
             panel().getByRole('button', { name: 'Меню аккаунта, member_1' })
         ];
@@ -401,6 +409,13 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         const current = within(desktopNav()).getAllByRole('link', { current: 'page' }).map(link => link.textContent);
         expect(current).toEqual([expected]);
     });
+    // favourites-page UI-003: «Избранное» is current on /favourites and every /favourites/…, and only there.
+    it.each([['/favourites', 'Избранное'], ['/favourites/abc', 'Избранное'], ['/favourites/abc/edit', 'Избранное'], ['/recipes', 'Все рецепты']])(
+        'favourites-page UI-003 marks the current sidebar item on %s', (path, expected) => {
+            renderShell(path);
+            const current = within(desktopNav()).getAllByRole('link', { current: 'page' }).map(link => link.textContent);
+            expect(current).toEqual([expected]);
+        });
     // UI-054 is superseded by mobile-top-bar-sheet.md: below `lg` the desktop panel and account menu are not rendered.
     it('UI-054 renders no desktop panel or account menu below 1024 px', () => {
         setViewport(834);

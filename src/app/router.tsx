@@ -13,6 +13,7 @@ import { UsersPage } from '@/pages/admin/UsersPage';
 import { RecipesPage } from '@/pages/recipes/RecipesPage';
 import { GroupsPage } from '@/pages/groups/GroupsPage';
 import { GroupPage } from '@/pages/groups/GroupPage';
+import { FavouritesPage } from '@/pages/favourites/FavouritesPage';
 import { createRecipeRequest } from '@/components/recipes/create-recipe-navigation';
 import { NewsPage } from '@/pages/news/NewsPage';
 import { newsReleases } from '@/content/news';
@@ -69,6 +70,10 @@ export function AppRoutes() {
                     <Route path="/groups/:groupId" element={<GroupPage />} />
                     <Route path="/groups/:groupId/:id" element={<GroupPage />} />
                     <Route path="/groups/:groupId/:id/edit" element={<GroupPage editor />} />
+                    {/* favourites-page UI-001, UI-031. */}
+                    <Route path="/favourites" element={<FavouritesPage />} />
+                    <Route path="/favourites/:id" element={<FavouritesPage />} />
+                    <Route path="/favourites/:id/edit" element={<FavouritesPage editor />} />
                 </Route>
                 <Route element={<AdminRoute />}><Route element={<AdminLayout />}>
                     {adminPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}

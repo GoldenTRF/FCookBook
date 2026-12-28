@@ -9,7 +9,8 @@ import { categories, makeRecipe, recipeId } from './recipeFixtures';
 import { deferred } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
-// Spec: docs/ui-specs/recipe-card-0-5-0.md (frozen, issue #138) and recipe-card-0-5-0-v2.md (frozen, issue #146: UI-035..UI-040). jsdom has no layout, media queries or container queries,
+// Spec: docs/ui-specs/recipe-card-0-5-0.md (frozen, issue #138) and recipe-card-0-5-0-v2.md (frozen, issue #146: UI-035..UI-040);
+// the ♥ behaviour of UI-016 is superseded by favourites-page.md UI-025..UI-029 (the list owns the stored state). jsdom has no layout, media queries or container queries,
 // so sizes, positions, colours, hover and touch rules are asserted as class contracts; pixels need a browser check.
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
 const thumbService = vi.mocked(getThumbUrl);
@@ -20,9 +21,10 @@ const classes = (element: Element | null) => element?.getAttribute('class')?.spl
 const thumbUrl = 'https://storage.test/signed/thumb.webp?token=1';
 
 interface CardActions { onEdit: () => void; onPublished: (published: boolean) => void; onReact: () => void; onDeleted: () => void }
-function renderCard(overrides: Partial<RecipeListItem> = {}, actions?: CardActions) {
+interface CardFavourite { on: boolean; toggle: () => void }
+function renderCard(overrides: Partial<RecipeListItem> = {}, actions?: CardActions, favourite: CardFavourite = { on: false, toggle: vi.fn() }) {
     const recipe = makeRecipe(overrides);
-    const view = renderWithAuth(<RecipeCard recipe={recipe} onClick={() => undefined} actions={actions} />, memberAuth(), '/recipes');
+    const view = renderWithAuth(<RecipeCard recipe={recipe} onClick={() => undefined} actions={actions} favourite={favourite} />, memberAuth(), '/recipes');
     const link = screen.getByRole('link', { name: recipe.title });
     const card = link.parentElement;
     if (!card) throw new Error('The card link has no container');
@@ -233,26 +235,27 @@ describe('card body (UI-007, UI-008, UI-012, UI-014, UI-035..UI-039)', () => {
 });
 
 describe('favourite ♥ (UI-015, UI-016, UI-017, UI-018)', () => {
-    it('UI-016 toggles aria-pressed and its name locally, without navigation', async () => {
-        renderCard(); const user = userEvent.setup();
-        const button = favourite('В избранное: Пирог');
-        expect(button.getAttribute('aria-pressed')).toBe('false');
-        await user.click(button);
-        expect(favourite('Убрать из избранного: Пирог')).toBe(button);
-        expect(button.getAttribute('aria-pressed')).toBe('true');
-        button.focus(); await user.keyboard('{Enter}');
-        expect(button.getAttribute('aria-pressed')).toBe('false');
-        await user.keyboard(' ');
-        expect(button.getAttribute('aria-pressed')).toBe('true');
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
-        expect(thumbService).not.toHaveBeenCalled();
+    it('favourites-page UI-016 UI-025 shows the state the list gives it, with the names of UI-016', () => {
+        const { unmount } = renderCard({}, undefined, { on: true, toggle: vi.fn() });
+        const on = favourite('Убрать из избранного: Пирог');
+        expect(on.getAttribute('aria-pressed')).toBe('true');
+        expect(classes(on.querySelector('svg'))).toEqual(expect.arrayContaining(['fill-destructive', 'text-destructive']));
+        unmount();
+        renderCard({}, undefined, { on: false, toggle: vi.fn() });
+        expect(favourite('В избранное: Пирог').getAttribute('aria-pressed')).toBe('false');
     });
-    it('UI-016 starts off again after the list renders anew', async () => {
-        const first = renderCard(); const user = userEvent.setup();
-        await user.click(favourite());
-        first.unmount();
-        renderCard();
-        expect(favourite().getAttribute('aria-pressed')).toBe('false');
+    it('favourites-page UI-025 UI-026 asks the list to toggle on click, Enter and Space, without a state of its own or navigation', async () => {
+        const toggle = vi.fn();
+        renderCard({}, undefined, { on: false, toggle }); const user = userEvent.setup();
+        const button = favourite('В избранное: Пирог');
+        await user.click(button);
+        button.focus(); await user.keyboard('{Enter}');
+        await user.keyboard(' ');
+        expect(toggle).toHaveBeenCalledTimes(3);
+        // The list owns the state (UI-026 flips it there); the card does not change by itself.
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        expect(button.hasAttribute('disabled')).toBe(false);
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
     });
     it('UI-015 UI-018 sits 8px from the photo corner as a 32px card-coloured button with a 44px touch area and a keyboard ring', () => {
         renderCard();
@@ -262,17 +265,18 @@ describe('favourite ♥ (UI-015, UI-016, UI-017, UI-018)', () => {
             'focus-visible:ring-2', 'focus-visible:ring-ring', 'focus-visible:ring-offset-2', 'focus-visible:ring-offset-card']));
         expect(classes(favourite().querySelector('svg.lucide-heart'))).toContain('size-4');
     });
-    it('UI-015 fills and strokes the heart with --destructive when on', async () => {
-        renderCard();
-        await userEvent.setup().click(favourite());
+    // favourites-page UI-030: the look is unchanged; the on state now comes from the list.
+    it('UI-015 fills and strokes the heart with --destructive when on', () => {
+        renderCard({}, undefined, { on: true, toggle: vi.fn() });
         expect(classes(favourite().querySelector('svg.lucide-heart'))).toEqual(expect.arrayContaining(['fill-destructive', 'text-destructive']));
     });
-    it('UI-017 hides an off ♥ on hover devices until the card is hovered or holds focus, and always shows an on ♥', async () => {
-        renderCard();
+    it('UI-017 hides an off ♥ on hover devices until the card is hovered or holds focus, and always shows an on ♥', () => {
+        const { unmount } = renderCard();
         const hidden = ['[@media(hover:hover)]:opacity-0', '[@media(hover:hover)]:group-hover/card:opacity-100',
             '[@media(hover:hover)]:group-focus-within/card:opacity-100'];
         expect(classes(favourite())).toEqual(expect.arrayContaining(hidden));
-        await userEvent.setup().click(favourite());
+        unmount();
+        renderCard({}, undefined, { on: true, toggle: vi.fn() });
         expect(classes(favourite()).filter(name => /:opacity-(0|100)$/.test(name))).toEqual([]);
     });
 });
@@ -374,8 +378,8 @@ describe('⋯ action menu (UI-003, UI-008, UI-017, UI-019, UI-022..UI-026)', () 
         expect(actions.onEdit).toHaveBeenCalledOnce();
     });
     it('UI-017 hides ♥ on hover devices while the menu is open, also when ♥ is on', async () => {
-        ownCard(); const user = userEvent.setup();
-        await user.click(favourite());
+        renderCard({}, { onEdit: vi.fn(), onPublished: vi.fn(), onReact: vi.fn(), onDeleted: vi.fn() }, { on: true, toggle: vi.fn() });
+        const user = userEvent.setup();
         await openMenu(user);
         const heart = screen.getByRole('button', { name: 'Убрать из избранного: Пирог', hidden: true });
         expect(classes(heart)).toContain('[@media(hover:hover)]:opacity-0');

@@ -1,4 +1,4 @@
-import type { Category, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeDraft, RecipeIngredient } from '../src/types/recipes';
+import type { Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeDraft, RecipeIngredient } from '../src/types/recipes';
 
 export const recipeId = '10000000-0000-4000-8000-000000000001';
 export const ingredientId = '20000000-0000-4000-8000-000000000001';
@@ -23,12 +23,18 @@ export function makeRecipe(overrides: Partial<Recipe & RecipeCardFacts> = {}): R
         links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки' }], groups: [],
         image_thumb_path: null, image_full_path: null, thumb_url: null,
         cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 1,
-        reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }, ...overrides };
+        reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }, is_favorite: false,
+        ...overrides };
 }
 
 /** A recipe usable both as a "My recipes" listing item and as its detail. */
 export function makeMyRecipe(overrides: Partial<Recipe & MyRecipeListItem> = {}): Recipe & MyRecipeListItem {
     return { ...makeRecipe(), group_ids: [], ...overrides };
+}
+
+/** A recipe usable both as a «Избранное» listing item (issue #158) and as its detail. */
+export function makeFavoriteRecipe(overrides: Partial<Recipe & FavoriteRecipeListItem> = {}): Recipe & FavoriteRecipeListItem {
+    return { ...makeRecipe(), is_favorite: true, favorited_at: '2026-12-05T12:00:00Z', ...overrides };
 }
 
 // Boundary error type supplied by the mocked recipe service; no SDK import required.

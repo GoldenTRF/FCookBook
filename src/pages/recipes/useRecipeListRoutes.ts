@@ -4,6 +4,7 @@ import { recipeCardActionsId } from '@/components/recipes/recipe-card-ids';
 import type { RecipeCardActionHandlers } from '@/components/recipes/RecipeCardActions';
 import { isOpenedFrom, recipeEntryState, useLeaveRecipeEntry } from '@/components/recipes/recipe-history';
 import type { RecipeListPlace } from '@/components/recipes/recipe-scope';
+import { useRecipeFavourites } from '@/components/recipes/useRecipeFavourites';
 import { useRecipeReactions } from '@/components/recipes/useRecipeReactions';
 import type { SuccessNotice } from '@/components/recipes/SuccessToast';
 import type { RecipeListItem, RecipeReactionSummary } from '@/types/recipes';
@@ -42,6 +43,11 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     const fail = (message: string) => setFailure(current => ({ id: (current?.id ?? 0) + 1, message }));
     // Reaction changes from the recipe page (and the picker) live here, so the card shows them too (recipe-reactions UI-030..UI-033).
     const reactionsOf = useRecipeReactions(items, () => fail('Не удалось сохранить реакцию'));
+    // ♥ changes from the cards and the recipe page live here too, so both show them (favourites-page UI-025..UI-028). Every
+    // successful save names the state it stored (favourites-page-v2 UI-001..UI-003).
+    const favourites = useRecipeFavourites(() => fail('Не удалось обновить «Избранное»'));
+    const favouriteOf = (recipeId: string, read: boolean) => favourites(recipeId, read,
+        stored => notify(stored ? 'Рецепт добавлен в «Избранное»' : 'Рецепт убран из «Избранного»'));
     // A success leaves its entry by going back or by a replace (recipe-page-v2 UI-017..UI-019). The notice waits for
     // the location to change and is set while rendering that change, so its text reaches the live region in the same
     // commit that removes the modal dialog, not earlier while assistive technology still treats the page as hidden.
@@ -128,11 +134,13 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
         listPath: list.path,
         actions: cardActions(recipe, shown),
         reactions: reactionsOf(recipe.id, recipe.reactions),
+        favourite: favouriteOf(recipe.id, recipe.is_favorite),
         onClick: () => { openedFrom.current = { id: recipe.id, target: 'link' }; }
     });
     const detailProps = (recipeId: string) => ({
         list, editing: editor,
         reactionsOf: (read: RecipeReactionSummary) => reactionsOf(recipeId, read),
+        favouriteOf: (read: boolean) => favouriteOf(recipeId, read),
         onBack: () => { leave('list', list.path); },
         onCloseEditor: () => { leave(editorOrigin, editorExit(recipeId)); },
         onPersisted: onListChanged,
@@ -147,5 +155,5 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     });
     const toast = { notice, onDismiss: (dismissed: number) => setNotice(current => current?.id === dismissed ? null : current) };
     const errorToast = { notice: failure, onDismiss: (dismissed: number) => setFailure(current => current?.id === dismissed ? null : current) };
-    return { recipes, container, heading, notify, fail, toast, errorToast, cardProps, detailProps };
+    return { recipes, container, heading, notify, fail, toast, errorToast, cardProps, detailProps, favouriteOf };
 }

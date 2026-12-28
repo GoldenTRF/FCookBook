@@ -15,7 +15,8 @@ vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
         {['/recipes', '/my-recipes', '/news', '/account', '/recipes/:id', '/recipes/:id/edit', '/my-recipes/:id', '/my-recipes/:id/edit', '/random',
-            '/admin', '/admin/users', '/groups', '/groups/:groupId', '/groups/:groupId/:id', '/groups/:groupId/:id/edit'].map(path => <Route key={path} path={path} element={<h1>Страница</h1>} />)}
+            '/admin', '/admin/users', '/groups', '/groups/:groupId', '/groups/:groupId/:id', '/groups/:groupId/:id/edit',
+            '/favourites', '/favourites/:id', '/favourites/:id/edit'].map(path => <Route key={path} path={path} element={<h1>Страница</h1>} />)}
     </Route></Routes>;
 }
 
@@ -67,6 +68,17 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
         expect(classes(screen.getByRole('main'))).toContain('pb-[calc(82px+env(safe-area-inset-bottom))]');
     });
     it.each(['/groups/abc/def', '/groups/abc/def/edit'])('groups-page UI-006 hides the bar on %s', path => {
+        renderShell(path);
+        expect(queryBottomBar()).toBeNull();
+    });
+    // favourites-page UI-006: the unchanged bar shows on /favourites with no current tab, not on a recipe opened from it.
+    it('favourites-page UI-006 shows the unchanged bar on /favourites with no current tab and reserves its clearance', () => {
+        renderShell('/favourites');
+        expect(inBottomBar().queryAllByRole('link', { current: 'page' })).toEqual([]);
+        expect(inBottomBar().queryByRole('link', { name: 'Избранное' })).toBeNull();
+        expect(classes(screen.getByRole('main'))).toContain('pb-[calc(82px+env(safe-area-inset-bottom))]');
+    });
+    it.each(['/favourites/abc', '/favourites/abc/edit'])('favourites-page UI-006 hides the bar on %s', path => {
         renderShell(path);
         expect(queryBottomBar()).toBeNull();
     });

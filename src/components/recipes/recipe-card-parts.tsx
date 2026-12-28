@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Carrot, Clock, EyeOff, Flame, Heart, Users, Utensils } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -6,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Category, RecipeDifficulty, RecipeListItem } from '@/types/recipes';
 import { formatCookingTime, formatIngredientCount, formatServings } from './recipe-card-format';
+import type { FavouriteView } from './useRecipeFavourites';
 
 // Parts of the 0.5.0 recipe card (docs/ui-specs/recipe-card-0-5-0.md). Each renders one piece; RecipeCard composes them.
 
@@ -112,16 +112,16 @@ export function CardCategories({ id, categories }: { id: string; categories: Cat
 }
 
 /**
- * The mock favourite toggle (UI-015..UI-018): local state only, never stored or sent. On hover devices an off ♥ shows
- * only while the card is hovered or holds focus; `menuOpen` hides it there while the card's ⋯ menu is open.
+ * The card's favourite toggle (UI-015..UI-018; behaviour favourites-page UI-025..UI-030): shows and changes the state the
+ * list holds (`favourite`). On hover devices an off ♥ shows only while the card is hovered or holds focus; `menuOpen` hides
+ * it there while the card's ⋯ menu is open.
  */
-export function FavouriteButton({ title, menuOpen }: { title: string; menuOpen: boolean }) {
-    const [on, setOn] = useState(false);
+export function FavouriteButton({ id, title, menuOpen, favourite: { on, toggle } }: { id?: string; title: string; menuOpen: boolean; favourite: FavouriteView }) {
     const visibility = menuOpen ? '[@media(hover:hover)]:opacity-0'
         : on ? undefined
         : '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100';
-    return <Button type="button" variant="ghost" aria-pressed={on} aria-label={on ? `Убрать из избранного: ${title}` : `В избранное: ${title}`}
-        onClick={() => setOn(value => !value)}
+    return <Button id={id} type="button" variant="ghost" aria-pressed={on} aria-label={on ? `Убрать из избранного: ${title}` : `В избранное: ${title}`}
+        onClick={toggle}
         className={cn('absolute top-2 right-2 size-8 rounded-(--radius-control) border-0 bg-card p-0 text-secondary-foreground',
             'hover:bg-accent hover:text-secondary-foreground active:bg-accent-pressed active:translate-y-0 dark:hover:bg-accent',
             // The touch area grows to 44px without changing the visible 32px box (UI-015).

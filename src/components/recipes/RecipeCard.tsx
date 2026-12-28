@@ -9,7 +9,8 @@ import { recipeEntryState } from './recipe-history';
 import { CardCategories, CardMeta, FavouriteButton, HiddenBadge, PhotoPlaceholder } from './recipe-card-parts';
 import { RecipeCardActions } from './RecipeCardActions';
 import type { RecipeCardActionHandlers } from './RecipeCardActions';
-import { recipeCardActionsId } from './recipe-card-ids';
+import { recipeCardActionsId, recipeCardFavouriteId } from './recipe-card-ids';
+import type { FavouriteView } from './useRecipeFavourites';
 import { CardReactions } from './RecipeReactions';
 import type { ReactionView } from './RecipeReactions';
 
@@ -29,9 +30,11 @@ interface RecipeCardProps {
     actions?: RecipeCardActionHandlers;
     /** The summary to show instead of the listed one, e.g. while the viewer's change saves (recipe-reactions UI-030, UI-031). */
     reactions?: ReactionView;
+    /** The ♥ state the list holds and its toggle (favourites-page UI-025). */
+    favourite: FavouriteView;
 }
 
-export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, actions, reactions }: RecipeCardProps) {
+export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, actions, reactions, favourite }: RecipeCardProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const titleId = `recipe-card-${recipe.id}-title`;
     const categoryListId = recipe.categories.length ? `recipe-card-${recipe.id}-categories` : undefined;
@@ -56,7 +59,7 @@ export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, 
                 <CardReactions {...shownReactions} />
             </div>
         </Link>
-        <FavouriteButton title={recipe.title} menuOpen={menuOpen} />
+        <FavouriteButton id={recipeCardFavouriteId(recipe.id)} title={recipe.title} menuOpen={menuOpen} favourite={favourite} />
         {/* At the right end of the title row (UI-008): below the 4:3 photo (75% of the card width), the 28px button centred on
             the first 24px title line that starts after the body's 12px top padding. */}
         {actions && <div className="absolute top-[calc(75cqw+10px)] right-4">
