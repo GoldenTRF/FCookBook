@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { parseIngredientLine, WIZARD_UNIT_TO_TASTE, type ParsedIngredient } from '@/lib/recipe-wizard-parse';
 import type { WizardIngredientRow } from '@/types/recipe-wizard';
+import { createWizardId } from '@/lib/recipe-wizard-validation';
 import { cn } from '@/lib/utils';
 import { wizardInputClass } from './wizard-field';
 
@@ -21,7 +22,7 @@ interface IngredientQuickEntryProps {
 /** UI-012, UI-019: a parsed line as a new row; quantity with a decimal comma, no recognised unit is «—». */
 function rowFromParsed(parsed: ParsedIngredient): WizardIngredientRow {
     return {
-        id: crypto.randomUUID(), name: parsed.name, quantity: parsed.quantity === null ? '' : String(parsed.quantity).replace('.', ','),
+        id: createWizardId(), name: parsed.name, quantity: parsed.quantity === null ? '' : String(parsed.quantity).replace('.', ','),
         unit: parsed.unit, isToTaste: parsed.is_to_taste, isOptional: false, note: null
     };
 }
@@ -59,7 +60,7 @@ export function IngredientQuickEntry({ id, errorId, onAdd, announce }: Ingredien
     }
 
     return <div className="flex min-w-0 items-center gap-2">
-        <Input ref={inputRef} id={id} value={text} aria-label="Быстрый ввод ингредиента" placeholder="Например, Мука 300 г"
+        <Input ref={inputRef} id={id} value={text} data-wizard-quick-entry="" aria-label="Быстрый ввод ингредиента" placeholder="Например, Мука 300 г"
             enterKeyHint="done" inputMode="text" aria-invalid={errorId ? true : undefined} aria-describedby={errorId}
             className={cn(wizardInputClass, 'min-w-0 flex-1')} onChange={event => setText(event.target.value)} onKeyDown={onKeyDown} />
         {/* UI-018: visible 36 with a 44 tap zone below lg; 40 on desktop. */}

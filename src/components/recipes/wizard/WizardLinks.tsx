@@ -3,6 +3,7 @@ import { Link, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LINK_LABEL_MAX_LENGTH } from '@/lib/recipe-rules';
+import { createWizardId } from '@/lib/recipe-wizard-validation';
 import { cn } from '@/lib/utils';
 import type { WizardFieldError, WizardLink } from '@/types/recipe-wizard';
 import { WizardFieldMessage, wizardInputClass } from './wizard-field';
@@ -24,7 +25,7 @@ const blockClass = 'rounded-[calc(var(--radius)-2px)] bg-sidebar p-3';
  */
 export function WizardLinks({ links, onChange, errors, desktop }: WizardLinksProps) {
     function add() {
-        const link: WizardLink = { id: crypto.randomUUID(), url: '', label: '' };
+        const link: WizardLink = { id: createWizardId(), url: '', label: '' };
         flushSync(() => onChange(current => [...current, link]));
         document.getElementById(wizardFieldElementId(`link:${link.id}:url`))?.focus();
     }

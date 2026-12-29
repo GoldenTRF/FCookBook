@@ -19,7 +19,7 @@ import { WizardAlertDialog } from './WizardAlertDialog';
 import { WizardBottomBar } from './WizardBottomBar';
 import type { WizardLists, WizardPhoto, WizardStageProps } from './wizard-stage-props';
 import { stageStatuses } from './wizard-stage-status';
-import { ERROR_SUMMARY_ID, wizardFieldElementId } from './wizard-focus';
+import { ERROR_SUMMARY_ID, wizardFieldElementId, wizardFocusTarget } from './wizard-focus';
 import { wizardStages } from './wizard-stages';
 
 export interface RecipeWizardProps {
@@ -127,7 +127,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
         if (!pending) return;
         pendingFocus.current = null;
         if (pending.scrollTabs) tabsRef.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-        const target = pending.target ? document.getElementById(pending.target) : null;
+        const target = pending.target ? wizardFocusTarget(pending.target) : null;
         if (target) target.focus();
         else headingRef.current?.focus({ preventScroll: true });
     });
@@ -155,7 +155,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
             return;
         }
         showErrors(found);
-        document.getElementById(wizardFieldElementId(found[0].field))?.focus();
+        wizardFocusTarget(wizardFieldElementId(found[0].field))?.focus();
     }
 
     // UI-030, UI-031: the full save checks all four stages; with errors the first invalid stage opens with the summary.
@@ -178,7 +178,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     // UI-033: a summary link opens the field's stage and focuses the field.
     function selectSummaryItem(item: ErrorSummaryItem) {
         const id = wizardFieldElementId(item.field);
-        if (item.stage === stage) document.getElementById(id)?.focus();
+        if (item.stage === stage) wizardFocusTarget(id)?.focus();
         else openStage(item.stage, id);
     }
     const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useViewport } from '@/hooks/useViewport';
 import type { WizardIngredientGroup, WizardIngredientRow, WizardIngredients } from '@/types/recipe-wizard';
 import { FieldGroup, WizardFieldMessage } from './wizard-field';
-import { pluralizeRu } from '@/lib/recipe-wizard-validation';
-import { fieldErrorMessage, groupMoveButtonId, wizardFieldElementId, type StepMove } from './wizard-focus';
+import { createWizardId, pluralizeRu } from '@/lib/recipe-wizard-validation';
+import { fieldErrorMessage, groupMoveButtonId, ingredientActionsId, wizardFieldElementId, type StepMove } from './wizard-focus';
+import type { IngredientMoveTarget } from './IngredientActions';
 import { IngredientGroupHeader } from './IngredientGroupHeader';
 import { IngredientQuickEntry } from './IngredientQuickEntry';
 import { IngredientRow } from './IngredientRow';
@@ -45,7 +47,18 @@ function deleteGroupTexts(group: WizardIngredientGroup) {
     };
 }
 
-const newGroup = (rows: WizardIngredientRow[] = []): WizardIngredientGroup => ({ id: crypto.randomUUID(), name: '', rows });
+/** UI-026: removes the row wherever it is. */
+function removeRow(ingredients: WizardIngredients, rowId: string): WizardIngredients {
+    const keep = (rows: WizardIngredientRow[]) => rows.filter(row => row.id !== rowId);
+    return ingredients.kind === 'ungrouped'
+        ? { kind: 'ungrouped', rows: keep(ingredients.rows) }
+        : { kind: 'grouped', groups: ingredients.groups.map(group => ({ ...group, rows: keep(group.rows) })) };
+}
+
+/** UI-022, UI-032: the group's name, or «Группа N» without one. */
+const groupLabel = (group: WizardIngredientGroup, index: number) => group.name.trim() || `Группа ${index + 1}`;
+
+const newGroup = (rows: WizardIngredientRow[] = []): WizardIngredientGroup => ({ id: createWizardId(), name: '', rows });
 
 // UI-014: how long a row added by Quick Entry keeps its highlight.
 const JUST_ADDED_MS = 1500;
@@ -55,7 +68,7 @@ const NO_ROWS_ERROR_ID = `${QUICK_ENTRY_ID}-error`;
 const ADD_GROUP_ID = 'wizard-add-group';
 
 /**
- * Stage «Состав» (create-recipe-ingredients UI-001…UI-020, UI-027…UI-035): the helper line, the ungrouped block or one
+ * Stage «Состав» (create-recipe-ingredients UI-001…UI-035): the helper line, the ungrouped block or one
  * block per group (header, Ingredient Rows, Quick Entry), «Добавить группу»; the «at least one ingredient» message (UI-055).
  */
 export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, recentUnits, onUnitUsed }: WizardStageProps) {
@@ -93,6 +106,22 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
     function addRow(groupId: string | null, added: WizardIngredientRow) {
         setIngredients(current => appendRow(current, groupId, added));
         setJustAddedId(added.id);
+    }
+
+    // UI-026 (flushSync, as WizardLinks: the ref-based pending focus cannot be reached from renderBlock's callbacks): focus to the next row's ⋯, else the previous row's ⋯, else the block's Quick Entry.
+    function deleteRow(rows: readonly WizardIngredientRow[], rowId: string, entryId: string) {
+        const index = rows.findIndex(item => item.id === rowId);
+        const neighbour = rows[index + 1] ?? rows[index - 1];
+        flushSync(() => setIngredients(current => removeRow(current, rowId)));
+        document.getElementById(neighbour ? ingredientActionsId(neighbour.id) : entryId)?.focus();
+    }
+
+    // UI-026: the row goes to the end of the chosen group and keeps focus on its ⋯.
+    function moveRow(groups: readonly WizardIngredientGroup[], moved: WizardIngredientRow, groupId: string) {
+        const index = groups.findIndex(item => item.id === groupId);
+        flushSync(() => setIngredients(current => appendRow(removeRow(current, moved.id), groupId, moved)));
+        document.getElementById(ingredientActionsId(moved.id))?.focus();
+        announce(`Перенесено в группу «${groupLabel(groups[index], index)}»`);
     }
 
     // UI-003: the first group takes the existing rows (with the hint) and an empty one follows; else one empty group is appended.
@@ -141,17 +170,23 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
     }
 
     /** One block (UI-001): the group header, the rows, Quick Entry tied to `entryErrorIds`, then the group's rows error. */
-    function renderBlock({ key, header, rows, groupId, entryId, entryErrorIds, rowsError }: {
-        key: string; header?: ReactNode; rows: readonly WizardIngredientRow[]; groupId: string | null; entryId: string;
+    function renderBlock({ key, header, rows, groupId, groupName, entryId, entryErrorIds, rowsError, onDeleteRow, onMoveRow }: {
+        key: string; header?: ReactNode; rows: readonly WizardIngredientRow[]; groupId: string | null; groupName?: string; entryId: string;
         entryErrorIds: readonly (string | null)[]; rowsError?: ReactNode;
+        onDeleteRow(rowId: string): void; onMoveRow?(row: WizardIngredientRow, groupId: string): void;
     }) {
+        // UI-021, UI-024: «Переместить в группу» only with ≥ 2 groups.
+        const groups = ingredients.kind === 'grouped' ? ingredients.groups : [];
+        const moveTargets: IngredientMoveTarget[] | undefined = groups.length < 2 ? undefined
+            : groups.map((item, index) => ({ id: item.id, label: groupLabel(item, index), current: item.id === groupId }));
         const describedBy = entryErrorIds.filter(Boolean).join(' ') || undefined;
         return <FieldGroup key={key} className="p-3 lg:p-4">
             {header}
             {rows.length > 0 && <ul className="flex flex-col gap-4">
                 {rows.map(row => <li key={row.id}>
                     <IngredientRow row={row} onChange={onRowChange} desktop={desktop} justAdded={row.id === justAddedId}
-                        recentUnits={recentUnits} onUnitSet={onUnitUsed} onFieldBlur={onFieldBlur} errors={{
+                        recentUnits={recentUnits} onUnitSet={onUnitUsed} onFieldBlur={onFieldBlur} groupName={groupName} moveTargets={moveTargets}
+                        onMove={target => onMoveRow?.(row, target)} onDelete={() => onDeleteRow(row.id)} errors={{
                         name: fieldErrorMessage(errors, `ingredient:${row.id}:name`),
                         quantity: fieldErrorMessage(errors, `ingredient:${row.id}:quantity`),
                         note: fieldErrorMessage(errors, `ingredient:${row.id}:note`)
@@ -169,7 +204,8 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
         <p className="text-sm text-muted-foreground">Нужен хотя бы один ингредиент. Группы — по желанию.</p>
         {noRowsError && <WizardFieldMessage id={NO_ROWS_ERROR_ID} className="text-sm">{noRowsError}</WizardFieldMessage>}
         {ingredients.kind === 'ungrouped'
-            ? renderBlock({ key: 'ungrouped', rows: ingredients.rows, groupId: null, entryId: QUICK_ENTRY_ID, entryErrorIds: [noRowsErrorId] })
+            ? renderBlock({ key: 'ungrouped', rows: ingredients.rows, groupId: null, entryId: QUICK_ENTRY_ID, entryErrorIds: [noRowsErrorId],
+                onDeleteRow: rowId => deleteRow(ingredients.rows, rowId, QUICK_ENTRY_ID) })
             : ingredients.groups.map((group, index) => {
                 const entryId = wizardFieldElementId(`group:${group.id}:rows`);
                 const rowsError = fieldErrorMessage(errors, `group:${group.id}:rows`);
@@ -181,7 +217,8 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
                     onNameBlur={() => onFieldBlur(`group:${group.id}:name`)} />;
                 // UI-055: in a grouped list the «no ingredients» message is tied to the first group's Quick Entry.
                 return renderBlock({
-                    key: group.id, header, rows: group.rows, groupId: group.id, entryId, entryErrorIds: [index === 0 ? noRowsErrorId : null, rowsErrorId],
+                    key: group.id, header, rows: group.rows, groupId: group.id, groupName: group.name.trim() || undefined, entryId, entryErrorIds: [index === 0 ? noRowsErrorId : null, rowsErrorId],
+                    onDeleteRow: rowId => deleteRow(group.rows, rowId, entryId), onMoveRow: (moved, target) => moveRow(ingredients.groups, moved, target),
                     rowsError: rowsErrorId && <WizardFieldMessage id={rowsErrorId} className="text-sm">{rowsError}</WizardFieldMessage>
                 });
             })}
