@@ -34,6 +34,7 @@ interface StepEditorProps {
 export function StepEditor({ step, position, isLast, bodyError, onChange, onMove, onDelete, onSplit }: StepEditorProps) {
     const bodyRef = useRef<HTMLTextAreaElement>(null);
     // UI-023, UI-027: set by a paste, read by the change it causes; the notice lives until the next input or a choice.
+    // A key press clears it (a paste that changes nothing leaves it set; Ctrl/Cmd+V presses its key before the paste).
     const pasted = useRef(false);
     const [offerSplit, setOfferSplit] = useState(false);
     const paragraphs = offerSplit ? splitStepText(step.body) : [];
@@ -77,7 +78,7 @@ export function StepEditor({ step, position, isLast, bodyError, onChange, onMove
             {/* UI-013, UI-015: no visible label and no hard cap. */}
             <textarea id={bodyId} value={step.body} aria-label={`Описание шага ${position}`} placeholder="Опишите, что нужно сделать"
                 aria-invalid={bodyError ? true : undefined} aria-describedby={[bodyError && `${bodyId}-error`, `${bodyId}-counter`].filter(Boolean).join(' ')}
-                className={areaClass} ref={bodyRef} onPaste={() => { pasted.current = true; }}
+                className={areaClass} ref={bodyRef} onPaste={() => { pasted.current = true; }} onKeyDown={() => { pasted.current = false; }}
                 onChange={event => {
                     setOfferSplit(pasted.current && splitStepText(event.target.value).length > 1);
                     pasted.current = false;

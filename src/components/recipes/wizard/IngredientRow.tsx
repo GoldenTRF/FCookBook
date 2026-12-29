@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { INGREDIENT_NOTE_MAX_LENGTH, INGREDIENT_QUANTITY_MAX_LENGTH } from '@/lib/recipe-rules';
 import { WIZARD_UNIT_NONE, WIZARD_UNIT_TO_TASTE, type WizardUnit } from '@/lib/recipe-wizard-parse';
 import { cn } from '@/lib/utils';
-import type { WizardIngredientRow } from '@/types/recipe-wizard';
+import type { WizardFieldId, WizardIngredientRow } from '@/types/recipe-wizard';
 import { WizardFieldMessage, wizardInputClass } from './wizard-field';
 import { wizardFieldElementId } from './wizard-focus';
 import { IngredientUnitChips } from './IngredientUnitChips';
@@ -25,6 +25,8 @@ interface IngredientRowProps {
     recentUnits?: readonly WizardUnit[];
     /** UI-037: a unit was set on this row from the list or a chip. */
     onUnitSet?(unit: WizardUnit): void;
+    /** UI-056: a field of the row lost focus; the wizard shows its error from then on. */
+    onFieldBlur?(field: WizardFieldId): void;
 }
 
 // UI-016: the Category Chip look (recipe card), a static tag.
@@ -59,7 +61,7 @@ function RowFieldMessage({ fieldId, error }: { fieldId: string; error: string | 
  * Ingredient Row (create-recipe-ingredients UI-005…UI-017): name, quantity, unit and ⋯, then the second line with the
  * «необязательно» tag and the note field. The ⋯ actions come with #191.
  */
-export function IngredientRow({ row, onChange, errors, desktop, justAdded = false, recentUnits = [], onUnitSet }: IngredientRowProps) {
+export function IngredientRow({ row, onChange, errors, desktop, justAdded = false, recentUnits = [], onUnitSet, onFieldBlur }: IngredientRowProps) {
     const actionsRef = useRef<HTMLButtonElement>(null);
     const quantityRef = useRef<HTMLInputElement>(null);
     const unitRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +70,7 @@ export function IngredientRow({ row, onChange, errors, desktop, justAdded = fals
     const nameId = wizardFieldElementId(`ingredient:${row.id}:name`);
     const quantityId = wizardFieldElementId(`ingredient:${row.id}:quantity`);
     const noteId = wizardFieldElementId(`ingredient:${row.id}:note`);
+    const blurOf = (part: 'name' | 'quantity' | 'note') => () => onFieldBlur?.(`ingredient:${row.id}:${part}`);
 
     function setUnit(unit: WizardUnit) {
         onChange(withUnit(row, unit));
@@ -100,7 +103,7 @@ export function IngredientRow({ row, onChange, errors, desktop, justAdded = fals
             <div className="flex min-w-0 flex-col gap-1 lg:flex-1">
                 {/* UI-008: not cut at 50 (the check reports a longer name). */}
                 <Input id={nameId} value={row.name} aria-label="Название ингредиента" placeholder="Название ингредиента"
-                    {...errorProps(nameId, errors.name)} className={cn(wizardInputClass, 'w-full lg:flex-1')}
+                    onBlur={blurOf('name')} {...errorProps(nameId, errors.name)} className={cn(wizardInputClass, 'w-full lg:flex-1')}
                     onChange={event => onChange({ ...row, name: event.target.value })} />
                 <RowFieldMessage fieldId={nameId} error={errors.name} />
             </div>
@@ -109,7 +112,7 @@ export function IngredientRow({ row, onChange, errors, desktop, justAdded = fals
                     {/* UI-013: «по вкусу» keeps the field visible but unavailable. */}
                     <Input ref={quantityRef} id={quantityId} value={row.quantity} onFocus={() => setChipsOpen(!row.isToTaste)} aria-label="Количество" placeholder="—" inputMode="decimal" enterKeyHint="next"
                         readOnly={row.isToTaste} aria-disabled={row.isToTaste || undefined} tabIndex={row.isToTaste ? -1 : undefined}
-                        {...errorProps(quantityId, errors.quantity)} className={cn(wizardInputClass, 'w-24 shrink-0', row.isToTaste && 'opacity-50')}
+                        onBlur={blurOf('quantity')} {...errorProps(quantityId, errors.quantity)} className={cn(wizardInputClass, 'w-24 shrink-0', row.isToTaste && 'opacity-50')}
                         onChange={event => onChange({ ...row, quantity: typedQuantity(event.target.value) })} />
                     <IngredientUnitSelect ref={unitRef} value={rowUnit(row)} onChange={setUnit} desktop={desktop}
                         className="flex-1 lg:w-35 lg:flex-none" />
@@ -131,7 +134,7 @@ export function IngredientRow({ row, onChange, errors, desktop, justAdded = fals
                         <div className="relative min-w-0 flex-1">
                             {/* UI-017: no truncation; the counter sits inside the field on the right. */}
                             <Input id={noteId} value={row.note} aria-label="Примечание" placeholder="Примечание"
-                                {...errorProps(noteId, errors.note)} className={cn(wizardInputClass, 'w-full pr-14')}
+                                onBlur={blurOf('note')} {...errorProps(noteId, errors.note)} className={cn(wizardInputClass, 'w-full pr-14')}
                                 onChange={event => onChange({ ...row, note: event.target.value })} />
                             <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
                                 {row.note.length}/{INGREDIENT_NOTE_MAX_LENGTH}

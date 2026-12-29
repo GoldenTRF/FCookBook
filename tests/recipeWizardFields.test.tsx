@@ -39,7 +39,7 @@ function Harness({ errors = [], initial = {}, lists = {}, onState }: HarnessProp
     const [state, setState] = useState(() => ({ ...createInitialWizardState(), ...initial }));
     onState?.(state);
     return <MainStage state={state} onStateChange={setState} errors={errors} photo={null} onPhotoChange={() => {}}
-        lists={{ categories: read(categories), groups: read(twoGroups), ...lists }} />;
+        lists={{ categories: read(categories), groups: read(twoGroups), ...lists }} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />;
 }
 function renderStage(width: number, props: HarnessProps = {}) {
     setViewport(width);

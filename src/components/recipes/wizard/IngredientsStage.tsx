@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useViewport } from '@/hooks/useViewport';
-import { WIZARD_UNIT_NONE, WIZARD_UNIT_TO_TASTE, type WizardUnit } from '@/lib/recipe-wizard-parse';
 import type { WizardIngredientRow, WizardIngredients } from '@/types/recipe-wizard';
 import { FieldGroup, WizardFieldMessage } from './wizard-field';
 import { fieldErrorMessage, wizardFieldElementId } from './wizard-focus';
@@ -33,7 +32,7 @@ function appendRow(ingredients: WizardIngredients, row: WizardIngredientRow): Wi
  * Stage «Состав» (create-recipe-ingredients UI-001, UI-005…UI-017): the helper line and the ungrouped block of
  * Ingredient Rows ending with Quick Entry (UI-018…UI-020); the «at least one ingredient» message (UI-055).
  */
-export function IngredientsStage({ state, onStateChange, errors }: WizardStageProps) {
+export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, recentUnits, onUnitUsed }: WizardStageProps) {
     const desktop = useViewport() === 'desktop';
     const { ingredients } = state;
     const noRowsError = fieldErrorMessage(errors, 'ingredients');
@@ -46,12 +45,6 @@ export function IngredientsStage({ state, onStateChange, errors }: WizardStagePr
         const timer = setTimeout(() => setJustAddedId(null), JUST_ADDED_MS);
         return () => clearTimeout(timer);
     }, [justAddedId]);
-    // UI-037: the two units set most recently on any row in this session («по вкусу» and «—» excluded), newest first.
-    const [recentUnits, setRecentUnits] = useState<WizardUnit[]>([]);
-    function rememberUnit(unit: WizardUnit) {
-        if (unit === WIZARD_UNIT_TO_TASTE || unit === WIZARD_UNIT_NONE) return;
-        setRecentUnits(current => [unit, ...current.filter(item => item !== unit)].slice(0, 2));
-    }
     function addRow(added: WizardIngredientRow) {
         onStateChange(current => ({ ...current, ingredients: appendRow(current.ingredients, added) }));
         setJustAddedId(added.id);
@@ -63,7 +56,7 @@ export function IngredientsStage({ state, onStateChange, errors }: WizardStagePr
             {rows.length > 0 && <ul className="flex flex-col gap-4">
                 {rows.map(row => <li key={row.id}>
                     <IngredientRow row={row} onChange={onRowChange} desktop={desktop} justAdded={row.id === justAddedId}
-                        recentUnits={recentUnits} onUnitSet={rememberUnit} errors={{
+                        recentUnits={recentUnits} onUnitSet={onUnitUsed} onFieldBlur={onFieldBlur} errors={{
                         name: fieldErrorMessage(errors, `ingredient:${row.id}:name`),
                         quantity: fieldErrorMessage(errors, `ingredient:${row.id}:quantity`),
                         note: fieldErrorMessage(errors, `ingredient:${row.id}:note`)

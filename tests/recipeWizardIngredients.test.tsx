@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IngredientRow } from '@/components/recipes/wizard/IngredientRow';
 import { IngredientsStage } from '@/components/recipes/wizard/IngredientsStage';
+import { useRecentUnits } from '@/components/recipes/wizard/useRecentUnits';
 import type { WizardLists } from '@/components/recipes/wizard/wizard-stage-props';
 import { checkWizardStage, createInitialWizardState } from '@/lib/recipe-wizard-validation';
 import type { WizardIngredientRow, WizardIngredients, WizardState } from '@/types/recipe-wizard';
@@ -36,9 +37,10 @@ interface HarnessProps {
 
 function Harness({ ingredients = { kind: 'ungrouped', rows: [] }, validate = false, onState }: HarnessProps) {
     const [state, setState] = useState<WizardState>(() => ({ ...createInitialWizardState(), ingredients }));
+    const { recentUnits, rememberUnit } = useRecentUnits();
     onState?.(state);
     return <IngredientsStage state={state} onStateChange={setState} errors={validate ? checkWizardStage(state, 'ingredients') : []}
-        photo={null} onPhotoChange={() => {}} lists={lists} />;
+        photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={recentUnits} onUnitUsed={rememberUnit} />;
 }
 
 function renderStage(width: number, props: HarnessProps = {}) {

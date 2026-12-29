@@ -13,6 +13,7 @@ import { useRecipeRead } from '../recipe-state';
 import { ErrorSummary, type ErrorSummaryItem } from './ErrorSummary';
 import { StageTabs, type WizardLayout } from './StageTabs';
 import { useOnScreenKeyboard } from './useOnScreenKeyboard';
+import { useRecentUnits } from './useRecentUnits';
 import { hasWizardChanges, useWizardDraft } from './useWizardDraft';
 import { WizardAlertDialog } from './WizardAlertDialog';
 import { WizardBottomBar } from './WizardBottomBar';
@@ -73,6 +74,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     // The focus target of the next render: a stage change (tabs scrolled up) or the summary that is about to appear.
     const pendingFocus = useRef<{ scrollTabs: boolean; target: string | null } | null>(null);
     const [photo, setPhoto] = useState<WizardPhoto | null>(null);
+    const { recentUnits, rememberUnit } = useRecentUnits();
     // #95: dish types and groups are read once per opening and held; the lists only show them.
     const lists: WizardLists = { categories: useRecipeRead(recipeService.listCategories), groups: useRecipeRead(recipeService.listGroupSummaries) };
     // The preview URL of the chosen photo, revoked on replace, remove and unmount (UI-041).
@@ -138,6 +140,8 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     const shownErrors = errors.filter(error => shownFields.has(error.field));
     const summary = summaryStage === stage ? buildErrorSummary(shownErrors) : null;
     const showErrors = (found: readonly WizardFieldError[]) => setShownFields(current => new Set([...current, ...found.map(error => error.field)]));
+    // create-recipe-ingredients UI-056: a field that loses focus with an error starts showing it.
+    const showFieldError = (field: WizardFieldId) => showErrors(errors.filter(error => error.field === field));
 
     // UI-027, UI-028: «Далее» checks the current stage only; errors stay on it and focus the first invalid field.
     function next() {
@@ -177,7 +181,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">
         <StageTabs current={stage} statuses={stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} disabled={saving} />
     </nav>;
-    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} headingRef={headingRef} animate={announcement !== ''}
+    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} headingRef={headingRef} animate={announcement !== ''}
         enterMovesFocus={layout === 'mobile'} disabled={saving} notice={summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
     const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={save}
         onBack={() => openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) - 1])} />;

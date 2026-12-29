@@ -34,7 +34,7 @@ let latest: WizardState = createInitialWizardState();
 function Harness({ steps, onState }: { steps?: WizardStep[]; onState(state: WizardState): void }) {
     const [state, setState] = useState<WizardState>(() => ({ ...createInitialWizardState(), ...(steps && { steps }) }));
     onState(state);
-    return <StepsStage state={state} onStateChange={setState} errors={[]} photo={null} onPhotoChange={() => {}} lists={lists} />;
+    return <StepsStage state={state} onStateChange={setState} errors={[]} photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />;
 }
 
 function renderStage(width: number, steps?: WizardStep[]) {
@@ -268,7 +268,7 @@ describe('StepsStage: reorder and delete', () => {
 describe('RecipeWizard: steps on save', () => {
     function renderWizard() {
         setViewport(375);
-        const props = { onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
+        const props = { userId: 'user-1', draftStorage: null, onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
         renderWithAuth(<RecipeWizard {...props} />, memberAuth());
         return props;
     }
@@ -290,7 +290,7 @@ describe('RecipeWizard: steps on save', () => {
 describe('RecipeWizard: an emptied step list stays empty', () => {
     it('UI-002, UI-003: after deleting every step, leaving «Шаги» and coming back shows no items', async () => {
         setViewport(375);
-        renderWithAuth(<RecipeWizard onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
+        renderWithAuth(<RecipeWizard userId="user-1" draftStorage={null} onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
         const descriptions = () => screen.queryAllByRole('textbox', { name: /^Описание шага/ });
         await userEvent.click(screen.getByRole('button', { name: /^Шаги/ }));
         expect(descriptions()).toHaveLength(1);
@@ -311,6 +311,15 @@ async function pasteInto(position: number, text: string) {
 }
 
 describe('StepEditor: paste split notice', () => {
+    it('UI-023: a paste that changes nothing does not make the next typed character offer the split', async () => {
+        renderStage(375, [step('a', '', 'Замесите тесто.\n\nРаскатайте.')]);
+        await userEvent.click(description(1));
+        fireEvent.paste(description(1));
+        await userEvent.keyboard('!');
+        expect(description(1)).toHaveProperty('value', 'Замесите тесто.\n\nРаскатайте.!');
+        expect(notice()).toBeNull();
+    });
+
     it('UI-023, UI-024: pasting five blank-line paragraphs shows «Разбить текст на 5 шагов?» under that description', async () => {
         renderStage(375, three());
         await userEvent.clear(description(2));

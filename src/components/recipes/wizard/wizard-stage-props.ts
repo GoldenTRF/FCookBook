@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { Category, RecipeGroupSummary } from '@/types/recipes';
-import type { WizardFieldError, WizardState } from '@/types/recipe-wizard';
+import type { WizardUnit } from '@/lib/recipe-wizard-parse';
+import type { WizardFieldError, WizardFieldId, WizardState } from '@/types/recipe-wizard';
 import type { RecipeRead } from '../recipe-state';
 
 /** The chosen photo (UI-041): the original file (the save service processes it again) and its preview object URL. */
@@ -27,4 +28,10 @@ export interface WizardStageProps {
     onPhotoChange(file: File | null): void;
     /** The held option reads; opening a list issues no request. */
     lists: WizardLists;
+    /** A field lost focus: its error, if it has one now, shows from then on (create-recipe-ingredients UI-056). */
+    onFieldBlur(field: WizardFieldId): void;
+    /** The two units set most recently in this opening, newest first (create-recipe-ingredients UI-037). */
+    recentUnits: readonly WizardUnit[];
+    /** A unit was set on an ingredient row from the list or a chip (UI-037). */
+    onUnitUsed(unit: WizardUnit): void;
 }

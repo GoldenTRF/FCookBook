@@ -308,6 +308,34 @@ describe('«Состав» checks (create-recipe-ingredients)', () => {
     });
 });
 
+describe('«Состав» session state (create-recipe-ingredients)', () => {
+    const chipLabels = () => within(document.querySelector('[data-slot="unit-chips"]') as HTMLElement).getAllByRole('button').map(item => item.textContent);
+
+    it('UI-037: the unit history lasts for the whole opening, also after switching stages', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Состав'));
+        await addIngredient('Мука');
+        await userEvent.click(screen.getByRole('textbox', { name: 'Количество' }));
+        await userEvent.click(within(document.querySelector('[data-slot="unit-chips"]') as HTMLElement).getByRole('button', { name: 'кг' }));
+        await userEvent.click(button('Основное'));
+        await userEvent.click(button('Состав'));
+        await userEvent.click(screen.getByRole('textbox', { name: 'Количество' }));
+        expect(chipLabels()[0]).toBe('кг');
+    });
+
+    it('UI-056: an ingredient field error also appears on blur of the field, tied to it', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Состав'));
+        await addIngredient('Мука');
+        const name = screen.getByRole('textbox', { name: 'Название ингредиента' });
+        await userEvent.clear(name);
+        expect(screen.queryByText('Введите название ингредиента')).toBeNull();
+        await userEvent.tab();
+        expect(screen.getByText('Введите название ингредиента')).toBeTruthy();
+        expect(name.getAttribute('aria-invalid')).toBe('true');
+    });
+});
+
 describe('Photo actions after processing (phase 2 fix)', () => {
     it('UI-042: focus on an action returns to the first visible action when processing ends', async () => {
         let finish: (value: unknown) => void = () => {};
