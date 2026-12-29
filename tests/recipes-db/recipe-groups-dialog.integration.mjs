@@ -108,7 +108,7 @@ const untouched = `SELECT md5(concat_ws('#',
             AND c.relname NOT IN (${ownTables.map(literal).join(', ')})),
     (SELECT string_agg(t.tgrelid::regclass::text || ':' || t.tgname, ',' ORDER BY 1)
         FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgname NOT IN (${ownTriggers.map(literal).join(', ')}))));`;
-let untouchedBefore;
+let untouchedBefore, untouchedAfter;
 
 before(() => {
     assertTestContainer(container);
@@ -124,7 +124,11 @@ before(() => {
     // Hosted Supabase grants EXECUTE on new functions by default; the migration must revoke it explicitly.
     sql(container, 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;');
     // A missing target migration is an observable capability failure, never a missing file/import failure.
-    for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    // The fingerprint is taken around the target migration alone; later migrations may rewrite these functions
+    // (20261229100000_recipe_save_v2 moves the save checks into helpers).
+    sql(container, readFileSync(`${dir}/${target}`, 'utf8'));
+    untouchedAfter = sql(container, untouched);
+    for (const name of migrations.filter(name => name > target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     sql(container, `BEGIN;
         INSERT INTO auth.users VALUES ('${uid(8)}');
         INSERT INTO public.profiles(id, username, status) VALUES ('${uid(8)}', 'test_8', 'approved');
@@ -635,5 +639,5 @@ test('a hide that waits for a concurrent group deletion writes no snapshot', asy
 });
 
 test('the migration changes no other function, policy, grant or trigger', () => {
-    assert.equal(sql(container, untouched), untouchedBefore);
+    assert.equal(untouchedAfter, untouchedBefore);
 });

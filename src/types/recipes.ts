@@ -157,6 +157,35 @@ export interface RecipeDraft {
      */
     group_ids?: string[] | null;
 }
+/**
+ * An ingredient of a `FullRecipeDraft` (issue #187). The amount is optional: «по вкусу» (`is_to_taste`) has neither
+ * quantity nor unit; otherwise a quantity > 0 and a nonempty unit may each be present or absent (unit null is «—»).
+ */
+export interface RecipeDraftIngredient {
+    name: string; quantity: number | null; unit: string | null;
+    /** Free-text note, '' when absent. */
+    note: string;
+    is_optional: boolean; is_to_taste: boolean;
+    /** Position of the ingredient's group in `FullRecipeDraft.ingredient_groups`, or null when ungrouped. */
+    group: number | null;
+}
+/** A step of a `FullRecipeDraft`; the title may be '', but not both title and body. */
+export interface RecipeDraftStep { title: string; body: string }
+/** An ingredient group of a `FullRecipeDraft`; the name is required. */
+export interface RecipeDraftIngredientGroup { name: string }
+/**
+ * Everything the create-recipe wizard saves (issue #187), through `createFullRecipe` / `updateFullRecipe`. An update
+ * replaces facts, dish types, ingredient groups, ingredients, steps and links; `group_ids` works as in `RecipeDraft`.
+ * The old form keeps `RecipeDraft` until #197.
+ */
+export interface FullRecipeDraft extends Omit<RecipeDraft, 'ingredients'>, RecipeFacts {
+    /** Ordered; ingredients refer to a group by its position here. */
+    ingredient_groups: RecipeDraftIngredientGroup[];
+    /** Ordered, at least one; names are unique within a group, ungrouped ingredients forming one group. */
+    ingredients: RecipeDraftIngredient[];
+    /** Ordered; may be empty. */
+    steps: RecipeDraftStep[];
+}
 /** The photo part of a create or update: keep the current photo, replace it with a chosen file, or remove it. */
 export type RecipePhotoChange = { kind: 'keep' } | { kind: 'replace'; file: File } | { kind: 'remove' };
 /** Options of a new recipe: publish makes it visible in "Все рецепты" in the same save (ADR 0016). */
