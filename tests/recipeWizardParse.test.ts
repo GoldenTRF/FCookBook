@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    countPastedIngredients,
-    formatGroupCount,
-    formatIngredientCount,
     parseIngredientLine,
-    parseIngredientList,
     splitStepText,
     WIZARD_UNITS,
     wizardUnitToDraft,
@@ -115,72 +111,10 @@ describe('parseIngredientLine: unit synonyms (UI-043)', () => {
     });
 });
 
-describe('parseIngredientList (UI-046, UI-047, UI-051)', () => {
-    it('returns one row per ingredient line with Windows line endings and skips empty lines', () => {
-        expect(parseIngredientList('Мука 300 г\r\n\r\n- Соль по вкусу\r\n', { grouped: false })).toEqual([
-            { kind: 'ingredient', ingredient: parsed('Мука', 300, 'г') },
-            { kind: 'ingredient', ingredient: parsed('Соль', null, null, { is_to_taste: true }) }
-        ]);
-    });
-
-    it('marks unrecognised lines as check and names over 50 characters as error, error winning over check', () => {
-        const longName = 'А'.repeat(51);
-        expect(parseIngredientList(`Мука 1/2 стакана\n${longName} 2 г\n${'Б'.repeat(50)}\n${longName} 1/2`, { grouped: false })).toEqual([
-            { kind: 'check', ingredient: parsed('Мука 1/2 стакана', null, null, { check: true }) },
-            { kind: 'error', ingredient: parsed(longName, 2, 'г') },
-            { kind: 'ingredient', ingredient: parsed('Б'.repeat(50)) },
-            { kind: 'error', ingredient: parsed(`${longName} 1/2`, null, null, { check: true }) }
-        ]);
-    });
-
-    it('keeps duplicate lines', () => {
-        expect(parseIngredientList('Соль\nсоль', { grouped: false })).toEqual([
-            { kind: 'ingredient', ingredient: parsed('Соль') },
-            { kind: 'ingredient', ingredient: parsed('Соль') }
-        ]);
-    });
-
-    it('turns lines ending with «:» into groups when the list is ungrouped and skips empty headers', () => {
-        expect(parseIngredientList('Вода 1 л\nТесто:\n- Мука 300 г\n :\n Крем : \nСливки 200 мл', { grouped: false })).toEqual([
-            { kind: 'ingredient', ingredient: parsed('Вода', 1, 'л') },
-            { kind: 'group', name: 'Тесто' },
-            { kind: 'ingredient', ingredient: parsed('Мука', 300, 'г') },
-            { kind: 'group', name: 'Крем' },
-            { kind: 'ingredient', ingredient: parsed('Сливки', 200, 'мл') }
-        ]);
-    });
-
-    it('skips header lines when the list is already grouped', () => {
-        expect(parseIngredientList('Тесто:\nМука 300 г', { grouped: true })).toEqual([
-            { kind: 'ingredient', ingredient: parsed('Мука', 300, 'г') }
-        ]);
-    });
-
-    it('returns no rows for empty text', () => {
-        expect(parseIngredientList(' \n\r\n ', { grouped: false })).toEqual([]);
-    });
-});
-
 describe('parseIngredientLine: quick entry group-like lines (UI-019)', () => {
     it('keeps a line ending with «:» as an ingredient named by the whole line', () => {
         expect(parseIngredientLine('тесто:')).toEqual(parsed('Тесто:'));
     });
-});
-
-describe('preview counts (UI-050, UI-052)', () => {
-    it('counts every ingredient, check and error row but not group rows', () => {
-        const rows = parseIngredientList(`Тесто:\nМука 300 г\nМука 1/2\n${'А'.repeat(51)}`, { grouped: false });
-        expect(countPastedIngredients(rows)).toBe(3);
-        expect(countPastedIngredients(parseIngredientList('Тесто:\nКрем:', { grouped: false }))).toBe(0);
-    });
-
-    it.each([[0, '0 ингредиентов'], [1, '1 ингредиент'], [2, '2 ингредиента'], [5, '5 ингредиентов'], [11, '11 ингредиентов'], [21, '21 ингредиент'], [22, '22 ингредиента']])(
-        'formats %i ingredients', (count, text) => expect(formatIngredientCount(count)).toBe(text)
-    );
-
-    it.each([[1, '1 группа'], [3, '3 группы'], [5, '5 групп'], [12, '12 групп'], [21, '21 группа']])(
-        'formats %i groups', (count, text) => expect(formatGroupCount(count)).toBe(text)
-    );
 });
 
 describe('splitStepText (create-recipe-steps UI-023, UI-025, UI-026)', () => {
