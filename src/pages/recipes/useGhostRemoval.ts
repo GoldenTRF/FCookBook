@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { recipeService } from '@/services/recipes';
+
+interface GhostRemovalOptions {
+    /** Stores the removal of one ghost from the list. */
+    save: (recipeId: string) => Promise<void>;
+    onRemoved: () => void;
+    onFailed: () => void;
+}
 
 /**
- * Removal of ghosts from «Избранное» (docs/ui-specs/favourites-ghost-card.md UI-014, UI-015): a removed ghost leaves the
- * list at once while the save runs, stays gone after success (`onRemoved`) and returns after a failure (`onFailed`). One
- * request per ghost at a time. A result after the owner unmounted changes nothing and reports nothing.
+ * Removal of ghosts from a list (docs/ui-specs/favourites-ghost-card.md UI-014, UI-015; group-ghost-card.md UI-011,
+ * UI-012): a removed ghost leaves the list at once while the save runs, stays gone after success (`onRemoved`) and
+ * returns after a failure (`onFailed`). One request per ghost at a time. A result after the owner unmounted changes
+ * nothing and reports nothing.
  */
-export function useGhostRemoval({ onRemoved, onFailed }: { onRemoved: () => void; onFailed: () => void }) {
+export function useGhostRemoval({ save, onRemoved, onFailed }: GhostRemovalOptions) {
     const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
     const pending = useRef(new Set<string>());
     const active = useRef(true);
@@ -16,7 +23,7 @@ export function useGhostRemoval({ onRemoved, onFailed }: { onRemoved: () => void
         if (pending.current.has(recipeId)) return;
         pending.current.add(recipeId);
         setRemoved(current => new Set(current).add(recipeId));
-        void recipeService.removeUnavailableFavorite(recipeId).then(() => {
+        void save(recipeId).then(() => {
             if (active.current) onRemoved();
         }, () => {
             if (!active.current) return;

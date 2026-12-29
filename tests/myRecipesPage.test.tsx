@@ -519,7 +519,8 @@ describe('My Recipes groups filter (issue #91)', () => {
         service.listRecipesByCreator.mockResolvedValue([ungrouped]);
         service.getRecipe.mockResolvedValue(ungrouped);
         await user.click(screen.getByRole('button', { name: 'Группы, выбрано: 1' }));
-        await user.click(await option('Любимые'));
+        // recipe-groups-dialog UI-041: the form option carries the «N/50» counter in its name.
+        await user.click(await option('Любимые 1/50'));
         await user.keyboard('{Escape}');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await toast('Успешно сохранено');

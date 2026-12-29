@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
 import { deferred } from './authFixtures';
-import { categories, makeMyRecipe, makeRecipe } from './recipeFixtures';
+import { availableGroupEntries, categories, makeMyRecipe, makeRecipe } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { setViewport } from './viewport';
 
@@ -22,7 +22,7 @@ vi.mock('../src/services/recipes', async () => {
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
             createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
-            getGroup: vi.fn(), listGroupRecipes: vi.fn(), listFavoriteEntries: vi.fn(), setRecipeFavorite: vi.fn()
+            getGroup: vi.fn(), listGroupEntries: vi.fn(), removeUnavailableGroupRecipe: vi.fn(), listFavoriteEntries: vi.fn(), setRecipeFavorite: vi.fn()
         }
     };
 });
@@ -158,7 +158,7 @@ describe('♥ on recipe cards (favourites-page UI-025..UI-028, v2 UI-001..UI-005
     });
     it('v2 UI-001 UI-002 shows the toasts for a card on the group page', async () => {
         service.getGroup.mockResolvedValue({ id: 'group-dacha', name: 'Дачное', recipe_count: 2, color: 2 });
-        service.listGroupRecipes.mockResolvedValue([pie, borscht]);
+        service.listGroupEntries.mockResolvedValue(availableGroupEntries([pie, borscht]));
         service.setRecipeFavorite.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
         const user = open('/groups/group-dacha');
         await main().findByRole('link', { name: 'Пирог' });

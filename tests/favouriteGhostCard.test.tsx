@@ -130,7 +130,7 @@ describe('remove confirmation (UI-011..UI-014, UI-019)', () => {
         expect(classes(dialog())).toEqual(expect.arrayContaining(['w-[calc(100vw-2rem)]', 'md:w-[440px]', 'bg-popover', 'shadow-(--shadow-menu)']));
         expect(classes(keep())).toEqual(expect.arrayContaining(['w-full', 'md:w-auto', 'h-11']));
         expect(classes(confirm())).toEqual(expect.arrayContaining(['w-full', 'md:w-auto', 'h-11', 'bg-destructive', 'text-primary-foreground']));
-        expect(document.querySelector('[data-slot="remove-favourite-overlay"]')?.getAttribute('class')).toContain('bg-overlay');
+        expect(document.querySelector('[data-slot="remove-ghost-overlay"]')?.getAttribute('class')).toContain('bg-overlay');
     });
     it('UI-012 is labelled and described, focuses «Оставить» on open and keeps Tab inside', async () => {
         const { user } = renderGhost();
@@ -154,7 +154,7 @@ describe('remove confirmation (UI-011..UI-014, UI-019)', () => {
     it('UI-013 Escape closes and returns focus to the button that opened it; a scrim click does not close', async () => {
         const { user, onRemove } = renderGhost();
         await user.click(removeButton() as HTMLElement);
-        const overlay = document.querySelector('[data-slot="remove-favourite-overlay"]');
+        const overlay = document.querySelector('[data-slot="remove-ghost-overlay"]');
         if (!overlay) throw new Error('No scrim');
         await user.pointer({ keys: '[MouseLeft]', target: overlay });
         expect(dialog()).toBeTruthy();

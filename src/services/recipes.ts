@@ -7,8 +7,8 @@ import {
 } from './recipe-images';
 import { RECIPE_REACTIONS } from '../types/recipes';
 import type {
-    Category, FavoriteListEntry, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
-    RecipeReaction, RecipeReactionSummary, RecipeSummary, UnavailableFavoriteRecipe
+    Category, FavoriteListEntry, FavoriteRecipeListItem, GroupRecipeEntry, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    RecipeReaction, RecipeReactionSummary, RecipeSummary, UnavailableFavoriteRecipe, UnavailableGroupRecipe, UnavailableRecipe
 } from '../types/recipes';
 
 export class RecipeSavedReadError extends Error {
@@ -54,6 +54,17 @@ export class RecipeGroupColorInvalidError extends Error {
 /** Recipe save: a selected group no longer exists or is not the caller's, e.g. deleted in another tab (GM-11). */
 export class RecipeGroupUnavailableError extends Error {
     constructor(cause: unknown) { super('A selected recipe group is unavailable', { cause }); }
+}
+/**
+ * Recipe save or group selection of a recipe: a selected group that does not hold the recipe already has the maximum
+ * number of readable recipes (issue #165, database FC001). Nothing was changed.
+ */
+export class RecipeGroupFullError extends Error {
+    constructor(cause: unknown) { super('A selected recipe group is full', { cause }); }
+}
+/** Group selection of a recipe: the recipe no longer exists or is hidden from the caller (database P0002). */
+export class RecipeUnavailableError extends Error {
+    constructor(cause: unknown) { super('Recipe is unavailable', { cause }); }
 }
 
 interface CountedPage<T> {
@@ -511,6 +522,7 @@ async function saveRecipe(
     });
     if (error) {
         if (isGroupSelectionRejection(error)) throw new RecipeGroupUnavailableError(error);
+        if (error.code === 'FC001') throw new RecipeGroupFullError(error);
         throw error;
     }
     if (typeof recipeId !== 'string' || !recipeId) throw new Error('Recipe save was not confirmed');
@@ -686,20 +698,32 @@ function malformedUnavailableFavorite(): never {
 const isCategory = (value: unknown): value is Category => isRecord(value) && isString(value.id) && isString(value.name);
 const isOptionalPath = (value: unknown): value is string | null => value === null || (isString(value) && value !== '');
 
-/** One ghost of list_unavailable_favourites (ADR 0024); any malformed field fails the whole read. */
-function toUnavailableFavorite(value: unknown): UnavailableFavoriteRecipe {
+/**
+ * The card fields of one ghost of list_unavailable_favourites or list_unavailable_group_recipes (ADR 0024); any malformed
+ * field calls `malformed`, which fails the whole read.
+ */
+function unavailableRecipeOf(value: unknown, malformed: () => never): { row: Record<string, unknown>; recipe: UnavailableRecipe } {
     if (!isRecord(value) || value.is_unavailable !== true || !isString(value.id) || value.id === '' || !isString(value.title)
         || !Array.isArray(value.categories) || !value.categories.every(isCategory)
         || !(value.creator_name === null || isString(value.creator_name)) || !isOptionalPath(value.image_thumb_path)) {
-        malformedUnavailableFavorite();
+        malformed();
     }
-    const favorited_at = favoritedAtOf(value.favorited_at);
-    if (favorited_at === null) malformedUnavailableFavorite();
     return {
-        id: value.id, title: value.title, ...cardFactsOf(value),
-        categories: value.categories.map(({ id, name }) => ({ id, name })),
-        creator_name: value.creator_name, image_thumb_path: value.image_thumb_path, thumb_url: null, favorited_at, is_unavailable: true
+        row: value,
+        recipe: {
+            id: value.id, title: value.title, ...cardFactsOf(value),
+            categories: value.categories.map(({ id, name }) => ({ id, name })),
+            creator_name: value.creator_name, image_thumb_path: value.image_thumb_path, thumb_url: null, is_unavailable: true
+        }
     };
+}
+
+/** One ghost of list_unavailable_favourites (ADR 0024); any malformed field fails the whole read. */
+function toUnavailableFavorite(value: unknown): UnavailableFavoriteRecipe {
+    const { row, recipe } = unavailableRecipeOf(value, malformedUnavailableFavorite);
+    const favorited_at = favoritedAtOf(row.favorited_at);
+    if (favorited_at === null) malformedUnavailableFavorite();
+    return { ...recipe, favorited_at };
 }
 
 /** The caller's ghosts, one complete array from the database, with signed photo URLs (signing never fails the read). */
@@ -725,6 +749,127 @@ async function removeUnavailableFavorite(recipeId: string): Promise<void> {
     if (data !== null) await removeRecipeImageFiles([data]);
 }
 
+/**
+ * The ids of the current user's groups that hold the recipe (unique, by id), in one complete paginated read for the
+ * «Группы рецепта» dialog. Row-level security returns only memberships of the caller's own groups and readable recipes
+ * (ADR 0014, ADR 0016). Rejects before any request on an empty recipe id, with the backend error, or on a missing count
+ * or a malformed row; an empty list is a valid result.
+ */
+async function listRecipeGroupIds(recipeId: string): Promise<string[]> {
+    if (!recipeId) throw new Error('Recipe is required');
+    const rows = await collectPages<unknown>((from, to) => supabase
+        .from('recipe_group_memberships')
+        .select('group_id', { count: 'exact' })
+        .eq('recipe_id', recipeId)
+        .order('group_id', { ascending: true })
+        .range(from, to)
+        .overrideTypes<unknown[], { merge: false }>());
+    return groupIdsOf(rows);
+}
+
+/**
+ * Replaces, atomically, the recipe's memberships in the current user's groups with `groupIds` (issue #155): the caller's
+ * own recipe or a published one of any creator; an empty list removes it from all of them; a repeated id is sent once;
+ * other users' groups are untouched. Errors: RecipeGroupFullError (FC001: a selected group without the recipe holds 50
+ * readable recipes; nothing changed), RecipeUnavailableError (P0002: the recipe is gone or hidden from the caller),
+ * RecipeGroupUnavailableError (a selected group is unknown, foreign or was deleted; a malformed id fails without a
+ * request); an empty recipe id rejects without a request; anything else (42501 for an unapproved caller, transport) is
+ * rethrown unchanged.
+ */
+async function setRecipeGroups(recipeId: string, groupIds: readonly string[]): Promise<void> {
+    if (!recipeId) throw new Error('Recipe is required');
+    const selection = [...new Set(groupIds)];
+    // A non-UUID id cannot name a group and would fail the uuid cast (22P02) instead of the selection check.
+    if (!selection.every(isRecipeGroupId)) throw new RecipeGroupUnavailableError(groupIds);
+    const { error } = await supabase.rpc('set_recipe_group_memberships', { p_recipe_id: recipeId, p_group_ids: selection });
+    if (error) {
+        if (isGroupSelectionRejection(error)) throw new RecipeGroupUnavailableError(error);
+        if (error.code === 'FC001') throw new RecipeGroupFullError(error);
+        if (error.code === 'P0002') throw new RecipeUnavailableError(error);
+        throw error;
+    }
+}
+
+function malformedUnavailableGroupRecipe(): never {
+    throw new Error('Unavailable group recipe is malformed');
+}
+
+/** One ghost of list_unavailable_group_recipes; any malformed field fails the whole read. */
+function toUnavailableGroupRecipe(value: unknown): UnavailableGroupRecipe {
+    const { row, recipe } = unavailableRecipeOf(value, malformedUnavailableGroupRecipe);
+    const { created_at: createdAt, added_at: addedAt } = row;
+    if (!(createdAt === null || (isString(createdAt) && createdAt !== '')) || !isString(addedAt) || addedAt === '') {
+        malformedUnavailableGroupRecipe();
+    }
+    return { ...recipe, created_at: createdAt, added_at: addedAt };
+}
+
+/**
+ * The caller's ghosts in one of the caller's groups, with signed photo URLs (signing never fails the read). An unknown
+ * or foreign group (P0002) gives an empty list, as the readable read does.
+ */
+async function listUnavailableGroupRecipes(groupId: string): Promise<UnavailableGroupRecipe[]> {
+    const { data, error } = await supabase.rpc('list_unavailable_group_recipes', { p_group_id: groupId });
+    if (error) {
+        if (errorCodeOf(error) === 'P0002') return [];
+        throw error;
+    }
+    if (!Array.isArray(data)) malformedUnavailableGroupRecipe();
+    return withThumbUrls(data.map(toUnavailableGroupRecipe));
+}
+
+/** Milliseconds of a creation time, or null when it is unknown or unreadable (such entries are listed last). */
+function creationTimeOf(entry: GroupRecipeEntry): number | null {
+    const time = entry.created_at === null ? NaN : Date.parse(entry.created_at);
+    return Number.isNaN(time) ? null : time;
+}
+
+function compareGroupEntries(a: GroupRecipeEntry, b: GroupRecipeEntry): number {
+    const [timeA, timeB] = [creationTimeOf(a), creationTimeOf(b)];
+    if (timeA !== timeB) {
+        if (timeA === null) return 1;
+        if (timeB === null) return -1;
+        return timeB - timeA;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * The entries of a group page (issue #155): the readable recipes of `listGroupRecipes` (`is_unavailable: false`) and the
+ * caller's ghosts in the group (`is_unavailable: true`), read in parallel and ordered by the recipe's creation time,
+ * newest first, unknown times last, ties by id. A recipe in both reads (republished meanwhile) is kept once, as the
+ * readable entry. An unknown, foreign or malformed group id gives an empty list; rejects when either read fails or a row
+ * is malformed.
+ */
+async function listGroupEntries(groupId: string): Promise<GroupRecipeEntry[]> {
+    if (!isRecipeGroupId(groupId)) return [];
+    const [readable, ghosts] = await Promise.all([listGroupRecipes(groupId), listUnavailableGroupRecipes(groupId)]);
+    const readableIds = new Set(readable.map(item => item.id));
+    const entries: GroupRecipeEntry[] = [
+        ...readable.map(item => ({ ...item, is_unavailable: false as const })),
+        ...ghosts.filter(ghost => !readableIds.has(ghost.id))
+    ];
+    return entries.sort(compareGroupEntries);
+}
+
+// remove_unavailable_group_recipe raises P0002 for an unknown or foreign group; 42501 and anything else pass through.
+const groupEntryRemovalErrors: GroupErrors = { 'P0002': RecipeGroupNotFoundError };
+
+/**
+ * Removes one recipe (readable, hidden or deleted) from one of the current user's groups (issue #155). Idempotent:
+ * resolves when the recipe is no longer in the group, including when it was already removed. When the last reference
+ * goes, the snapshot is deleted and its thumbnail copy is removed as best effort (a failed file removal does not reject).
+ * Errors: RecipeGroupNotFoundError for an unknown or foreign group (a malformed id without a request); an empty recipe id
+ * rejects without a request; anything else (42501 for an unapproved caller) is rethrown unchanged.
+ */
+async function removeUnavailableGroupRecipe(groupId: string, recipeId: string): Promise<void> {
+    if (!recipeId) throw new Error('Recipe is required');
+    if (!isRecipeGroupId(groupId)) throw new RecipeGroupNotFoundError(groupId);
+    const data = await callGroupRpc('remove_unavailable_group_recipe', { p_group_id: groupId, p_recipe_id: recipeId }, groupEntryRemovalErrors);
+    if (data !== null && (!isString(data) || data === '')) throw new Error('Unavailable group recipe removal was not confirmed');
+    if (data !== null) await removeRecipeImageFiles([data]);
+}
+
 export const recipeService = {
     listRecipes,
     listRecipesByCreator,
@@ -736,6 +881,10 @@ export const recipeService = {
     setGroupColor,
     getGroup,
     listGroupRecipes,
+    listGroupEntries,
+    listRecipeGroupIds,
+    setRecipeGroups,
+    removeUnavailableGroupRecipe,
     renameGroup,
     deleteGroup,
     createRecipe: (draft: RecipeDraft, photo?: RecipePhotoChange, options?: RecipeCreateOptions): Promise<Recipe> =>

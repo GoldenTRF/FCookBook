@@ -23,7 +23,8 @@ import { setRootFontSize, setViewport } from './viewport';
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn(async () => null) }));
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
-    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError,
+    RecipeGroupFullError: (await import('./recipeFixtures')).MockRecipeGroupFullError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
@@ -1209,7 +1210,7 @@ describe('issue #57 unchanged edit', () => {
         await user.clear(nameInput(2)); await user.clear(quantityInput(2));
         await user.click(screen.getByRole('button', { name: 'Добавить ссылку' }));
         await toggleOptions(user, categoryTrigger(), 'Салат', 'Салат');
-        await toggleOptions(user, groupsTrigger(), 'Любимое', 'Любимое');
+        await toggleOptions(user, groupsTrigger(), 'Любимое 1/50', 'Любимое 1/50');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await expectClosedWithoutSaving(listReads);
     });
@@ -1234,7 +1235,7 @@ describe('issue #57 unchanged edit', () => {
         ['ingredient quantity', async user => { await user.clear(quantityInput(1)); await user.type(quantityInput(1), '300'); },
             { ingredients: [{ id: ingredientId, quantity: 300, unit: 'гр' }] }],
         ['link', async user => { await user.type(labelInput(), '!'); }, { links: [{ url: 'https://example.test/pie', label: 'Рецепт бабушки!' }] }],
-        ['group', async user => { await toggleOptions(user, groupsTrigger(), 'На потом'); }, { group_ids: [favourite.id, later.id] }]
+        ['group', async user => { await toggleOptions(user, groupsTrigger(), 'На потом 0/50'); }, { group_ids: [favourite.id, later.id] }]
     ];
     it.each(changes)('saves a changed %s and shows the notice', async (_name, change, expected) => {
         const user = await openEditor();

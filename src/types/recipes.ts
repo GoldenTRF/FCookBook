@@ -53,11 +53,12 @@ export interface FavoriteRecipeListItem extends RecipeListItem {
     favorited_at: string;
 }
 /**
- * A ghost of «Избранное» (issue #202, ADR 0024): a recipe the current user liked that was hidden or deleted and that the
- * user can no longer read. The card fields are the snapshot taken when it became unavailable and keep the names of
- * `RecipeListItem`, so the card renders from either entry. It has no link, ⋯ menu, reactions or publication state.
+ * The card fields of a ghost (ADR 0024; groups: ADR 0014 amendment 2026-12-28): a recipe the current user referenced (liked
+ * or kept in a group) that was hidden or deleted and that the user can no longer read. The fields are the snapshot taken
+ * when it became unavailable and keep the names of `RecipeListItem`, so the card renders from either entry. It has no
+ * link, ⋯ menu, reactions or publication state.
  */
-export interface UnavailableFavoriteRecipe extends RecipeCardFacts {
+export interface UnavailableRecipe extends RecipeCardFacts {
     /** The id of the (hidden or deleted) recipe; unique within the list, never also present as a readable entry. */
     id: string;
     title: string;
@@ -69,9 +70,12 @@ export interface UnavailableFavoriteRecipe extends RecipeCardFacts {
     image_thumb_path: string | null;
     /** A signed URL of the snapshot thumbnail, valid for about an hour; null without a copy or when signing failed. */
     thumb_url: string | null;
+    is_unavailable: true;
+}
+/** A ghost of «Избранное» (issue #202, ADR 0024). */
+export interface UnavailableFavoriteRecipe extends UnavailableRecipe {
     /** When the current user added the recipe to «Избранное» (ISO timestamp); its place in the list. */
     favorited_at: string;
-    is_unavailable: true;
 }
 /** A readable entry of «Избранное»: the listed recipe, marked as available. */
 export interface AvailableFavoriteRecipe extends FavoriteRecipeListItem { is_unavailable: false }
@@ -115,6 +119,23 @@ export type RecipeGroupColor = typeof RECIPE_GROUP_COLORS[number];
  * dialog, «Группы» page, group page).
  */
 export type RecipeGroupSummary = RecipeGroup & { recipe_count: number; color: RecipeGroupColor };
+/**
+ * A ghost on a group page (issue #155, ADR 0014 amendment 2026-12-28): a recipe in the current user's group that the user
+ * can no longer read (hidden or deleted). Not counted in `RecipeGroupSummary.recipe_count` or the group limit.
+ */
+export interface UnavailableGroupRecipe extends UnavailableRecipe {
+    /** The recipe's creation time (ISO timestamp), its place in the group list; null when unknown (listed last). */
+    created_at: string | null;
+    /** When the recipe was added to the group (ISO timestamp). */
+    added_at: string;
+}
+/** A readable entry of a group page: the listed recipe of any creator, marked as available. */
+export interface AvailableGroupRecipe extends RecipeListItem { is_unavailable: false }
+/**
+ * An entry of a group page (issue #155): narrow by `is_unavailable`. Ordered by the recipe's creation time, newest first,
+ * unknown times last, ties by id; a recipe appears at most once.
+ */
+export type GroupRecipeEntry = AvailableGroupRecipe | UnavailableGroupRecipe;
 export interface Recipe extends RecipeBase, RecipeFacts {
     /** The creator's username; null when the creator was deleted (`created_by` is null). */
     author_username: string | null;

@@ -120,6 +120,8 @@ Owner decisions of 2026-12-10, recorded in the [ADR 0014 amendment for group man
 
 Owner decisions of 2026-12-11. No Figma design. Every «Группы» multiselect shows, in each group option, how many recipes the group holds. Categories get no count.
 
+> Superseded 2026-12-28 (issues #155, #165) for the recipe form menu only: GC-01, GC-02 and the «stored number» of GC-03 are replaced by [recipe-groups-dialog](ui-specs/recipe-groups-dialog.md) UI-041…043 (counter «N/50» in the option name, a full group that does not hold the recipe is disabled, the count is available recipes only and excludes unavailable ones). The «Мои рецепты» group filter keeps GC-01, GC-02 and GC-04.
+
 - GC-01 Each group option shows its recipe count as a bare number at the right end of the option. It is styled like the selected-count of the multiselect trigger (text size, weight and colour) and keeps the existing option layout, wrapping and states.
 - GC-02 The option's accessible name stays the group name; the count is announced as the option's description in the GM-02 form («3 рецепта», Russian plural forms).
 - GC-03 Recipe form: the count is the stored number of recipes in the group, read with the groups each time the menu opens (the group summaries read, the same one the «Группы» page uses). Selecting or clearing a group in the unsaved form does not change it. Loading, error, empty and GM-11 behaviour are unchanged.

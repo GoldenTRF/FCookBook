@@ -6,6 +6,7 @@ import { ChevronDown, Folder, Utensils } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { RECIPE_GROUP_RECIPE_LIMIT, isRecipeGroupFull } from '@/lib/recipe-group-rules';
 import { RECIPE_UNITS } from '@/lib/recipe-rules';
 import { recipeService } from '@/services/recipes';
 import type { Category, RecipeGroup, RecipeGroupSummary } from '@/types/recipes';
@@ -18,7 +19,9 @@ const triggerClass = 'flex min-h-11 items-center rounded-[5px] border border-inp
 const menuClass = 'rounded-[5px] border bg-popover px-0.5 py-1 text-popover-foreground shadow-xl';
 // Options draw no focus ring: the fill and text highlight is the indicator for pointer and keyboard (ADR 0017). `outline-hidden`
 // keeps a transparent outline that forced-colors mode still shows, as in the shadcn menu items.
-const optionClass = 'flex min-h-11 w-full items-center rounded-[5px] text-sm/5 text-muted-foreground outline-hidden hover:bg-background hover:text-foreground focus-visible:bg-background focus-visible:text-foreground';
+const optionBaseClass = 'flex min-h-11 w-full items-center rounded-[5px] text-sm/5 text-muted-foreground outline-hidden focus-visible:bg-background focus-visible:text-foreground';
+const optionHoverClass = 'hover:bg-background hover:text-foreground';
+const optionClass = cn(optionBaseClass, optionHoverClass);
 
 interface NamedOption { id: string; name: string }
 interface MultiSelectProps<T extends NamedOption> {
@@ -31,6 +34,10 @@ interface MultiSelectProps<T extends NamedOption> {
     icon?: LucideIcon;
     /** Recipe count shown at the right end of each option (issue #89 GC-01, GC-02); options without it show none. */
     countOf?: (option: T) => number;
+    /** A counter at the right end of each option that is part of its name, e.g. «12/50» (recipe-groups-dialog UI-041). */
+    counterOf?: (option: T) => string;
+    /** Shown but not selectable: aria-disabled, dimmed, no hover; the arrow keys still reach it (recipe-groups-dialog UI-042). */
+    isDisabled?: (option: T) => boolean;
 }
 type MultiSelectOptionsProps<T extends NamedOption> = Omit<MultiSelectProps<T>, 'label' | 'invalid' | 'describedBy' | 'icon' | 'source'>;
 
@@ -52,12 +59,18 @@ export function CategorySelect({ selected, onToggle, error, errorId }: {
 /**
  * Optional group multiselect of the recipe form (recipe-groups UI-055 to UI-057): the category trigger and menu with the
  * folder icon, without required or error state. It reads the groups with their stored recipe counts each time the menu
- * opens (issue #89 GC-03); the form keeps plain groups, so a toggle passes the group without its count.
+ * opens (issue #89 GC-03) and shows them as «N/50»; a full group that is neither in the stored recipe nor selected in
+ * the form is disabled, so a selection can always be undone (recipe-groups-dialog UI-041, UI-042). The form keeps plain groups, so a toggle passes the group without its count.
  */
-export function GroupSelect({ selected, onToggle }: { selected: RecipeGroup[]; onToggle: (value: RecipeGroup) => void }) {
+export function GroupSelect({ selected, storedIds, onToggle }: {
+    selected: RecipeGroup[]; storedIds: readonly string[]; onToggle: (value: RecipeGroup) => void;
+}) {
     // The form points to the «Группы» pages, where groups are managed (groups-page UI-062).
     return <MultiSelect<RecipeGroupSummary> label="Группы" listLabel="Группы" icon={Folder} selected={selected}
-        onToggle={({ id, name }) => onToggle({ id, name })} source={recipeService.listGroupSummaries} countOf={group => group.recipe_count}
+        onToggle={({ id, name }) => onToggle({ id, name })} source={recipeService.listGroupSummaries}
+        counterOf={group => `${group.recipe_count}/${RECIPE_GROUP_RECIPE_LIMIT}`}
+        isDisabled={group => isRecipeGroupFull(group.recipe_count,
+            storedIds.includes(group.id) || selected.some(item => item.id === group.id))}
         loadingText="Загрузка групп…" emptyText="Групп пока нет. Создайте их в разделе «Группы»." />;
 }
 /**
@@ -94,7 +107,7 @@ function MultiSelect<T extends NamedOption>({ label, selected, invalid, describe
 function ReadOptions<T extends NamedOption>({ read, ...options }: MultiSelectOptionsProps<T> & { read: () => Promise<T[]> }) {
     return <MultiSelectOptions data={useRecipeRead(read)} {...options} />;
 }
-function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, onToggle, loadingText, emptyText, countOf }: MultiSelectOptionsProps<T> & { data: RecipeRead<T[]> }) {
+function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, onToggle, loadingText, emptyText, countOf, counterOf, isDisabled }: MultiSelectOptionsProps<T> & { data: RecipeRead<T[]> }) {
     const countIdPrefix = useId();
     if (data.loading) return <p role="status" className="px-3 py-2 text-sm">{loadingText}</p>;
     if (data.error) return <div className="p-3"><ReadError retry={data.retry} /></div>;
@@ -104,15 +117,20 @@ function MultiSelectOptions<T extends NamedOption>({ data, listLabel, selected, 
             const active = selected.some(item => item.id === option.id);
             const count = countOf?.(option);
             const countId = `${countIdPrefix}-${index}`;
+            const counter = counterOf?.(option);
+            const disabled = isDisabled?.(option) ?? false;
             // Options load after the menu opens, so the first option takes focus once it exists (keyboard opening).
-            return <button type="button" role="option" aria-selected={active} aria-describedby={count === undefined ? undefined : countId} key={option.id} onClick={() => onToggle(option)}
-                autoFocus={index === 0} className={cn(optionClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', active && 'text-foreground')}>
+            return <button type="button" role="option" aria-selected={active} aria-describedby={count === undefined ? undefined : countId} key={option.id}
+                aria-label={counter === undefined ? undefined : `${option.name} ${counter}`} aria-disabled={disabled || undefined}
+                onClick={() => { if (!disabled) onToggle(option); }} autoFocus={index === 0}
+                className={cn(optionBaseClass, 'gap-2 px-[13px] py-2 text-left wrap-anywhere', disabled ? 'cursor-default opacity-50' : optionHoverClass, active && 'text-foreground')}>
                 <span aria-hidden="true" className={cn('flex size-3.5 shrink-0 items-center justify-center rounded-full border',
                     active ? 'border-primary bg-primary' : 'border-current')}>{active && <span className="size-1.5 rounded-full bg-primary-foreground" />}</span>
                 {option.name}
                 {/* GC-01, GC-02: the name stays the accessible name; the count is announced as the description in words. */}
                 {count !== undefined && <><span id={countId} hidden>{formatRecipeCount(count)}</span>
                     <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-medium text-muted-foreground">{count}</span></>}
+                {counter !== undefined && <span className="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground">{counter}</span>}
             </button>;
         })}
     </div>;

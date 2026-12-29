@@ -350,16 +350,16 @@ describe('⋯ action menu (UI-003, UI-008, UI-017, UI-019, UI-022..UI-026)', () 
         expect(classes(item).some(name => /ring/.test(name) && !/^focus-visible:ring-0$/.test(name))).toBe(false);
         expect(classes(item.querySelector('svg'))).toEqual(expect.arrayContaining(['size-4', 'text-icon']));
     });
-    it('UI-025 shows Поделиться and Группы… disabled at half opacity; activating them keeps the menu open and calls nothing', async () => {
+    // recipe-groups-dialog UI-001 supersedes the disabled «Группы…» here: it is enabled for the creator.
+    it('UI-025 recipe-groups-dialog UI-001 shows Поделиться disabled at half opacity, activating it keeps the menu open; Группы… is enabled', async () => {
         const { actions } = ownCard(); const user = userEvent.setup();
         const menu = await openMenu(user);
-        for (const name of ['Поделиться', 'Группы…']) {
-            const item = within(menu).getByRole('menuitem', { name });
-            expect(item.getAttribute('aria-disabled')).toBe('true');
-            expect(classes(item)).toContain('data-disabled:opacity-50');
-            await user.click(item);
-            expect(screen.getByRole('menu')).toBe(menu);
-        }
+        expect(within(menu).getByRole('menuitem', { name: 'Группы…' }).hasAttribute('aria-disabled')).toBe(false);
+        const item = within(menu).getByRole('menuitem', { name: 'Поделиться' });
+        expect(item.getAttribute('aria-disabled')).toBe('true');
+        expect(classes(item)).toContain('data-disabled:opacity-50');
+        await user.click(item);
+        expect(screen.getByRole('menu')).toBe(menu);
         expect(actions.onEdit).not.toHaveBeenCalled();
         expect(service.setRecipePublished).not.toHaveBeenCalled();
     });

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { RefObject } from 'react';
 import { Eye, EyeOff, Folder, Link, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from '@/components/common/ActionMenu';
-import type { RecipeReaction } from '@/types/recipes';
+import { RecipeGroupsDialog } from '@/components/groups/RecipeGroupsDialog';
+import type { RecipeGroup, RecipeReaction } from '@/types/recipes';
 import type { RecipeViewerRole } from './recipe-state';
 import { RecipeDeleteDialog } from './RecipeDeleteDialog';
 import type { RecipeDeleteTarget } from './RecipeDeleteDialog';
@@ -36,17 +37,23 @@ interface RecipeActionMenuProps {
     /** A publication request runs: its item stays visible but disabled (recipe-context-menu-v2 UI-023). */
     publishing?: boolean;
     onDeleted: () => void;
+    /** The «Группы рецепта» dialog stored the recipe's groups (recipe-groups-dialog UI-034 … UI-036). */
+    onGroupsSaved?: (groups: RecipeGroup[]) => void;
 }
 
 /**
  * The one recipe ⋯ menu of the card and the recipe page (docs/ui-specs/recipe-action-menu.md UI-001..UI-009, UI-014,
- * UI-019): its items depend only on the viewer's role and the publication state. The delete confirmation and the reaction
- * picker live outside the menu content, which unmounts when the menu closes.
+ * UI-019): its items depend only on the viewer's role and the publication state. The delete confirmation, the reaction
+ * picker and the «Группы рецепта» dialog live outside the menu content, which unmounts when the menu closes.
  */
 export function RecipeActionMenu({ variant, label, recipe, role, triggerRef, triggerId, onOpenChange, ownReaction, onReact, onEdit, onPublication,
-    publishing = false, onDeleted }: RecipeActionMenuProps) {
+    publishing = false, onDeleted, onGroupsSaved }: RecipeActionMenuProps) {
     const [deleting, setDeleting] = useState(false);
     const [picking, setPicking] = useState(false);
+    const [grouping, setGrouping] = useState(false);
+    // recipe-groups-dialog UI-001: the own recipe in any state and another user's published one; presentation only (UI-037).
+    // TODO(#199): an administrator on another user's unpublished recipe stays disabled until issue #199.
+    const groupsDisabled = role === 'administrator' && !recipe.is_published;
     const manager = role !== 'viewer';
     const hint = role !== 'viewer' && !recipe.is_published ? hiddenHint[role] : undefined;
     return <>
@@ -55,9 +62,7 @@ export function RecipeActionMenu({ variant, label, recipe, role, triggerRef, tri
             {/* UI-008: disabled for every role until issue #154; the behaviour is ready in recipe-share.ts. */}
             <ActionMenuItem icon={Link} disabled description={hint}>Поделиться</ActionMenuItem>
             {manager && <ActionMenuItem icon={Pencil} onSelect={onEdit}>Изменить</ActionMenuItem>}
-            {/* UI-009: disabled for every role until issue #155. TODO(#199): for an administrator on another user's unpublished
-                recipe (role 'administrator', not published) enabling it also needs issue #199. */}
-            <ActionMenuItem icon={Folder} disabled>Группы…</ActionMenuItem>
+            <ActionMenuItem icon={Folder} disabled={groupsDisabled} onSelect={() => setGrouping(true)}>Группы…</ActionMenuItem>
             {manager && <>
                 {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
                 <ActionMenuItem icon={recipe.is_published ? EyeOff : Eye} disabled={publishing} onSelect={onPublication}>
@@ -68,6 +73,7 @@ export function RecipeActionMenu({ variant, label, recipe, role, triggerRef, tri
             </>}
         </ActionMenu>
         {manager && <RecipeDeleteDialog recipe={recipe} open={deleting} onOpenChange={setDeleting} onDeleted={onDeleted} returnFocus={triggerRef} />}
+        <RecipeGroupsDialog recipe={recipe} open={grouping} onOpenChange={setGrouping} onSaved={groups => onGroupsSaved?.(groups)} returnFocus={triggerRef} />
         <ReactionPicker open={picking} onClose={() => setPicking(false)} anchor={triggerRef} title={recipe.title} own={ownReaction} onChoose={onReact} />
     </>;
 }

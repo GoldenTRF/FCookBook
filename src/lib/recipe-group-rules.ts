@@ -1,7 +1,12 @@
 import { RECIPE_GROUP_COLORS, type RecipeGroupColor } from '../types/recipes';
 
-/** At most this many groups per user; enforced by create_recipe_group (ADR 0014, group management). */
-export const RECIPE_GROUP_LIMIT = 20;
+/** At most this many groups per user; enforced by create_recipe_group (ADR 0014, issue #164). */
+export const RECIPE_GROUP_LIMIT = 100;
+/**
+ * At most this many recipes the owner can read per group (issue #165); a new membership beyond it is refused (FC001).
+ * Ghosts are not counted; a group that held more before the limit keeps them.
+ */
+export const RECIPE_GROUP_RECIPE_LIMIT = 50;
 /** Maximum group name length in characters (code points) after trimming, as the database check counts it. */
 export const RECIPE_GROUP_NAME_MAX = 30;
 
@@ -33,4 +38,12 @@ export function recipeGroupNameError(
     if (Array.from(value).length > RECIPE_GROUP_NAME_MAX) return 'too-long';
     const key = value.toLowerCase();
     return existing.some(group => group.id !== ownId && group.name.toLowerCase() === key) ? 'taken' : null;
+}
+
+/**
+ * True when a group with `recipeCount` readable recipes cannot take this recipe: the limit is reached and the recipe is not
+ * already in it (a recipe already in a full group stays selectable). Presentation only; the database enforces the limit.
+ */
+export function isRecipeGroupFull(recipeCount: number, holdsRecipe: boolean): boolean {
+    return !holdsRecipe && recipeCount >= RECIPE_GROUP_RECIPE_LIMIT;
 }

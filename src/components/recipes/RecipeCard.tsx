@@ -9,7 +9,7 @@ import { recipeEntryState } from './recipe-history';
 import { CardCategories, CardMeta, FavouriteButton, HiddenBadge, PhotoPlaceholder } from './recipe-card-parts';
 import { RecipeCardActions } from './RecipeCardActions';
 import type { RecipeCardActionHandlers } from './RecipeCardActions';
-import { recipeCardActionsId, recipeCardFavouriteId } from './recipe-card-ids';
+import { recipeCardActionsId, recipeCardFavouriteId, recipeCardTitleId } from './recipe-card-ids';
 import type { FavouriteView } from './useRecipeFavourites';
 import { CardReactions } from './RecipeReactions';
 import type { ReactionView } from './RecipeReactions';
@@ -36,7 +36,7 @@ interface RecipeCardProps {
 
 export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, actions, reactions, favourite }: RecipeCardProps) {
     const [menuOpen, setMenuOpen] = useState(false);
-    const titleId = `recipe-card-${recipe.id}-title`;
+    const titleId = recipeCardTitleId(recipe.id);
     const categoryListId = recipe.categories.length ? `recipe-card-${recipe.id}-categories` : undefined;
     const photoUrl = useCardPhoto(recipe);
     const shownReactions = reactions ?? { summary: recipe.reactions, pending: false };

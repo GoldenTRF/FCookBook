@@ -7,7 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { recipeService } from '@/services/recipes';
 import { getThumbUrl } from '@/services/recipe-images';
 import type { ToastMessage } from '@/components/common/useToasts';
-import type { Recipe, RecipeReaction, RecipeReactionSummary } from '@/types/recipes';
+import type { Recipe, RecipeGroup, RecipeReaction, RecipeReactionSummary } from '@/types/recipes';
 import { RecipeLinks, TagGroup } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
 import { RecipeEditor } from './RecipeEditor';
@@ -50,6 +50,8 @@ interface RecipeDetailProps {
     favouriteOf: (read: boolean) => FavouriteView;
     /** The list the page belongs to (back link, edit path); All Recipes by default. */
     list?: RecipeListPlace;
+    /** The «Группы рецепта» dialog stored the recipe's groups; the list applies them too (recipe-groups-dialog UI-035, UI-036). */
+    onGroupsSaved?: (groups: RecipeGroup[]) => void;
 }
 
 /**
@@ -57,14 +59,23 @@ interface RecipeDetailProps {
  * recipe-page-v2). The recipe is read once; the edit dialog is prefilled from it and the page shows the recipe the save
  * returned.
  */
-export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, reactionsOf, favouriteOf, list = recipeScopes.all }: RecipeDetailProps) {
+export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, onPersisted, onSaved, onPublished, reactionsOf, favouriteOf, list = recipeScopes.all,
+    onGroupsSaved }: RecipeDetailProps) {
     const data = useRecipeRead(() => recipeService.getRecipe(id), id);
     // The recipe returned by the last save replaces the read one (owner, 2026-12-10: no re-read after saving).
     const [saved, setSaved] = useState<Recipe | null>(null);
     const publication = useRecipePublication(id, onPersisted, onPublished);
     const held = saved ?? data.value;
+    // Groups the «Группы рецепта» dialog stored replace the held ones until the next read or save (recipe-groups-dialog UI-035),
+    // so the chips and the edit form show them without a re-read.
+    const [savedGroups, setSavedGroups] = useState<{ source: Recipe; groups: RecipeGroup[] } | null>(null);
+    const grouped = held && savedGroups?.source === held ? { ...held, groups: savedGroups.groups } : held;
     // The status a publication request stored replaces the held one, again without a re-read (ADR 0016 "Client").
-    const recipe = held && publication.stored !== null ? { ...held, is_published: publication.stored } : held;
+    const recipe = grouped && publication.stored !== null ? { ...grouped, is_published: publication.stored } : grouped;
+    const groupsSaved = (groups: RecipeGroup[]) => {
+        if (held) setSavedGroups({ source: held, groups });
+        onGroupsSaved?.(groups);
+    };
     const heading = useRef<HTMLHeadingElement>(null);
     // Edit and delete live in the ⋯ menu; its trigger gets focus back after their dialogs (recipe-context-menu UI-014).
     const actionsTrigger = useRef<HTMLButtonElement>(null);
@@ -105,7 +116,7 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
                 <div className="mt-4">
                     <RecipeAuthorRow username={recipe.author_username} published={recipe.is_published} favourite={favouriteOf(recipe.is_favorite)}
                         actions={<RecipeActions recipe={recipe} listPath={list.path} onDeleted={onDeleted} triggerRef={actionsTrigger}
-                            publishing={publication.pending} onPublish={publication.setPublished}
+                            publishing={publication.pending} onPublish={publication.setPublished} onGroupsSaved={groupsSaved}
                             ownReaction={reactions?.summary.own ?? null} onReact={reaction => { reactions?.choose(reaction); }} />} />
                 </div>
                 {recipe.description.trim() && <div className="mt-8 lg:mt-10">
@@ -256,16 +267,17 @@ interface RecipeActionsProps {
     /** The viewer's reaction, checked in the picker, and their choice there (recipe-reactions UI-024, UI-029). */
     ownReaction: RecipeReaction | null;
     onReact: (reaction: RecipeReaction | null) => void;
+    onGroupsSaved: (groups: RecipeGroup[]) => void;
 }
 /**
  * The ⋯ of the author row (recipe-page-0-5-0 UI-016) with the one recipe menu (docs/ui-specs/recipe-action-menu.md): the
  * publication item acts at once (recipe-page-0-5-0 UI-054, UI-055); «Изменить» opens the edit form over the page.
  */
-function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish, ownReaction, onReact }: RecipeActionsProps) {
+function RecipeActions({ recipe, listPath, onDeleted, triggerRef, publishing, onPublish, ownReaction, onReact, onGroupsSaved }: RecipeActionsProps) {
     const { profile } = useAuth();
     const navigate = useNavigate();
     return <RecipeActionMenu variant="page" label="Действия с рецептом" recipe={recipe} role={recipeViewerRole(profile, recipe.created_by)}
         triggerRef={triggerRef} ownReaction={ownReaction} onReact={onReact}
         onEdit={() => void navigate(`${listPath}/${recipe.id}/edit`, { state: recipeEntryState('page') })}
-        publishing={publishing} onPublication={() => onPublish(!recipe.is_published)} onDeleted={onDeleted} />;
+        publishing={publishing} onPublication={() => onPublish(!recipe.is_published)} onDeleted={onDeleted} onGroupsSaved={onGroupsSaved} />;
 }

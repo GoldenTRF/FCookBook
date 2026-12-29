@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/common/Skeleton';
 import { formatRecipeCount } from '@/components/recipes/formatRecipeCount';
 import { FavouriteGhostCard } from '@/components/recipes/FavouriteGhostCard';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
-import { recipeCardFavouriteId } from '@/components/recipes/recipe-card-ids';
+import { recipeCardFavouriteId, recipeCardFirstControl } from '@/components/recipes/recipe-card-ids';
 import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
 import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolbar';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
@@ -19,8 +19,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import { recipeService } from '@/services/recipes';
 import { useListFilter } from '@/pages/recipes/useListFilter';
+import { useGhostRemoval } from '@/pages/recipes/useGhostRemoval';
 import { useRecipeListRoutes } from '@/pages/recipes/useRecipeListRoutes';
-import { useGhostRemoval } from './useGhostRemoval';
 import type { AvailableFavoriteRecipe, FavoriteListEntry } from '@/types/recipes';
 
 const list = { path: '/favourites', title: 'Избранное' };
@@ -52,7 +52,7 @@ function FavouritesView({ editor }: { editor: boolean }) {
         list, id, editor, items: readable, loading, onListChanged: () => setRevision(value => value + 1)
     });
     // favourites-ghost-card UI-014, UI-015: a ghost leaves at once and returns after a failed save, with the ♥ toasts.
-    const ghosts = useGhostRemoval({ onRemoved: () => notify('Рецепт убран из «Избранного»'), onFailed: () => fail('Не удалось обновить «Избранное»') });
+    const ghosts = useGhostRemoval({ save: recipeId => recipeService.removeUnavailableFavorite(recipeId), onRemoved: () => notify('Рецепт убран из «Избранного»'), onFailed: () => fail('Не удалось обновить «Избранное»') });
     // UI-020, UI-022, UI-032: a recipe the viewer turned off (saving or saved) leaves the list at once; a failed save turns it
     // on again, so it returns to its place. The merged read gives the order of readable cards and ghosts (ghost UI-001).
     const readableById = new Map(recipes.map(recipe => [recipe.id, recipe]));
@@ -91,7 +91,7 @@ function FavouritesView({ editor }: { editor: boolean }) {
         } };
     }
     function removeGhost(recipeId: string) {
-        focusAfterRemoval.current = { removed: recipeId, candidates: neighbours(recipeId), target: firstCardControl };
+        focusAfterRemoval.current = { removed: recipeId, candidates: neighbours(recipeId), target: recipeCardFirstControl };
         ghosts.remove(recipeId);
     }
 
@@ -138,9 +138,6 @@ function FavouritesView({ editor }: { editor: boolean }) {
 }
 
 const favouriteHeart = (recipeId: string) => document.getElementById(recipeCardFavouriteId(recipeId));
-// The first focusable element of a card in DOM order: the link of a normal card, the ♥ of a ghost (ghost UI-016).
-const firstCardControl = (recipeId: string) => favouriteHeart(recipeId)?.closest('[data-slot="recipe-card"]')
-    ?.querySelector<HTMLElement>('a[href], button:not(:disabled)') ?? null;
 
 // UI-034: the card skeletons announce the loading state once.
 function CardsSkeleton() {

@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { RECIPE_DESCRIPTION_MAX_LENGTH, RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
 import { RecipeImageValidationError } from '@/lib/recipe-image-processing';
-import { RecipeGroupUnavailableError, recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
+import { RecipeGroupFullError, RecipeGroupUnavailableError, recipeService, RecipePhotoSaveError, RecipeSavedReadError } from '@/services/recipes';
+import { isRecipeGroupFull } from '@/lib/recipe-group-rules';
 import type { ToastMessage } from '@/components/common/useToasts';
 import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, isSameRecipeDraft, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
@@ -55,6 +56,8 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     // Groups are personal: only a new recipe or the viewer's own one shows them, never an administrator's foreign recipe
     // (recipe-groups UI-051, ADR 0014). The database enforces it; this only shapes the form.
     const showGroups = !recipe || (recipe.created_by !== null && recipe.created_by === profile?.id);
+    // The groups the stored recipe is in: those stay selectable when full (recipe-groups-dialog UI-042).
+    const storedGroupIds = (initial.groups ?? []).map(group => group.id);
 
     function setPending(value: boolean) {
         savingRef.current = value; setSaving(value); onSavingChange(value);
@@ -100,6 +103,11 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 setSaveError('Одна из выбранных групп удалена. Выберите группы заново.');
                 await keepExistingGroups();
             }
+            // A selected group reached its recipe limit meanwhile (issue #165); nothing was saved (recipe-groups-dialog UI-043).
+            else if (error instanceof RecipeGroupFullError) {
+                setSaveError('Одна из выбранных групп уже заполнена. Выберите группы заново.');
+                await dropFullGroups();
+            }
             else setSaveError(typeof error === 'object' && error !== null && 'code' in error && error.code === '23503'
                 ? 'Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.'
                 : 'Не удалось сохранить рецепт. Попробуйте ещё раз.');
@@ -117,6 +125,16 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         const existing = await recipeService.listGroups().catch(() => []);
         if (!active.current) return;
         setGroups(current => current.flatMap(group => existing.find(item => item.id === group.id) ?? []));
+    }
+    // UI-043: drop the selected groups that are now full and do not hold the stored recipe; on a failed read keep the
+    // selection, so the next save is refused again rather than losing choices. The form stays pending meanwhile.
+    async function dropFullGroups() {
+        const current = await recipeService.listGroupSummaries().catch(() => null);
+        if (!active.current || !current) return;
+        setGroups(selected => selected.filter(group => {
+            const summary = current.find(item => item.id === group.id);
+            return !summary || !isRecipeGroupFull(summary.recipe_count, storedGroupIds.includes(group.id));
+        }));
     }
     function toggleGroup(group: RecipeGroup) {
         setGroups(current => toggleById(current, group));
@@ -156,7 +174,7 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             </div>
             {showGroups && <div role="group" aria-labelledby="recipe-groups-label" className="flex flex-col gap-2">
                 <FieldHeading id="recipe-groups-label">Положить в группу</FieldHeading>
-                <GroupSelect selected={groups} onToggle={toggleGroup} />
+                <GroupSelect selected={groups} storedIds={storedGroupIds} onToggle={toggleGroup} />
             </div>}
             <div role="group" aria-labelledby="recipe-categories-label" className="flex flex-col gap-2">
                 <FieldHeading id="recipe-categories-label" required>Выберите тип блюда</FieldHeading>

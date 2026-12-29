@@ -80,13 +80,13 @@ beforeEach(() => {
 });
 
 describe('«Группы» header and grid (groups-page)', () => {
-    it('UI-007 UI-008 shows the h1, «N из 20 групп» and an enabled «Новая группа» with a plus', async () => {
+    it('UI-007 UI-039 UI-008 shows the h1, «N из 100 групп» and an enabled «Новая группа» with a plus', async () => {
         open();
         await grid();
         expect(classes(heading())).toEqual(expect.arrayContaining(['font-serif', 'font-semibold', 'text-foreground', 'text-2xl', 'md:text-[30px]',
             'md:tracking-[-0.75px]', 'outline-none']));
         expect(heading().getAttribute('tabindex')).toBe('-1');
-        expect(screen.getByText('2 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('2 из 100 групп')).toBeTruthy();
         const [button] = newGroupButtons();
         expect(button.disabled).toBe(false);
         expect(button.querySelector('svg.lucide-plus')).not.toBeNull();
@@ -107,13 +107,13 @@ describe('«Группы» header and grid (groups-page)', () => {
         expect(screen.queryAllByRole('link')).toEqual([]);
         expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(2);
         for (const block of document.querySelectorAll('[data-slot="skeleton"]')) expect(classes(block)).toContain('bg-muted');
-        expect(screen.queryByText(/из 20 групп/)).toBeNull();
+        expect(screen.queryByText(/из 100 групп/)).toBeNull();
     });
     it('UI-036 shows the empty block with the only «Новая группа», which opens the dialog', async () => {
         service.listGroupSummaries.mockResolvedValue([]);
         const user = open();
         expect(await screen.findByRole('heading', { name: 'Групп пока нет' })).toBeTruthy();
-        expect(screen.getByText('0 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('0 из 100 групп')).toBeTruthy();
         expect(screen.getByText('Создайте группу, чтобы собирать рецепты по поводам: к празднику, на дачу, для детей.')).toBeTruthy();
         expect(newGroupButtons()).toHaveLength(1);
         expect(newGroupButtons()[0].querySelector('svg.lucide-plus')).not.toBeNull();
@@ -130,14 +130,23 @@ describe('«Группы» header and grid (groups-page)', () => {
         expect(tileNames(await grid())).toHaveLength(2);
         expect(service.listGroupSummaries).toHaveBeenCalledTimes(2);
     });
-    it('UI-038 shows «20 из 20 групп» with an enabled «Новая группа» that opens the limit state', async () => {
-        service.listGroupSummaries.mockResolvedValue(many(20));
+    it('UI-038 UI-039 UI-040 shows «100 из 100 групп» with an enabled «Новая группа» that opens the limit state', async () => {
+        service.listGroupSummaries.mockResolvedValue(many(100));
         const user = open();
         await grid();
-        expect(screen.getByText('20 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('100 из 100 групп')).toBeTruthy();
         expect(newGroupButtons()[0].disabled).toBe(false);
         const dialog = await openCreate(user);
-        expect(within(dialog).getByText('Достигнут лимит: 20 групп')).toBeTruthy();
+        expect(within(dialog).getByText('Достигнут лимит: 100 групп')).toBeTruthy();
+    });
+    it('UI-039 UI-040 at 99 groups the create dialog has no limit state', async () => {
+        service.listGroupSummaries.mockResolvedValue(many(99));
+        const user = open();
+        await grid();
+        expect(screen.getByText('99 из 100 групп')).toBeTruthy();
+        const dialog = await openCreate(user);
+        expect(within(dialog).queryByText('Достигнут лимит: 100 групп')).toBeNull();
+        expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Создать' }).disabled).toBe(false);
     });
 });
 
@@ -152,7 +161,7 @@ describe('«Группы» create flow (groups-page)', () => {
         expect(service.createGroup).toHaveBeenCalledExactlyOnceWith('Супы', 8);
         expect(tileNames(await grid())).toEqual(['Любимые1 рецепт', 'Дачное3 рецепта', 'Супы0 рецептов']);
         expect(classes(tileLink('Супы').querySelector('svg'))).toContain('text-group-8');
-        expect(screen.getByText('3 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('3 из 100 групп')).toBeTruthy();
         expect(successToast()).toBe('Группа «Супы» создана');
         expect(service.listGroupSummaries).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(document.activeElement).toBe(newGroupButtons()[0]));
@@ -165,7 +174,7 @@ describe('«Группы» create flow (groups-page)', () => {
         await user.type(field(), 'Супы{Enter}');
         expect(await within(dialog).findByText('Группа с таким названием уже есть')).toBeTruthy();
         await user.type(field(), '2{Enter}');
-        expect(await within(dialog).findByText('Достигнут лимит: 20 групп')).toBeTruthy();
+        expect(await within(dialog).findByText('Достигнут лимит: 100 групп')).toBeTruthy();
         expect(errorToast()).toBeNull();
         expect(tileNames(gridBehindDialog())).toHaveLength(2);
     });
@@ -178,7 +187,7 @@ describe('«Группы» create flow (groups-page)', () => {
         await waitFor(() => expect(errorToast()).toBe(createFailed));
         expect(screen.getByRole('dialog')).toBe(dialog);
         expect(field().value).toBe('Супы');
-        expect(screen.getByText('2 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('2 из 100 групп')).toBeTruthy();
         expect(tileNames(gridBehindDialog())).toHaveLength(2);
     });
     it('UI-070 applies a success that arrives after «Отмена» closed the pending dialog', async () => {
@@ -192,7 +201,7 @@ describe('«Группы» create flow (groups-page)', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         await act(async () => request.resolve({ id: 'group-new', name: 'Супы', recipe_count: 0, color: 7 }));
         expect(tileNames(await grid())).toContain('Супы0 рецептов');
-        expect(screen.getByText('3 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('3 из 100 групп')).toBeTruthy();
         expect(successToast()).toBe('Группа «Супы» создана');
         expect(service.createGroup).toHaveBeenCalledTimes(1);
     });
@@ -307,7 +316,7 @@ describe('«Группы» colour, rename and delete (groups-page)', () => {
         await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
         expect(service.deleteGroup).toHaveBeenCalledExactlyOnceWith('group-dacha');
         expect(tileNames(await grid())).toEqual(['Любимые1 рецепт']);
-        expect(screen.getByText('1 из 20 групп')).toBeTruthy();
+        expect(screen.getByText('1 из 100 групп')).toBeTruthy();
         expect(successToast()).toBe('Группа «Дачное» удалена');
         expect(service.listGroupSummaries).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(document.activeElement).toBe(heading()));

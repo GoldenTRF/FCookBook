@@ -15,13 +15,13 @@ vi.mock('../src/content/news', () => ({ newsReleases: [
 ] }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('../src/services/recipes', async () => {
-    const { makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
+    const { availableGroupEntries, makeRecipe, categories, MockRecipeSavedReadError } = await import('./recipeFixtures');
     return { RecipeSavedReadError: MockRecipeSavedReadError, recipeService: {
         listRecipes: vi.fn().mockResolvedValue([makeRecipe()]), listRecipesByCreator: vi.fn().mockResolvedValue([makeRecipe()]), getRecipe: vi.fn().mockResolvedValue(makeRecipe()),
         listCategories: vi.fn().mockResolvedValue(categories),
         listGroupSummaries: vi.fn().mockResolvedValue([{ id: 'group-1', name: 'Дачное', recipe_count: 2, color: 7 }]),
         getGroup: vi.fn().mockResolvedValue({ id: 'group-1', name: 'Дачное', recipe_count: 1, color: 7 }),
-        listGroupRecipes: vi.fn().mockResolvedValue([makeRecipe()]),
+        listGroupEntries: vi.fn().mockResolvedValue(availableGroupEntries([makeRecipe()])),
         createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
     } };
 });
