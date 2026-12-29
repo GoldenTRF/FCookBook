@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Ingredient, RecipeDraft, RecipeIngredientSelection } from '../types/recipes';
+import type { FullRecipeDraft, Ingredient, RecipeDraft, RecipeIngredientSelection } from '../types/recipes';
 
 /** Dish types (issue #78) in display order; the ids mirror `recipe_categories` and its `sort_order`. */
 export const RECIPE_CATEGORY_IDS = [
@@ -15,6 +15,14 @@ export const RECIPE_TITLE_MAX_LENGTH = 50;
 export const RECIPE_DESCRIPTION_MAX_LENGTH = 1000;
 export const INGREDIENT_NAME_MAX_LENGTH = 30;
 export const LINK_LABEL_MAX_LENGTH = 30;
+/** Limits of the full draft (issue #187); the old form's `INGREDIENT_NAME_MAX_LENGTH` stays 30 until #197. */
+export const FULL_INGREDIENT_NAME_MAX_LENGTH = 50;
+export const INGREDIENT_NOTE_MAX_LENGTH = 50;
+export const INGREDIENT_GROUP_NAME_MAX_LENGTH = 50;
+export const RECIPE_STEP_TITLE_MAX_LENGTH = 50;
+export const RECIPE_STEP_BODY_MAX_LENGTH = 150;
+export const RECIPE_COOKING_TIME_MAX_MINUTES = 10080;
+export const RECIPE_SERVINGS_MAX = 100;
 /** Maximum length of the typed quantity text, after trimming; see `parseIngredientQuantity`. */
 export const INGREDIENT_QUANTITY_MAX_LENGTH = 5;
 
@@ -57,7 +65,7 @@ const ingredientSelectionSchema = z.union([
     z.strictObject({ name: ingredientNameSchema, ...ingredientAmountShape })
 ]);
 
-export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object({
+const recipeDraftShape = {
     title: lengthLimitedString(RECIPE_TITLE_MAX_LENGTH).refine(value => value.length > 0, { message: 'Title is required' }),
     description: lengthLimitedString(RECIPE_DESCRIPTION_MAX_LENGTH),
     category_ids: z.array(z.enum(RECIPE_CATEGORY_IDS)).min(1).refine(
@@ -76,9 +84,52 @@ export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object({
         values => new Set(values.map(value => value.toLowerCase())).size === values.length,
         { message: 'Groups must be unique' }
     ).nullable().optional()
-});
+};
+
+export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object(recipeDraftShape);
 
 /** Units offered by the form. The database stores any trimmed non-empty text, so stored units outside this list stay valid. */
+const fullIngredientSchema = z.strictObject({
+    name: lengthLimitedString(FULL_INGREDIENT_NAME_MAX_LENGTH).refine(value => value.length > 0, { message: 'Ingredient name is required' }),
+    quantity: z.number().positive().nullable(),
+    unit: z.string().trim().min(1).nullable(),
+    note: lengthLimitedString(INGREDIENT_NOTE_MAX_LENGTH),
+    is_optional: z.boolean(),
+    is_to_taste: z.boolean(),
+    group: z.number().int().nonnegative().nullable()
+}).refine(value => !value.is_to_taste || (value.quantity === null && value.unit === null), {
+    message: 'An ingredient to taste has no amount'
+});
+
+const stepSchema = z.strictObject({
+    title: lengthLimitedString(RECIPE_STEP_TITLE_MAX_LENGTH),
+    body: lengthLimitedString(RECIPE_STEP_BODY_MAX_LENGTH)
+}).refine(value => value.title.length > 0 || value.body.length > 0, { message: 'A step needs a title or a body' });
+
+/**
+ * The full draft of the wizard save (issue #187), mirroring save_recipe_v2: trims every text, checks the limits and
+ * facts, that each ingredient's group exists, and that names are unique within a group (ungrouped ones forming one).
+ */
+export const fullRecipeDraftSchema: z.ZodType<FullRecipeDraft, FullRecipeDraft> = z.object({
+    title: recipeDraftShape.title,
+    description: recipeDraftShape.description,
+    category_ids: recipeDraftShape.category_ids,
+    links: recipeDraftShape.links,
+    group_ids: recipeDraftShape.group_ids,
+    cooking_time_minutes: z.number().int().min(1).max(RECIPE_COOKING_TIME_MAX_MINUTES).nullable(),
+    servings: z.number().int().min(1).max(RECIPE_SERVINGS_MAX),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    ingredient_groups: z.array(z.strictObject({
+        name: lengthLimitedString(INGREDIENT_GROUP_NAME_MAX_LENGTH).refine(value => value.length > 0, { message: 'Group name is required' })
+    })),
+    ingredients: z.array(fullIngredientSchema).min(1),
+    steps: z.array(stepSchema)
+}).refine(value => value.ingredients.every(item => item.group === null || item.group < value.ingredient_groups.length), {
+    message: 'Ingredient group does not exist', path: ['ingredients']
+}).refine(value => new Set(value.ingredients.map(item => `${item.group ?? ''}:${item.name.toLowerCase()}`)).size === value.ingredients.length, {
+    message: 'Ingredients must be unique within a group', path: ['ingredients']
+});
+
 export const RECIPE_UNITS = ['шт', 'с/л', 'ч/л', 'гр', 'кг', 'щип', 'мл', 'л'] as const;
 export const DEFAULT_RECIPE_UNIT: (typeof RECIPE_UNITS)[number] = 'шт';
 

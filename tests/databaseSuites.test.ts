@@ -11,7 +11,8 @@ const container = 'fcookbook-recipes-test-fixture';
 const recipeSuites = [
     'run.mjs', 'run-groups.mjs', 'run-images.mjs', 'run-publication.mjs', 'run-group-management.mjs', 'run-dish-types.mjs',
     'run-recipe-schema.mjs', 'run-ingredient-count.mjs', 'run-recipe-defaults.mjs', 'run-recipe-page-read.mjs',
-    'run-reactions.mjs', 'run-group-colors.mjs', 'run-favorites.mjs', 'run-favourite-ghosts.mjs', 'run-recipe-groups-dialog.mjs'
+    'run-reactions.mjs', 'run-group-colors.mjs', 'run-favorites.mjs', 'run-favourite-ghosts.mjs', 'run-recipe-groups-dialog.mjs',
+    'run-recipe-save-v2.mjs'
 ];
 const order = ['baseline', ...recipeSuites];
 
