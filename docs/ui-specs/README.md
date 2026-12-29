@@ -69,10 +69,19 @@ Updated 2026-12-28.
 
 ## Recipe form (create and edit)
 
-The 0.5.0 create-recipe wizard has no spec yet. Until it does, the form is defined by the chain below. Each later file replaces only the IDs, or the parts of them, that it names; the rows list them, and the exact wording is in each file's `Supersedes` lines.
+The 0.5.0 create-recipe wizard (epic #185) is defined by three specs: [create-recipe-wizard](create-recipe-wizard.md) (shell, «Основное», «Готово», validation, local draft, saving), [create-recipe-ingredients](create-recipe-ingredients.md) («Состав») and [create-recipe-steps](create-recipe-steps.md) («Шаги»). The wizard is built unrouted and replaces recipe creation in #195; editing moves to it in #197 (its edit mode is designed in #196). Until #195 ships, the current form keeps the create-dish chain below; after it, the IDs listed here are superseded **for creating a recipe only**, and they stay in force for editing until #197:
+
+- → create-recipe-wizard: create-dish-v2 UI-001, 002, 004…012, 019…026, 029, 030; create-dish-v2-v2 UI-032, 034; create-dish-v2-v3 UI-040; create-dish-v2-v4 UI-051, 053…059, 061 («Успешно создано» becomes «Рецепт создан», wizard UI-054), 063; create-dish-v2-v5 UI-064…070, 072…074; recipe-groups UI-053…056, 060.
+- → create-recipe-ingredients: create-dish-v2 UI-013…018; create-dish-v2-v2 UI-033, 035 (non-colour parts); create-dish-v2-v3 UI-038 (ingredient-name part), 041, 045; create-dish-v2-v6 UI-075…079.
+- create-recipe-steps supersedes nothing (the old form has no steps).
+
+Each later file of the chain replaces only the IDs, or the parts of them, that it names; the rows list them, and the exact wording is in each file's `Supersedes` lines.
 
 | Spec | Task | Status | Superseded IDs → by |
 | --- | --- | --- | --- |
+| [create-recipe-wizard](create-recipe-wizard.md) | #186 | In force (unrouted until #195) | |
+| [create-recipe-ingredients](create-recipe-ingredients.md) | #186 | In force (unrouted until #195) | |
+| [create-recipe-steps](create-recipe-steps.md) | #186 | In force (unrouted until #195) | |
 | [create-dish-v2](create-dish-v2.md) | #47 | Partly superseded | <ul><li>UI-007, UI-011, UI-014, UI-015, UI-029, OP-9 → [v2](create-dish-v2-v2.md)</li><li>UI-007, UI-008, UI-009, UI-010, UI-013, UI-014, UI-016, UI-019, UI-022, OP-8, OP-10 → [v3](create-dish-v2-v3.md)</li><li>UI-021, UI-024, UI-029 → [v4](create-dish-v2-v4.md)</li><li>UI-021, UI-023, UI-024 → [v5](create-dish-v2-v5.md)</li><li>UI-014, UI-015, UI-018, UI-029, OP-9 → [v6](create-dish-v2-v6.md)</li><li>UI-006, UI-011, UI-022, UI-029 → [recipe-groups](recipe-groups.md)</li><li>UI-003, UI-026 (create route) → requirements.md, «Create a recipe from any page»</li><li>UI-006, UI-009, UI-020, UI-029 → requirements.md, «Recipe form and recipe page clean-up» (CU-01…05)</li></ul> |
 | [create-dish-v2-v2](create-dish-v2-v2.md) | #47 | Partly superseded | Colour parts of UI-031…036 → ADR 0020 (v3's header names v2, but no requirement of v3 replaces a v2 ID) |
 | [create-dish-v2-v3](create-dish-v2-v3.md) | #47 | Partly superseded | UI-043 → requirements.md, CU-01…05 (v4's header names v3, but no requirement of v4 replaces a v3 ID) |
