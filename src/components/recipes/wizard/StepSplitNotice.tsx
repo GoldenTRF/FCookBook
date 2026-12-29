@@ -1,12 +1,13 @@
 import { Info } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { pluralizeRu } from '@/lib/recipe-wizard-validation';
 
 const buttonClass = 'h-11 rounded-(--radius-control) px-4 text-sm font-medium lg:h-10';
 
-/** The paste-split offer under a step description (create-recipe-steps UI-024): Info notice, «Разбить» and «Оставить одним шагом». */
+/** The paste-split offer under a step description (create-recipe-steps UI-024; «шаг» declined by count, owner decision 2026-12-29): Info notice, «Разбить» and «Оставить одним шагом». */
 export function StepSplitNotice({ count, onSplit, onKeep }: { count: number; onSplit(): void; onKeep(): void }) {
-    const title = `Разбить текст на ${count} шагов?`;
+    const title = `Разбить текст на ${count} ${pluralizeRu(count, { one: 'шаг', few: 'шага', many: 'шагов' })}?`;
     return <div className="flex min-w-0 flex-col gap-2">
         <Alert variant="info" role="status" aria-label={title}>
             <Info aria-hidden="true" className="size-5" />

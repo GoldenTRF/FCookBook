@@ -166,6 +166,29 @@ describe('RecipeWizard leaving', () => {
         expect(leaveDialog()).toBeNull();
     });
 
+    it('UI-064 (owner decision 2026-12-29): deleting the only empty step is not a change, × leaves at once', async () => {
+        const user = userEvent.setup();
+        const { props } = renderWizard(390);
+        await user.click(screen.getByRole('button', { name: /^Шаги/ }));
+        await user.click(screen.getByRole('button', { name: 'Удалить шаг 1' }));
+        expect(screen.queryByRole('textbox', { name: /^Описание шага/ })).toBeNull();
+        await user.click(closeButton());
+        expect(props.onClose).toHaveBeenCalledTimes(1);
+        expect(leaveDialog()).toBeNull();
+    });
+
+    it('UI-064 (owner decision 2026-12-29): a chosen photo alone is a change, × opens the dialog', async () => {
+        const user = userEvent.setup();
+        const { props, container } = renderWizard(390);
+        const picker = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])') as HTMLInputElement;
+        fireEvent.change(picker, { target: { files: [new File(['x'], 'dish.png', { type: 'image/png' })] } });
+        await act(async () => { await Promise.resolve(); });
+        expect(screen.getByRole('presentation').getAttribute('src')).toBe('blob:dish.png');
+        await user.click(closeButton());
+        expect(leaveDialog()).not.toBeNull();
+        expect(props.onClose).not.toHaveBeenCalled();
+    });
+
     it('UI-064, UI-065: with changes × opens the dialog; «Остаться» (initial focus) and Esc keep the wizard and refocus ×', async () => {
         const user = userEvent.setup();
         const { props } = renderWizard(390);

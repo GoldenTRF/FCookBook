@@ -37,13 +37,18 @@ export function capitalizeFirstLetter(value: string): string {
     return value.slice(0, index) + value.charAt(index).toUpperCase() + value.slice(index + 1);
 }
 
-/** «поле» / «поля» / «полей» for a count. */
-export function pluralizeFields(count: number): string {
+/** The Russian word form for a whole count: `one` (1, 21; not 11), `few` (2–4, 22; not 12–14), `many` otherwise. */
+export function pluralizeRu(count: number, forms: { one: string; few: string; many: string }): string {
     const lastTwo = count % 100;
     const last = count % 10;
-    if (last === 1 && lastTwo !== 11) return 'поле';
-    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'поля';
-    return 'полей';
+    if (last === 1 && lastTwo !== 11) return forms.one;
+    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return forms.few;
+    return forms.many;
+}
+
+/** «поле» / «поля» / «полей» for a count. */
+export function pluralizeFields(count: number): string {
+    return pluralizeRu(count, { one: 'поле', few: 'поля', many: 'полей' });
 }
 
 function fieldError(stage: WizardStage, field: WizardFieldId, message: string, summary: string): WizardFieldError {

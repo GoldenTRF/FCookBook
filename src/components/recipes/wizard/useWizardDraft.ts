@@ -104,7 +104,15 @@ function withoutIds(value: unknown): unknown {
         .map(([key, item]) => [key, withoutIds(item)]));
 }
 
-/** UI-064: any value differs from the opening values, the photo included, or the wizard was restored from a draft. */
+const isBlank = (value: string) => value.trim() === '';
+
+/**
+ * UI-064: any value differs from the opening values, the photo included, or the wizard was restored from a draft.
+ * Steps count as unchanged while every step is blank, whatever their number (owner decision 2026-12-29).
+ */
 export function hasWizardChanges(state: WizardState, restored: boolean): boolean {
-    return restored || JSON.stringify(withoutIds(state)) !== JSON.stringify(withoutIds(createInitialWizardState()));
+    if (restored) return true;
+    const initial = createInitialWizardState();
+    const steps = state.steps.every(step => isBlank(step.title) && isBlank(step.body)) ? initial.steps : state.steps;
+    return JSON.stringify(withoutIds({ ...state, steps })) !== JSON.stringify(withoutIds(initial));
 }

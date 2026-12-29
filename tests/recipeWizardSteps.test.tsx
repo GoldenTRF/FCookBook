@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipeWizard } from '@/components/recipes/wizard/RecipeWizard';
 import { StepsStage } from '@/components/recipes/wizard/StepsStage';
+import { StepSplitNotice } from '@/components/recipes/wizard/StepSplitNotice';
 import type { WizardLists } from '@/components/recipes/wizard/wizard-stage-props';
 import { createInitialWizardState, toFullRecipeDraft } from '@/lib/recipe-wizard-validation';
 import type { WizardState, WizardStep } from '@/types/recipe-wizard';
@@ -351,7 +352,7 @@ describe('StepEditor: paste split notice', () => {
         await userEvent.click(description(1));
         await userEvent.keyboard('{End}');
         await userEvent.paste('\n\nРаскатайте.');
-        expect(notice()?.textContent).toContain('Разбить текст на 2 шагов?');
+        expect(notice()?.textContent).toContain('Разбить текст на 2 шага?');
     });
 
     it('UI-027: «Оставить одним шагом» hides the notice, keeps the text and focuses the description', async () => {
@@ -376,7 +377,7 @@ describe('StepEditor: paste split notice', () => {
         await userEvent.click(description(1));
         await userEvent.keyboard('{End}');
         await userEvent.paste('\n\nЕщё абзац.');
-        expect(notice()?.textContent).toContain('Разбить текст на 2 шагов?');
+        expect(notice()?.textContent).toContain('Разбить текст на 2 шага?');
     });
 
     it('UI-030: tab order within a step ends with the notice buttons; disabled arrows are skipped; then «Добавить шаг»', async () => {
@@ -438,4 +439,12 @@ describe('StepsStage: «Разбить» and the live region', () => {
         expect(repeated).not.toBe(first);
         expect(regions[0].children).toHaveLength(1);
     });
+});
+
+describe('StepSplitNotice: title', () => {
+    it.each([[2, '2 шага'], [5, '5 шагов'], [21, '21 шаг'], [11, '11 шагов'], [22, '22 шага']])(
+        'UI-024 (owner decision 2026-12-29): %i paragraphs read «Разбить текст на %s?»', (count, words) => {
+            render(<StepSplitNotice count={count} onSplit={vi.fn()} onKeep={vi.fn()} />);
+            expect(screen.getByRole('status', { name: `Разбить текст на ${words}?` })).toBeTruthy();
+        });
 });
