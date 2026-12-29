@@ -1,13 +1,17 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { RecipeWizard } from '@/components/recipes/wizard/RecipeWizard';
 import { IngredientsStage } from '@/components/recipes/wizard/IngredientsStage';
 import { useRecentUnits } from '@/components/recipes/wizard/useRecentUnits';
 import type { WizardLists } from '@/components/recipes/wizard/wizard-stage-props';
 import { checkWizardStage, createInitialWizardState } from '@/lib/recipe-wizard-validation';
 import type { WizardFieldId, WizardIngredientGroup, WizardIngredientRow, WizardIngredients, WizardState } from '@/types/recipe-wizard';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { setViewport } from './viewport';
+
+vi.mock('@/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroupSummaries: vi.fn(async () => []) } }));
 
 // docs/ui-specs/create-recipe-ingredients.md, #191 phase 1: ingredient groups (UI-001 «Добавить группу», UI-002…UI-004,
 // UI-027…UI-035), Quick Entry at the end of every group, per-group duplicates (UI-009) and group errors (UI-029, UI-030, UI-056).
@@ -38,11 +42,12 @@ function Harness({ ingredients = { kind: 'ungrouped', rows: [] }, validate = fal
     const [state, setState] = useState<WizardState>(() => ({ ...createInitialWizardState(), ingredients }));
     const [blurred, setBlurred] = useState<ReadonlySet<WizardFieldId>>(new Set());
     const { recentUnits, rememberUnit } = useRecentUnits();
+    const [hintGroupId, setHintGroupId] = useState<string | null>(null);
     onState?.(state);
     const errors = checkWizardStage(state, 'ingredients').filter(error => validate || blurred.has(error.field));
     return <>
         <IngredientsStage state={state} onStateChange={setState} errors={errors} photo={null} onPhotoChange={() => {}} lists={lists}
-            onFieldBlur={field => setBlurred(current => new Set(current).add(field))} recentUnits={recentUnits} onUnitUsed={rememberUnit} />
+            onFieldBlur={field => setBlurred(current => new Set(current).add(field))} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} />
         <button type="button">После</button>
     </>;
 }
@@ -107,6 +112,22 @@ describe('IngredientsStage: groups', () => {
         await userEvent.click(addGroup());
         await userEvent.type(groupNames()[0], 'Тесто');
         expect(screen.queryByText('Ингредиенты, добавленные раньше, теперь в этой группе. Назовите её.')).toBeNull();
+    });
+
+    it('UI-003: the hint stays while group 1 has no name, also after leaving the stage and coming back', async () => {
+        setViewport(375);
+        Element.prototype.scrollIntoView = vi.fn();
+        renderWithAuth(<RecipeWizard userId="user-1" draftStorage={null} onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
+        const hint = () => screen.queryByText('Ингредиенты, добавленные раньше, теперь в этой группе. Назовите её.');
+        await userEvent.click(screen.getByRole('button', { name: /^Состав/ }));
+        await userEvent.type(quickEntries()[0], 'Мука{Enter}');
+        await userEvent.click(addGroup());
+        expect(hint()).not.toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: /^Шаги/ }));
+        await userEvent.click(screen.getByRole('button', { name: /^Состав/ }));
+        expect(hint()).not.toBeNull();
+        await userEvent.type(groupNames()[0], 'Тесто');
+        expect(hint()).toBeNull();
     });
 
     it('UI-003: an empty ungrouped list gets group 1 only; a grouped list gets one more empty group; focus on the new name', async () => {

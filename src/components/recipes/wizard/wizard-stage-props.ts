@@ -34,4 +34,7 @@ export interface WizardStageProps {
     recentUnits: readonly WizardUnit[];
     /** A unit was set on an ingredient row from the list or a chip (UI-037). */
     onUnitUsed(unit: WizardUnit): void;
+    /** UI-003: the group that received the earlier ungrouped rows; its hint shows until it has a name. Held for the opening, not in the draft. */
+    hintGroupId: string | null;
+    onHintGroupChange(groupId: string | null): void;
 }

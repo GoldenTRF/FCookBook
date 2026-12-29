@@ -71,7 +71,7 @@ const ADD_GROUP_ID = 'wizard-add-group';
  * Stage «Состав» (create-recipe-ingredients UI-001…UI-035): the helper line, the ungrouped block or one
  * block per group (header, Ingredient Rows, Quick Entry), «Добавить группу»; the «at least one ingredient» message (UI-055).
  */
-export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, recentUnits, onUnitUsed }: WizardStageProps) {
+export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, recentUnits, onUnitUsed, hintGroupId, onHintGroupChange }: WizardStageProps) {
     const desktop = useViewport() === 'desktop';
     const { ingredients } = state;
     const noRowsError = fieldErrorMessage(errors, 'ingredients');
@@ -79,8 +79,6 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
         onStateChange(current => ({ ...current, ingredients: change(current.ingredients) }));
     const onRowChange = (next: WizardIngredientRow) => setIngredients(current => replaceRow(current, next));
     const [justAddedId, setJustAddedId] = useState<string | null>(null);
-    // UI-003: the group that received the earlier ungrouped rows shows a hint until it has a name.
-    const [hintGroupId, setHintGroupId] = useState<string | null>(null);
     // UI-019: one polite region for the stage, shared by every Quick Entry; every message is a new node, so a repeated
     // identical text is announced again.
     const [announcement, setAnnouncement] = useState({ text: '', key: 0 });
@@ -134,14 +132,14 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
         } else {
             const first = newGroup(ingredients.rows);
             setIngredients(() => ({ kind: 'grouped', groups: [first, appended] }));
-            setHintGroupId(first.id);
+            onHintGroupChange(first.id);
         }
         pendingFocus.current = wizardFieldElementId(`group:${appended.id}:name`);
     }
 
     function renameGroup(groupId: string, name: string) {
         setIngredients(current => updateGroup(current, groupId, group => ({ ...group, name })));
-        if (groupId === hintGroupId && name.trim() !== '') setHintGroupId(null);
+        if (groupId === hintGroupId && name.trim() !== '') onHintGroupChange(null);
     }
 
     // UI-031: focus stays on the pressed arrow, or moves to the other one when the group reaches an edge.

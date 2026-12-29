@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -25,8 +25,9 @@ const ungrouped = (...rows: WizardIngredientRow[]): WizardIngredients => ({ kind
 function Harness({ ingredients, onState }: { ingredients: WizardIngredients; onState(state: WizardState): void }) {
     const [state, setState] = useState<WizardState>(() => ({ ...createInitialWizardState(), ingredients }));
     onState(state);
+    const [hintGroupId, setHintGroupId] = useState<string | null>(null);
     return <IngredientsStage state={state} onStateChange={setState} errors={[]} photo={null} onPhotoChange={() => {}} lists={lists}
-        onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />;
+        onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} />;
 }
 
 function renderStage(width: number, ingredients: WizardIngredients) {
@@ -38,6 +39,7 @@ function renderStage(width: number, ingredients: WizardIngredients) {
 
 const actions = (name: string) => screen.getByRole('button', { name: `Действия: ${name}` });
 const names = () => (screen.queryAllByRole('textbox', { name: 'Название ингредиента' }) as HTMLInputElement[]).map(input => input.value);
+const sleep = () => new Promise(resolve => setTimeout(resolve, 10));
 const twoGroups = () => grouped(group('g1', 'Тесто', [row('a', 'Мука'), row('b', 'Соль')]), group('g2', 'Крем', [row('c', 'Сливки')]));
 
 describe('Ingredient Actions Sheet (phone and tablet)', () => {
@@ -72,6 +74,57 @@ describe('Ingredient Actions Sheet (phone and tablet)', () => {
         expect(state().ingredients).toEqual(twoGroups());
         await user.click(within(sheet).getByRole('button', { name: 'Назад' }));
         expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Переместить в группу' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Переместить в группу' }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Назад' }));
+    });
+
+    it('UI-023: a mainly vertical swipe down of at least 50 px closes the sheet without changes; focus returns to ⋯', async () => {
+        const { user, state } = renderStage(375, twoGroups());
+        await user.click(actions('Соль'));
+        const sheet = screen.getByRole('dialog', { name: 'Соль' });
+        fireEvent.touchStart(sheet, { touches: [{ clientX: 100, clientY: 300 }], changedTouches: [{ clientX: 100, clientY: 300 }] });
+        fireEvent.touchEnd(sheet, { changedTouches: [{ clientX: 110, clientY: 380 }] });
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await sleep();
+        expect(document.activeElement).toBe(actions('Соль'));
+        expect(state().ingredients).toEqual(twoGroups());
+    });
+
+    it.each([[100, 340], [100, 200], [200, 370]])('UI-023: the sheet stays open for a swipe to (%s, %s)', async (x, y) => {
+        const { user } = renderStage(375, twoGroups());
+        await user.click(actions('Соль'));
+        const sheet = screen.getByRole('dialog', { name: 'Соль' });
+        fireEvent.touchStart(sheet, { touches: [{ clientX: 100, clientY: 300 }], changedTouches: [{ clientX: 100, clientY: 300 }] });
+        fireEvent.touchEnd(sheet, { changedTouches: [{ clientX: x, clientY: y }] });
+        expect(screen.getByRole('dialog', { name: 'Соль' })).toBeTruthy();
+    });
+
+    it('UI-021, UI-022: Up, Down, Home and End move focus over the items of each level; only the active item is tabbable', async () => {
+        const { user } = renderStage(375, twoGroups());
+        await user.click(actions('Мука'));
+        const item = (name: string) => screen.getByRole(name === 'Необязательный' ? 'menuitemcheckbox' : 'menuitem', { name });
+        item('Необязательный').focus();
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(item('Добавить примечание'));
+        expect(item('Необязательный').tabIndex).toBe(-1);
+        expect(item('Добавить примечание').tabIndex).toBe(0);
+        await user.keyboard('{End}');
+        expect(document.activeElement).toBe(item('Удалить ингредиент'));
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(item('Необязательный'));
+        await user.keyboard('{ArrowUp}');
+        expect(document.activeElement).toBe(item('Удалить ингредиент'));
+        await user.keyboard('{Home}');
+        expect(document.activeElement).toBe(item('Необязательный'));
+        await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Назад' }));
+        await user.tab();
+        expect(document.activeElement).toBe(item('Тесто — текущая'));
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(item('Крем'));
+        expect(item('Тесто — текущая').tabIndex).toBe(-1);
+        await user.keyboard('{Home}');
+        expect(document.activeElement).toBe(item('Тесто — текущая'));
     });
 
     it('UI-023: «Отмена» and Escape close without changes; focus returns to ⋯', async () => {
@@ -149,14 +202,28 @@ describe('⋯ action results', () => {
         await user.click(actions('Соль'));
         await user.click(screen.getByRole('menuitem', { name: 'Удалить ингредиент' }));
         expect(names()).toEqual(['Мука', 'Яйцо']);
+        await sleep();
         expect(document.activeElement).toBe(actions('Яйцо'));
         await user.click(actions('Яйцо'));
         await user.click(screen.getByRole('menuitem', { name: 'Удалить ингредиент' }));
+        await sleep();
         expect(document.activeElement).toBe(actions('Мука'));
         await user.click(actions('Мука'));
         await user.click(screen.getByRole('menuitem', { name: 'Удалить ингредиент' }));
         expect(names()).toEqual([]);
+        await sleep();
         expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Быстрый ввод ингредиента' }));
+    });
+
+    it('UI-026: sheet: deleting the last row of a group focuses that group\'s Quick Entry', async () => {
+        const { user, state } = renderStage(375, twoGroups());
+        await user.click(actions('Сливки'));
+        await user.click(screen.getByRole('menuitem', { name: 'Удалить ингредиент' }));
+        expect(state().ingredients).toEqual(grouped(group('g1', 'Тесто', [row('a', 'Мука'), row('b', 'Соль')]), group('g2', 'Крем')));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await sleep();
+        expect(document.activeElement).toBe(document.getElementById('wizard-group:g2:rows'));
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Быстрый ввод ингредиента');
     });
 
     it('UI-026: moving appends to the end of the chosen group, focus to the moved row\'s ⋯, and announces it', async () => {
@@ -166,6 +233,7 @@ describe('⋯ action results', () => {
         await user.click(screen.getByRole('menuitem', { name: 'Крем' }));
         expect(state().ingredients).toEqual(grouped(group('g1', 'Тесто', [row('b', 'Соль')]), group('g2', 'Крем', [row('c', 'Сливки'), row('a', 'Мука')])));
         expect(screen.queryByRole('dialog')).toBeNull();
+        await sleep();
         expect(document.activeElement).toBe(actions('Мука'));
         expect(screen.getByText('Перенесено в группу «Крем»')).toBeTruthy();
     });
@@ -180,6 +248,7 @@ describe('⋯ action results', () => {
         target.focus();
         await user.keyboard('{Enter}');
         expect(state().ingredients).toEqual(grouped(group('g1', 'Тесто'), group('g2', '', [row('a', 'Мука')])));
+        await sleep();
         expect(document.activeElement).toBe(actions('Мука'));
         expect(screen.getByText('Перенесено в группу «Группа 2»')).toBeTruthy();
     });

@@ -40,7 +40,7 @@ function Harness({ ingredients = { kind: 'ungrouped', rows: [] }, validate = fal
     const { recentUnits, rememberUnit } = useRecentUnits();
     onState?.(state);
     return <IngredientsStage state={state} onStateChange={setState} errors={validate ? checkWizardStage(state, 'ingredients') : []}
-        photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={recentUnits} onUnitUsed={rememberUnit} />;
+        photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={null} onHintGroupChange={() => {}} />;
 }
 
 function renderStage(width: number, props: HarnessProps = {}) {

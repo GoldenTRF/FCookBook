@@ -78,6 +78,8 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     const pendingFocus = useRef<{ scrollTabs: boolean; target: string | null } | null>(null);
     const [photo, setPhoto] = useState<WizardPhoto | null>(null);
     const { recentUnits, rememberUnit } = useRecentUnits();
+    // UI-003: kept across stage changes (each stage body remounts), like the unit history.
+    const [hintGroupId, setHintGroupId] = useState<string | null>(null);
     // #95: dish types and groups are read once per opening and held; the lists only show them.
     const lists: WizardLists = { categories: useRecipeRead(recipeService.listCategories), groups: useRecipeRead(recipeService.listGroupSummaries) };
     // The preview URL of the chosen photo, revoked on replace, remove and unmount (UI-041).
@@ -184,7 +186,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">
         <StageTabs current={stage} statuses={stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} disabled={saving} />
     </nav>;
-    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} headingRef={headingRef} animate={announcement !== ''}
+    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} headingRef={headingRef} animate={announcement !== ''}
         enterMovesFocus={layout === 'mobile'} disabled={saving} notice={summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
     const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={save}
         onBack={() => openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) - 1])} />;
