@@ -24,7 +24,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
 const service = vi.mocked(recipeService);
@@ -108,6 +108,7 @@ beforeEach(() => {
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
+    service.listGroupSummaries.mockResolvedValue([]);
     service.updateRecipe.mockResolvedValue(makeRecipe());
     service.deleteRecipe.mockResolvedValue(undefined);
     signUrl.mockResolvedValue(null);
@@ -345,7 +346,8 @@ describe('recipe page navigation flows (recipe-page UI-010, UI-011; recipe-page-
     });
     it('UI-011 keeps /my-recipes/new over the My Recipes list', async () => {
         open('/my-recipes/new');
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        // #195: the create view is the wizard (create-recipe-wizard UI-001).
+        expect(await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeTruthy();
         expect(screen.getByText('Мои рецепты', { selector: 'h1' })).toBeTruthy();
         expect(screen.queryByRole('article', { hidden: true })).toBeNull();
     });

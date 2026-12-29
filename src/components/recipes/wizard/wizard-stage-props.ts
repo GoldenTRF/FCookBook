@@ -26,6 +26,8 @@ export interface WizardStageProps {
     photo: WizardPhoto | null;
     /** Chooses (a prepared file) or removes (null) the photo. */
     onPhotoChange(file: File | null): void;
+    /** The save rejected the chosen photo (UI-055 → UI-042 Error) until another file is chosen. */
+    photoRejected?: boolean;
     /** The held option reads; opening a list issues no request. */
     lists: WizardLists;
     /** A field lost focus: its error, if it has one now, shows from then on (create-recipe-ingredients UI-056). */

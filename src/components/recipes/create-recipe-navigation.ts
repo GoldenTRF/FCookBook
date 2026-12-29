@@ -26,3 +26,17 @@ export function createdRecipeNotice(state: unknown): ToastMessage | undefined {
 export function samePath({ pathname, search, hash }: Path): Path {
     return { pathname, search, hash };
 }
+
+/**
+ * The history entry the open wizard sits on (#195, create-recipe-wizard UI-064, UI-020): a same-URL entry pushed over the
+ * entry the wizard was opened on (`openedOn`, its location key), so the browser Back gesture pops to that entry and the
+ * provider can apply the leave rule instead of leaving the page. Every way out consumes the entry (Back, or a replace).
+ */
+export function wizardEntryState(openedOn: string) {
+    return { createRecipeWizardOver: openedOn };
+}
+
+export function isWizardEntryOf(state: unknown, openedOn: string | null): boolean {
+    return openedOn !== null && typeof state === 'object' && state !== null && 'createRecipeWizardOver' in state
+        && state.createRecipeWizardOver === openedOn;
+}

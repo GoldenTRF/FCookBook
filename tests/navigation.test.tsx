@@ -12,7 +12,7 @@ import { setViewport } from './viewport';
 
 // The create dialog opened from the navigation reads categories and groups.
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []) } }));
+vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []), listGroupSummaries: vi.fn(async () => []) } }));
 
 beforeEach(() => localStorage.clear());
 
@@ -165,15 +165,15 @@ describe('application navigation', () => {
         await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
         const sheet = within(screen.getByRole('dialog', { name: 'Навигация' }));
         const createRecipe = sheet.getByRole('button', { name: 'Добавить рецепт' });
-        expect(createRecipe.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(createRecipe.hasAttribute('aria-haspopup')).toBe(false);
         expect(createRecipe.getAttribute('aria-disabled')).toBeNull();
         sheet.getByRole('button', { name: 'Закрыть меню' }).focus();
         await user.tab();
         expect(document.activeElement).toBe(createRecipe);
         await user.keyboard('{Enter}');
 
-        // Owner decisions 2026-12-10 AC-1: the create dialog opens over the current page; the URL stays.
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        // Owner decisions 2026-12-10 AC-1: the create view (the wizard since #195, UI-001) opens over the current page; the URL stays.
+        expect(await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeTruthy();
         expect(screen.getByRole('heading', { name: 'Каталог', hidden: true })).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Навигация' })).toBeNull());
@@ -243,7 +243,7 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         const logo = panel().getByRole('link', { name: 'FCookBook' });
         expect(logo.getAttribute('href')).toBe('/');
         const add = panel().getByRole('button', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(add.hasAttribute('aria-haspopup')).toBe(false);
         const nav = desktopNav();
         const account = panel().getByRole('button', { name: 'Меню аккаунта, member_1' });
         expect(nav.contains(add)).toBe(false);
@@ -363,7 +363,7 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         expect(classes(title).some(name => name.startsWith('tracking-'))).toBe(false);
         expect(classes(within(logo).getByText('Семейные рецепты'))).toContain('tracking-wide');
     });
-    it('UI-009 UI-010 UI-011 styles «Добавить рецепт» locally and returns focus after the dialog closes', async () => {
+    it('UI-009 UI-010 UI-011 styles «Добавить рецепт» locally and returns focus after the wizard closes', async () => {
         const user = userEvent.setup();
         renderShell('/recipes');
         const add = panel().getByRole('button', { name: 'Добавить рецепт' });
@@ -372,10 +372,12 @@ describe('desktop sidebar (sidebar-desktop)', () => {
             'focus-visible:outline-solid', 'focus-visible:outline-offset-2', 'focus-visible:outline-ring']));
         expect(classes(add.querySelector('svg.lucide-plus'))).toContain('size-5');
         await user.click(add);
-        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
+        await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' });
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(dialog.isConnected).toBe(false));
+        // #195: on desktop «← Мои рецепты» replaces Escape of the old dialog (UI-009, UI-064); the sidebar stays mounted.
+        await user.click(screen.getByRole('button', { name: 'Мои рецепты' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull());
+        expect(screen.getByTestId('location').textContent).toBe('/my-recipes');
         await waitFor(() => expect(document.activeElement).toBe(add));
     });
     it.each([false, true])('UI-053 tabs logo, action, enabled items and the account button in order (admin: %s)', async isAdmin => {

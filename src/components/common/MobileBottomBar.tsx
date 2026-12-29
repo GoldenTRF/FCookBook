@@ -23,7 +23,7 @@ export function MobileBottomBar() {
     return <nav data-slot="app-bottom-bar" aria-label="Нижняя навигация" className="fixed inset-x-0 bottom-0 z-30 bg-popover pb-[env(safe-area-inset-bottom)] shadow-(--shadow-bar-up)">
         <div className="flex h-14 items-center gap-3 p-1">
             <BottomTab to="/recipes" label="Все рецепты" icon={Compass} />
-            <button type="button" aria-label="Добавить рецепт" aria-haspopup="dialog" onClick={event => openCreateRecipe(event.currentTarget)}
+            <button type="button" aria-label="Добавить рецепт" onClick={event => openCreateRecipe(event.currentTarget)}
                 className="group/bottom-add -mt-[18px] flex size-15 shrink-0 items-center justify-center self-start rounded-[9px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <span className="flex size-13 items-center justify-center rounded-(--radius-control) bg-primary text-primary-foreground transition-colors group-hover/bottom-add:bg-primary-hover group-active/bottom-add:bg-primary-hover">
                     <Plus aria-hidden="true" className="size-6" />

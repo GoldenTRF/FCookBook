@@ -142,9 +142,10 @@ describe('complete application route structure', () => {
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     // Owner decisions 2026-12-10 AC-4: the old create URLs open the create dialog over My Recipes at /my-recipes.
-    it.each(['/recipes/new', '/my-recipes/new'])('redirects the old create URL %s to the create dialog over My Recipes', async path => {
+    it.each(['/recipes/new', '/my-recipes/new'])('redirects the old create URL %s to the create wizard over My Recipes', async path => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        // #195: the create view is the wizard (create-recipe-wizard UI-001).
+        expect(await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeTruthy();
         await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/my-recipes'));
         expect(screen.getByText('Мои рецепты', { selector: 'h1' })).toBeTruthy();
         expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();

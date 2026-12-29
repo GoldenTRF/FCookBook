@@ -97,6 +97,8 @@ Owner decisions of 2026-12-10. No Figma design. They supersede the create-route 
 - `/recipes/new` and `/my-recipes/new` redirect to `/my-recipes` with the create dialog open. The request is used once: Back, Forward or reload never reopen the dialog. Cancel focuses the «Мои рецепты» heading. The empty-state «Добавить рецепт» on Мои рецепты opens the same dialog.
 - The edit dialog is unchanged.
 
+Issue #195 (epic #185, 2026-12-29) replaces the create dialog with the create-recipe wizard ([create-recipe-wizard](ui-specs/create-recipe-wizard.md), [create-recipe-ingredients](ui-specs/create-recipe-ingredients.md), [create-recipe-steps](ui-specs/create-recipe-steps.md)); the triggers above and the one-time `/recipes/new` and `/my-recipes/new` request stay. The wizard opens as a full-screen view over the current page without a URL of its own (wizard UI-001), so the triggers no longer carry `aria-haspopup="dialog"`. Leaving it, including browser Back, follows wizard UI-064 instead of the Cancel, Esc and Back rules above. A successful create opens the new recipe's page with «Рецепт создан» (wizard UI-054) instead of the **Мои рецепты** notice; the lists shown re-read once. The old form only edits recipes until #197.
+
 ## Recipe group management
 
 Owner decisions of 2026-12-10, recorded in the [ADR 0014 amendment for group management](decisions/0014-personal-recipe-groups.md#amendment-2026-12-10-group-management). No Figma design; the UI reuses existing components, Warm/Cozy tokens and the modal pattern of the recipe editor.

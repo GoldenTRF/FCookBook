@@ -117,7 +117,7 @@ function EmptyRecipeList({ title, text }: { title: string; text: string }) {
         <BookOpen aria-hidden="true" className="size-6 text-icon" />
         <h2 className={groupStateTitleClass}>{title}</h2>
         <p className="text-sm text-muted-foreground">{text}</p>
-        <Button aria-haspopup="dialog" onClick={event => openCreateRecipe(event.currentTarget)} className={recipeStateButtonClass}>
+        <Button onClick={event => openCreateRecipe(event.currentTarget)} className={recipeStateButtonClass}>
             <Plus aria-hidden="true" className="size-4" />Добавить рецепт
         </Button>
     </GroupStateBlock>;

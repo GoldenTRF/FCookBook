@@ -2,10 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { useRef } from 'react';
-import type { ReactNode } from 'react';
 import { CreateRecipeProvider } from '../src/components/recipes/CreateRecipeProvider';
-import { createRecipeRequest } from '../src/components/recipes/create-recipe-navigation';
-import { useCreateRecipe } from '../src/hooks/useCreateRecipe';
 import { RecipeEditor } from '../src/components/recipes/RecipeEditor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecipesPage } from '../src/pages/recipes/RecipesPage';
@@ -31,27 +28,26 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
 
-// The create dialog belongs to the app shell (CreateRecipeProvider); `opener` renders inside it.
-function routes(opener?: ReactNode) {
-    return <CreateRecipeProvider>{opener}<Routes>
+// The pages render inside the app shell's CreateRecipeProvider.
+function routes() {
+    return <CreateRecipeProvider><Routes>
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/recipes/:id" element={<RecipesPage />} />
         <Route path="/recipes/:id/edit" element={<RecipesPage editor />} />
         <Route path="/my-recipes" element={<RecipesPage scope="mine" />} />
     </Routes></CreateRecipeProvider>;
 }
-// The create dialog over All Recipes, requested with the state the old create URLs redirect with (owner, 2026-12-10).
-const createEntry = { pathname: '/recipes', state: createRecipeRequest };
-function open(path: string | typeof createEntry = createEntry, auth = memberAuth()) {
+// Issue #195: creating moved to the wizard; this form only edits. The shared form behaviour is tested on the edit
+// dialog of a recipe whose fields are all empty, so it starts like the former create form but saves by id.
+const blankRecipe = () => makeRecipe({ title: '', description: '', categories: [], ingredients: [], links: [], groups: [] });
+function blankEditEntry() {
+    service.getRecipe.mockResolvedValue(blankRecipe());
+    return editPath;
+}
+function open(path: string = blankEditEntry(), auth = memberAuth()) {
     return renderWithAuth(routes(), auth, path);
 }
-// A control that opens the shared create dialog without naming a focus target, like any opener focused on open.
-function CreateOpener() {
-    const { openCreateRecipe } = useCreateRecipe();
-    return <button type="button" onClick={() => openCreateRecipe()}>Добавить рецепт</button>;
-}
 const editPath = `/recipes/${recipeId}/edit`;
-const createDialog = () => screen.findByRole('dialog', { name: 'Создать блюдо' });
 const editDialog = () => screen.findByRole('dialog', { name: 'Редактировать блюдо' });
 const titleInput = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
 const descriptionInput = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Описание' });
@@ -63,8 +59,8 @@ const nameInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox',
 const quantityInput = (row: number) => screen.getByRole<HTMLInputElement>('textbox', { name: `Количество ${row}` });
 const unitTrigger = (row: number) => screen.getByRole('button', { name: `Единица измерения ${row}` });
 const nameInputs = () => screen.queryAllByRole('textbox', { name: /^Название ингредиента \d+$/ });
-// The list behind the modal is aria-hidden, so it has no accessible name; query it by text.
-const listHeading = () => screen.getByText('Все рецепты', { selector: 'h1' });
+// The recipe page behind the modal is aria-hidden, so it has no accessible name; query its article element.
+const pageBehind = () => document.querySelector('article') as HTMLElement;
 const formBody = (dialog: HTMLElement) => dialog.querySelector('[data-slot="recipe-form-body"]');
 const urlInput = (position = '') => screen.getByRole<HTMLInputElement>('textbox', { name: `Ссылка на рецепт${position}` });
 const labelInput = (position = '') => screen.getByRole<HTMLInputElement>('textbox', { name: `Название ссылки${position}` });
@@ -76,7 +72,7 @@ const describedText = (element: Element) => (element.getAttribute('aria-describe
 const removesFocusOutline = (element: Element) => /(^|\s)outline-(none|hidden)(\s|$)/.test(element.className);
 // Issue #53: a successful create continues on My Recipes (owner, 2026-12-10), an edit on the recipe page (recipe-page
 // UI-009, UI-010); no dialog stays open and the success toast is shown.
-async function expectListWithToast(message: string, path = '/my-recipes') {
+async function expectListWithToast(message: string, path = `/recipes/${recipeId}`) {
     await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(path));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getAllByRole('status').some(element => element.textContent === message)).toBe(true);
@@ -113,7 +109,7 @@ async function tabToDescription(user: User) {
     await user.tab(); await user.tab(); await user.tab();
 }
 async function fillRequired(user: User) {
-    await createDialog();
+    await editDialog();
     await user.type(titleInput(), 'Паста с томатами');
     await chooseCategories(user, 'Суп');
     await fillRow(user, 1, 'Томаты', '2');
@@ -131,18 +127,15 @@ beforeEach(() => {
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.listRecipesByCreator.mockResolvedValue([makeMyRecipe()]);
-    service.createRecipe.mockResolvedValue(makeRecipe());
     service.updateRecipe.mockResolvedValue(makeRecipe());
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('create dish V2 container', () => {
-    it('UI-001 UI-003 renders the create form as a modal dialog over the recipe list', async () => {
+    it('UI-001 renders the form as a modal dialog with the responsive container classes', async () => {
         open();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         expect(dialog.getAttribute('aria-modal')).toBe('true');
-        expect(listHeading()).toBeTruthy();
-        expect(service.listRecipes).toHaveBeenCalled();
         const classes = dialog.className.split(/\s+/);
         for (const name of ['inset-0', 'sm:max-w-[720px]', 'sm:w-[min(720px,calc(var(--recipe-content-width,100vw)-2rem))]',
             'sm:max-h-[calc(100svh-2rem)]', 'sm:rounded-3xl', 'sm:border', 'lg:left-[calc(50%+8.5rem)]', 'bg-card']) expect(classes).toContain(name);
@@ -155,19 +148,6 @@ describe('create dish V2 container', () => {
         expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
         expect(await within(dialog).findByRole('button', { name: 'Сохранить' })).toBeTruthy();
     });
-    it('UI-004 describes the create dialog with the wide and compact subtitles and has no close button', async () => {
-        open();
-        const dialog = await createDialog();
-        const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
-        const wide = within(dialog).getByText('Сохраните любимый рецепт в семейной книге.');
-        const compact = within(dialog).getByText('Добавьте рецепт в вашу книгу.');
-        expect(description?.contains(wide)).toBe(true);
-        expect(description?.contains(compact)).toBe(true);
-        expect(wide.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'sm:inline']));
-        expect(compact.className.split(/\s+/)).toContain('sm:hidden');
-        expect(within(dialog).getByRole('heading', { name: 'Создать блюдо' }).className).toContain('font-serif');
-        expect(within(dialog).queryByRole('button', { name: /закрыть|close/i })).toBeNull();
-    });
     it('UI-004 shows the edit title with only a screen-reader description', async () => {
         open(editPath);
         const dialog = await editDialog();
@@ -178,20 +158,20 @@ describe('create dish V2 container', () => {
     });
     it('UI-005 keeps the header and action bar outside the scrolling form', async () => {
         open();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         const body = formBody(dialog);
         expect(body).not.toBeNull();
         expect(body?.contains(titleInput())).toBe(true);
         expect(body?.contains(within(dialog).getByRole('button', { name: 'Добавить ссылку' }))).toBe(true);
-        for (const outside of [within(dialog).getByRole('heading', { name: 'Создать блюдо' }),
-            within(dialog).getByRole('button', { name: 'Отмена' }), within(dialog).getByRole('button', { name: 'Создать' })]) {
+        for (const outside of [within(dialog).getByRole('heading', { name: 'Редактировать блюдо' }),
+            within(dialog).getByRole('button', { name: 'Отмена' }), within(dialog).getByRole('button', { name: 'Сохранить' })]) {
             expect(body?.contains(outside)).toBe(false);
         }
     });
     // ADR 0017 supersedes the UI-029 initial focus: the dialog container takes focus without a ring.
-    it('ADR 0017 UI-029 focuses the dialog container without a ring when the create form opens', async () => {
+    it('ADR 0017 UI-029 focuses the dialog container without a ring and tabs photo, then title', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await waitFor(() => expect(document.activeElement).toBe(dialog));
         expect(classList(dialog)).toContain('outline-none');
         await user.tab();
@@ -207,48 +187,33 @@ describe('create dish V2 container', () => {
         await user.tab();
         expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
     });
-    it('UI-029 traps focus inside the dialog when the title is disabled for a non-approved profile', async () => {
-        const user = userEvent.setup();
-        const auth = memberAuth({ profile: makeProfile({ status: 'pending' }) });
-        renderWithAuth(routes(<CreateOpener />), auth, '/recipes');
-        await user.click(screen.getByRole('button', { name: 'Добавить рецепт' }));
-        const dialog = await createDialog();
-        expect(titleInput().matches(':disabled')).toBe(true);
-        await waitFor(() => expect(document.activeElement).toBe(dialog));
-        for (const step of [() => user.tab(), () => user.tab({ shift: true }), () => user.tab({ shift: true })]) {
-            await step();
-            expect(document.activeElement).not.toBe(dialog);
-            expect(document.activeElement).not.toBe(titleInput());
-            expect(dialog.contains(document.activeElement)).toBe(true);
-        }
-    });
-    it('ADR 0017 UI-026 closes the create form with Escape while focus is on the dialog container, without saving', async () => {
+    it('ADR 0017 UI-026 closes the form with Escape while focus is on the dialog container, without saving', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await waitFor(() => expect(document.activeElement).toBe(dialog));
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`);
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     // Radix FocusScope loops only from the first or last tabbable; from the container focus stays on it.
     it('ADR 0017 UI-029 keeps focus on the dialog container on Shift+Tab from it', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await waitFor(() => expect(document.activeElement).toBe(dialog));
         await user.tab({ shift: true });
         expect(document.activeElement).toBe(dialog);
         await user.tab();
         expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
     });
-    it('UI-026 closes the create form with Escape back to the list without saving', async () => {
+    it('UI-026 closes the form with Escape back to the recipe page without saving', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.type(titleInput(), 'Черновик');
         await user.keyboard('{Escape}');
-        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}`));
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-026 cancels editing back to the original detail without saving', async () => {
         open(editPath); const user = userEvent.setup();
@@ -261,23 +226,15 @@ describe('create dish V2 container', () => {
     });
     it('UI-026 keeps the form open with its data when the scrim is pressed', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await user.type(titleInput(), 'Черновик');
-        fireEvent.pointerDown(listHeading());
-        fireEvent.click(listHeading());
+        fireEvent.pointerDown(pageBehind());
+        fireEvent.click(pageBehind());
         expect(dialog.isConnected).toBe(true);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(screen.getByTestId('location').textContent).toBe(editPath);
         expect(titleInput().value).toBe('Черновик');
     });
-    it('UI-026 returns focus to the control that opened the form', async () => {
-        const user = userEvent.setup();
-        renderWithAuth(routes(<CreateOpener />), memberAuth(), '/recipes');
-        const opener = screen.getByRole('button', { name: 'Добавить рецепт' });
-        await user.click(opener);
-        await createDialog();
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(document.activeElement).toBe(opener));
-    });    // recipe-page UI-009, UI-012 (review): when neither the preferred target nor the opener is still rendered on close,
+    // recipe-page UI-009, UI-012 (review): when neither the preferred target nor the opener is still rendered on close,
     // focus goes to the fallback (the recipe page h1) instead of the body.
     it('recipe-page UI-009 focuses the fallback when the return target and the opener are gone', async () => {
         // One route keeps the fallback h1 mounted across the navigation, as RecipesPage does.
@@ -318,21 +275,21 @@ describe('create dish V2 fields', () => {
         expect(formBody(dialog)?.firstElementChild?.className).toContain('gap-4');
     });
     it('UI-008 labels the required title with an asterisk, a placeholder and required state', async () => {
-        open(); const dialog = await createDialog();
+        open(); const dialog = await editDialog();
         const title = titleInput();
         expect(title.getAttribute('aria-required')).toBe('true');
         expect(title.placeholder).toBe('Например, паста с томатами');
         expect(within(dialog).getByText('Название блюда').closest('label')?.textContent).toContain('*');
     });
     it('UI-009 uses a multi-line description with its placeholder', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         const description = descriptionInput();
         expect(description.tagName).toBe('TEXTAREA');
         expect(description.placeholder).toBe('Расскажите о блюде и как его готовить');
         expect(description.getAttribute('aria-required')).toBeNull();
     });
     it('UI-007 UI-021 uses the V2 field look and action bar buttons', async () => {
-        open(); const dialog = await createDialog();
+        open(); const dialog = await editDialog();
         // Issue #55 (corrected): the description look sits on its frame; the textarea keeps the text size.
         for (const field of [titleInput(), descriptionFrame()]) {
             expect(field?.className).toContain('rounded-[5px]');
@@ -340,12 +297,12 @@ describe('create dish V2 fields', () => {
         }
         for (const field of [titleInput(), descriptionInput()]) expect(field.className).toContain('sm:text-sm');
         const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
-        const submit = within(dialog).getByRole('button', { name: 'Создать' });
+        const submit = within(dialog).getByRole('button', { name: 'Сохранить' });
         expect(cancel.getAttribute('data-variant')).toBe('ghost');
         expect(submit.getAttribute('data-variant')).toBe('default');
         expect(submit.getAttribute('type')).toBe('submit');
-        // create-dish-v2-v4 UI-052: «Создать» now sits in a right-hand pair with the globe button, in the same bar.
-        expect(cancel.parentElement).toBe(submit.parentElement?.parentElement);
+        // UI-021: «Отмена» and «Сохранить» share one row of the action bar.
+        expect(cancel.parentElement).toBe(submit.parentElement);
         expect(precedes(cancel, submit)).toBe(true);
     });
 });
@@ -390,7 +347,7 @@ function expectTriggerStates(trigger: Element) {
 
 describe('create dish V2 field states', () => {
     it('UI-032 title, description and link inputs use the field border tokens without a focus halo or outline', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         for (const field of [titleInput(), screen.getByRole('textbox', { name: 'Ссылка на рецепт' }),
             screen.getByRole('textbox', { name: 'Название ссылки' })]) expectTextFieldStates(field);
         expectDescriptionStates();
@@ -399,22 +356,22 @@ describe('create dish V2 field states', () => {
     });
     it('UI-032 UI-033 invalid fields keep the destructive border contract', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.type(quantityInput(1), '2');
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(titleInput().getAttribute('aria-invalid')).toBe('true'));
         expect(nameInput(1).getAttribute('aria-invalid')).toBe('true');
         expectTextFieldStates(titleInput());
         expectTextFieldStates(nameInput(1));
     });
     it('UI-033 ingredient name and quantity inputs follow the text field states', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         expectTextFieldStates(nameInput(1));
         expectTextFieldStates(quantityInput(1));
     });
     it('UI-034 category trigger uses token borders, a ring border on keyboard focus and the active border when open', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         expectTriggerStates(categoryTrigger());
         expect(classList(categoryTrigger())).toContain('hover:bg-background');
         await user.click(categoryTrigger());
@@ -423,7 +380,7 @@ describe('create dish V2 field states', () => {
     });
     it('UI-035 unit trigger follows UI-034 but keeps the card fill on hover', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         // The modal menu hides the rest of the dialog from the accessibility tree, so keep the element.
         const trigger = unitTrigger(1);
         expectTriggerStates(trigger);
@@ -436,7 +393,7 @@ describe('create dish V2 field states', () => {
     });
     it('issue #128 unit option: selected text is the primary green, the darker primary-hover green while hovered over the hover fill', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         unitTrigger(1).focus();
         await user.keyboard('{Enter}');
         const selected = await screen.findByRole('menuitemradio', { name: 'шт' });
@@ -459,7 +416,7 @@ describe('create dish V2 field states', () => {
 
 describe('create dish V2 categories', () => {
     it('UI-011 #78 UI-1 shows the Тип блюда trigger with the selected count and popup state', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         const trigger = categoryTrigger();
         expect(trigger.getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
         expect(trigger.textContent).toBe('Тип блюда0');
@@ -471,7 +428,7 @@ describe('create dish V2 categories', () => {
     });
     it('UI-012 lists categories in order and toggles them while the menu stays open', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.click(categoryTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         expect(within(listbox).getAllByRole('option').map(option => option.textContent)).toEqual(categories.map(category => category.name));
@@ -492,7 +449,7 @@ describe('create dish V2 categories', () => {
     });
     it('issue #128 selected option radio uses the primary fill with a primary-foreground dot', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.click(categoryTrigger());
         const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
         await user.click(within(listbox).getByRole('option', { name: 'Основное блюдо' }));
@@ -505,7 +462,7 @@ describe('create dish V2 categories', () => {
     });
     it('UI-012 supports arrows and Space, and Escape closes the menu back to the trigger', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         categoryTrigger().focus();
         await user.keyboard('{Enter}');
         const listbox = await screen.findByRole('listbox', { name: 'Типы блюд' });
@@ -518,13 +475,13 @@ describe('create dish V2 categories', () => {
         await user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Тип блюда, выбрано: 1' }));
-        expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(screen.getByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
     });
     it('UI-012 keeps loading and retry inside the menu', async () => {
         const pending = deferred<typeof categories>();
         service.listCategories.mockResolvedValue(categories);
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         // The list behind the form reads the categories for its filter on mount (issue #93); the menu's own read is next.
         await waitFor(() => expect(service.listCategories).toHaveBeenCalledTimes(1));
         service.listCategories.mockReturnValueOnce(pending.promise);
@@ -541,7 +498,7 @@ describe('create dish V2 categories', () => {
 
 describe('create dish V2 ingredients', () => {
     it('UI-013 UI-017 starts with the label, one empty row and the add button with a trailing plus', async () => {
-        open(); const dialog = await createDialog();
+        open(); const dialog = await editDialog();
         expect(within(dialog).getByText('Ингредиенты').textContent).toBe('Ингредиенты');
         expect(within(dialog).getByText('Ингредиенты').parentElement?.textContent).toBe('Ингредиенты *');
         expect(nameInputs()).toHaveLength(1);
@@ -554,7 +511,7 @@ describe('create dish V2 ingredients', () => {
         expect(add.textContent).toBe('Добавить ингредиент');
     });
     it('#111 styles "Добавить ссылку" like "Добавить ингредиент", with a trailing plus', async () => {
-        open(); const dialog = await createDialog();
+        open(); const dialog = await editDialog();
         const ingredient = within(dialog).getByRole('button', { name: 'Добавить ингредиент' });
         const link = within(dialog).getByRole('button', { name: 'Добавить ссылку' });
         expect(link.getAttribute('data-variant')).toBeNull();
@@ -566,7 +523,7 @@ describe('create dish V2 ingredients', () => {
     });
     it('#111 keeps the add-link gap as small as the add-ingredient gap, and pairs 16px apart (class contract)', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         const ingredient = within(dialog).getByRole('button', { name: 'Добавить ингредиент' });
         const link = within(dialog).getByRole('button', { name: 'Добавить ссылку' });
         expect(classList(ingredient.parentElement!)).toContain('gap-2');
@@ -581,7 +538,7 @@ describe('create dish V2 ingredients', () => {
         expect(classList(pairs[0].parentElement!)).toContain('gap-4');
     });
     it('#112 links the Markdown helper to the cheat sheet in a new tab, underlined in the helper colour', async () => {
-        open(); const dialog = await createDialog();
+        open(); const dialog = await editDialog();
         const guide = within(dialog).getByRole('link', { name: 'Поддерживается Markdown' });
         expect(guide.getAttribute('href')).toBe('https://www.markdownguide.org/cheat-sheet/');
         expect(guide.getAttribute('target')).toBe('_blank');
@@ -602,7 +559,7 @@ describe('create dish V2 ingredients', () => {
     });
     it('UI-014 names row controls by position and tabs name, quantity, unit, remove in order', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await fillRow(user, 1, 'Томаты', '2');
         await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
         expect(nameInput(1).placeholder).toBe('Название ингредиента');
@@ -616,18 +573,18 @@ describe('create dish V2 ingredients', () => {
     });
     it('UI-014 uses the compact name placeholder below 640px', async () => {
         stubViewport(false);
-        open(); await createDialog();
+        open(); await editDialog();
         expect(nameInput(1).placeholder).toBe('Название');
     });
     it('UI-014 resolves the compact placeholder breakpoint in rem like the CSS sm breakpoint (issue #161)', async () => {
         // At a 20px root font, sm (40rem) starts at 800px, so a 700px viewport is still compact.
         setRootFontSize(20); setViewport(700);
-        open(); await createDialog();
+        open(); await editDialog();
         expect(nameInput(1).placeholder).toBe('Название');
     });
     it('UI-015 offers the eight units in order, defaults to шт and keeps the chosen unit', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         expect(describedText(unitTrigger(1))).toEqual(['шт']);
         unitTrigger(1).focus();
         await user.keyboard('{Enter}');
@@ -660,15 +617,15 @@ describe('create dish V2 ingredients', () => {
     });
     it('UI-016 accepts a decimal comma and a decimal dot', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.type(titleInput(), 'Соус');
         await chooseCategories(user, 'Выпечка');
         await fillRow(user, 1, 'Масло', '0,5');
         await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
         await fillRow(user, 2, 'Соль', '0.5');
         await chooseUnit(user, 2, 'щип');
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({
             ingredients: [{ name: 'Масло', quantity: 0.5, unit: 'шт' }, { name: 'Соль', quantity: 0.5, unit: 'щип' }]
         })));
     });
@@ -681,12 +638,12 @@ describe('create dish V2 ingredients', () => {
         await fillRequired(user);
         await user.clear(quantityInput(1));
         if (quantity) await user.type(quantityInput(1), quantity);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         expect(await screen.findByText(message)).toBeTruthy();
         expect(quantityInput(1).getAttribute('aria-invalid')).toBe('true');
         expect(quantityInput(1).getAttribute('aria-describedby')).toBe(screen.getByText(message).id);
         expect(nameInput(1).getAttribute('aria-invalid')).toBe('false');
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-017 adds or focuses the trailing empty row and Enter adds instead of submitting', async () => {
         open(); const user = userEvent.setup();
@@ -706,7 +663,7 @@ describe('create dish V2 ingredients', () => {
         expect(nameInputs()).toHaveLength(3);
         expect(document.activeElement).toBe(nameInput(3));
         expect(unitTrigger(3).textContent).toBe('шт');
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-017 saves filled rows in screen order and ignores empty rows', async () => {
         open(); const user = userEvent.setup();
@@ -716,25 +673,25 @@ describe('create dish V2 ingredients', () => {
         await chooseUnit(user, 2, 'гр');
         await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
         await chooseUnit(user, 3, 'кг');
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith({
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, {
             title: 'Паста с томатами', description: '', category_ids: ['first-course'],
             ingredients: [{ name: 'Томаты', quantity: 2, unit: 'шт' }, { name: 'Соль', quantity: 1, unit: 'гр' }], links: [], group_ids: []
         }));
     });
     it('UI-017 shows the ingredients error and marks the entry row when only empty rows exist', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await user.type(titleInput(), 'Паста');
         await chooseCategories(user, 'Гарнир');
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         const message = await within(dialog).findByText('Добавьте хотя бы один ингредиент');
         expect(precedes(within(dialog).getByText('Ингредиенты'), message)).toBe(true);
         expect(precedes(message, nameInput(1))).toBe(true);
         expect(nameInput(1).getAttribute('aria-invalid')).toBe('true');
         expect(nameInput(1).getAttribute('aria-describedby')).toContain(message.id);
         expect(document.activeElement).toBe(nameInput(1));
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     // A typed name is cut at 30 characters (create-dish-v2-v3 UI-038), so the oversized-name message comes only from a
     // stored value (UI-039 test below). The focused name input also references its counter (UI-041).
@@ -745,7 +702,7 @@ describe('create dish V2 ingredients', () => {
         await user.click(add); await fillRow(user, 2, '  тОМАТЫ ', '1');
         await user.click(add); await fillRow(user, 3, 'Я'.repeat(31), '1');
         await user.click(add); await fillRow(user, 4, '', '3');
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         expect(await screen.findByText('Этот ингредиент уже добавлен.')).toBeTruthy();
         expect(nameInput(2).getAttribute('aria-invalid')).toBe('true');
         expect(describedIds(nameInput(2))).toContain(screen.getByText('Этот ингредиент уже добавлен.').id);
@@ -758,11 +715,11 @@ describe('create dish V2 ingredients', () => {
         expect(nameInput(1).getAttribute('aria-invalid')).toBe('false');
         expect(document.activeElement).toBe(nameInput(2));
         expect(document.body.textContent).not.toMatch(/байт/);
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-018 hides removal on a sole row and removes rows by keyboard with focus kept in the list', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         expect(screen.queryByRole('button', { name: /^Удалить ингредиент/ })).toBeNull();
         await fillRow(user, 1, 'Томаты', '2');
         await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
@@ -784,7 +741,7 @@ describe('create dish V2 ingredients', () => {
     // create-dish-v2-v6 (issue #81): jsdom has no layout, so the widths are checked as the class contract; the measured
     // widths of UI-075..UI-079 need a browser check.
     it('v6 UI-075 UI-076 keeps the unit trigger 66px with 12px padding below 640px and 98px with 16px from 640px', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         const classes = classList(unitTrigger(1));
         expect(classes).toEqual(expect.arrayContaining(['w-[66px]', 'px-3', 'sm:w-[98px]', 'sm:px-4', 'shrink-0', 'py-[11px]']));
         expect(classes).not.toContain('w-[65px]');
@@ -792,7 +749,7 @@ describe('create dish V2 ingredients', () => {
     });
     it('v6 UI-077 UI-078 lets the remove button narrow to 24px before the name drops below 122px, desktop unchanged', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await fillRow(user, 1, 'Томаты', '2');
         await user.click(screen.getByRole('button', { name: 'Добавить ингредиент' }));
         const remove = screen.getByRole('button', { name: 'Удалить ингредиент «Томаты»' });
@@ -819,12 +776,12 @@ describe('create dish V2 links', () => {
         expect(label.placeholder).toBe('Например, видео рецепта');
         expect(url.closest('[data-slot="recipe-link-pair"]')?.className).toContain('sm:grid-cols-2');
         expect(screen.queryByRole('button', { name: /Удалить ссылку/ })).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ links: [] })));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ links: [] })));
     });
     it('UI-020 adds pairs with focus on the URL and removes them down to one', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         const add = screen.getByRole('button', { name: 'Добавить ссылку' });
         await user.click(add);
         expect(screen.getAllByRole('textbox', { name: /^Ссылка на рецепт/ })).toHaveLength(1);
@@ -856,7 +813,7 @@ describe('create dish V2 links', () => {
         await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт 2' }), 'javascript:alert(1)');
         await user.click(add);
         await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт 3' }), 'http://example.test/second');
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         // Pair 2 already shows the blur message (UI-046); submit adds the empty URL of pair 1, which has a label.
         const urlErrors = await screen.findAllByText(urlMessage);
         expect(urlErrors).toHaveLength(2);
@@ -864,13 +821,13 @@ describe('create dish V2 links', () => {
         expect(screen.getByRole('textbox', { name: 'Ссылка на рецепт 2' }).getAttribute('aria-invalid')).toBe('true');
         expect(screen.getByRole('textbox', { name: 'Ссылка на рецепт 3' }).getAttribute('aria-invalid')).toBe('false');
         expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Ссылка на рецепт 1' }));
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
         await user.type(screen.getByRole('textbox', { name: 'Ссылка на рецепт 1' }), 'https://example.test/first');
         expect(screen.queryAllByText(urlMessage)).toHaveLength(1);
         await user.click(screen.getByRole('button', { name: 'Удалить ссылку 2' }));
         await user.clear(screen.getByRole('textbox', { name: 'Название ссылки 2' }));
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ links: [
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ links: [
             { url: 'https://example.test/first', label: 'Только название' }, { url: 'http://example.test/second', label: '' }
         ] })));
     });
@@ -879,8 +836,8 @@ describe('create dish V2 links', () => {
 describe('create dish V2 validation and saving', () => {
     it('UI-022 shows each message at its field without a banner and focuses the title', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const dialog = await editDialog();
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         const title = await within(dialog).findByText('Введите название блюда');
         const category = within(dialog).getByText('Выберите хотя бы один тип блюда.');
         expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
@@ -893,12 +850,12 @@ describe('create dish V2 validation and saving', () => {
         expect(within(dialog).queryByRole('alert')).toBeNull();
         expect(dialog.textContent).not.toContain('Проверьте заполнение полей рецепта.');
         expect(document.activeElement).toBe(titleInput());
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-022 clears only the changed field error until the next submit', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        const dialog = await editDialog();
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await within(dialog).findByText('Введите название блюда');
         await user.type(titleInput(), 'П');
         expect(within(dialog).queryByText('Введите название блюда')).toBeNull();
@@ -907,7 +864,7 @@ describe('create dish V2 validation and saving', () => {
         await chooseCategories(user, 'Десерт');
         expect(within(dialog).queryByText('Выберите хотя бы один тип блюда.')).toBeNull();
         expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await waitFor(() => expect(document.activeElement).toBe(nameInput(1)));
     });
     // Typing cannot exceed the limits any more (create-dish-v2-v3 UI-038); over-limit values come from storage (UI-039).
@@ -949,11 +906,11 @@ describe('create dish V2 validation and saving', () => {
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-023 shows a safe save error in the action bar, keeps the data and saves on retry', async () => {
-        service.createRecipe.mockRejectedValueOnce(new Error('private SQL 42501'));
+        service.updateRecipe.mockRejectedValueOnce(new Error('private SQL 42501'));
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         const alert = await within(dialog).findByRole('alert');
         expect(alert.textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
         expect(document.body.textContent).not.toContain('private SQL');
@@ -965,9 +922,9 @@ describe('create dish V2 validation and saving', () => {
         expect(titleInput().value).toBe('Паста с томатами');
         expect(nameInput(1).value).toBe('Томаты');
         expect(titleInput().matches(':disabled')).toBe(false);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await expectListWithToast('Успешно создано');
-        expect(service.createRecipe).toHaveBeenCalledTimes(2);
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await expectListWithToast('Успешно сохранено');
+        expect(service.updateRecipe).toHaveBeenCalledTimes(2);
     });
     it('UI-023 explains a stale ingredient on edit and saves the corrected draft', async () => {
         service.updateRecipe.mockRejectedValueOnce({ code: '23503', message: 'private stale reference' });
@@ -1000,18 +957,18 @@ describe('create dish V2 validation and saving', () => {
     });
     it('UI-024 disables the form while saving, ignores repeated saves and Escape', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
+        service.updateRecipe.mockReturnValueOnce(pending.promise);
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         const saving = await within(dialog).findByRole('button', { name: 'Сохранение…' });
         expect(saving.getAttribute('data-variant')).toBe('default');
         expect((saving as HTMLButtonElement).disabled).toBe(false);
         expect(within(dialog).getByRole('status').textContent).toBe('Сохранение…');
         await user.click(saving);
         fireEvent.submit(saving.closest('form') as HTMLFormElement);
-        expect(service.createRecipe).toHaveBeenCalledTimes(1);
+        expect(service.updateRecipe).toHaveBeenCalledTimes(1);
         for (const control of [titleInput(), descriptionInput(), categoryTrigger(), nameInput(1), quantityInput(1), unitTrigger(1),
             within(dialog).getByRole('button', { name: 'Добавить ингредиент' }), within(dialog).getByRole('button', { name: 'Добавить ссылку' }),
             within(dialog).getByRole('textbox', { name: 'Ссылка на рецепт' }), within(dialog).getByRole('button', { name: 'Отмена' })]) {
@@ -1019,54 +976,41 @@ describe('create dish V2 validation and saving', () => {
         }
         await user.keyboard('{Escape}');
         expect(dialog.isConnected).toBe(true);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(screen.getByTestId('location').textContent).toBe(editPath);
         await act(async () => pending.resolve(makeRecipe()));
-        await expectListWithToast('Успешно создано');
+        await expectListWithToast('Успешно сохранено');
     });
-    it('UI-025 refreshes the list when a pending save completes after leaving the form, without navigating', async () => {
+    it('UI-025 stores a pending save that completes after leaving the form, without navigating', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
+        service.updateRecipe.mockReturnValueOnce(pending.promise);
         const user = userEvent.setup();
-        renderWithAuth(<><Link to="/recipes">К списку</Link>{routes()}</>, memberAuth(), createEntry);
+        renderWithAuth(<><Link to="/recipes">К списку</Link>{routes()}</>, memberAuth(), blankEditEntry());
         await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await screen.findByRole('button', { name: 'Сохранение…' });
         fireEvent.click(screen.getByText('К списку'));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(service.listRecipes).toHaveBeenCalledTimes(1);
+        // The list shown after leaving re-reads once when the stored save completes (onPersisted).
+        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
+        const listReads = service.listRecipes.mock.calls.length;
         await act(async () => pending.resolve(makeRecipe()));
-        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(service.listRecipes).toHaveBeenCalledTimes(listReads + 1));
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
         expect(screen.queryByRole('dialog')).toBeNull();
     });
-    // Owner, 2026-12-10: a create continues on My Recipes, which reads the new recipe once; All Recipes is not re-read.
-    it('UI-025 #53 returns to the refreshed list with the success toast instead of the detail', async () => {
-        const saved = makeMyRecipe({ id: 'saved-recipe', title: 'Паста с томатами' });
-        service.listRecipesByCreator.mockResolvedValue([saved]);
-        service.createRecipe.mockResolvedValue(saved);
-        service.getRecipe.mockResolvedValue(saved);
+    it('UI-025 #53 treats a stored recipe whose re-read failed as saved, without a second save', async () => {
+        service.updateRecipe.mockRejectedValue(new RecipeSavedReadError(recipeId, new Error('private reload')));
         open(); const user = userEvent.setup();
         await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await expectListWithToast('Успешно создано');
-        const list = screen.getByText('Мои рецепты', { selector: 'h1' }).parentElement as HTMLElement;
-        expect(await within(list).findByText('Паста с томатами', { selector: 'a *' })).toBeTruthy();
-        expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1);
-        expect(service.listRecipes).toHaveBeenCalledTimes(1);
-    });
-    it('UI-025 #53 treats a stored recipe whose re-read failed as created, without a second create', async () => {
-        service.createRecipe.mockRejectedValue(new RecipeSavedReadError(recipeId, new Error('private reload')));
-        open(); const user = userEvent.setup();
-        await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await expectListWithToast('Успешно создано');
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await expectListWithToast('Успешно сохранено');
         expect(document.body.textContent).not.toContain('private reload');
-        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1));
-        expect(service.createRecipe).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(service.getRecipe).toHaveBeenCalledTimes(2));
+        expect(service.updateRecipe).toHaveBeenCalledTimes(1);
     });
-    it('UI-029 creates a complete recipe with the keyboard only', async () => {
+    it('UI-029 fills and saves a complete recipe with the keyboard only', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         // ADR 0017: the form opens on the dialog container; the photo field comes before the title.
         await waitFor(() => expect(document.activeElement).toBe(dialog));
         await user.tab(); await user.tab();
@@ -1087,8 +1031,8 @@ describe('create dish V2 validation and saving', () => {
         await user.tab(); await user.keyboard('Вода');
         await user.tab(); await user.keyboard('1,5{Enter}');
         expect(document.activeElement).toBe(nameInput(2));
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith({
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, {
             title: 'Суп', description: 'Горячий', category_ids: ['drink'],
             ingredients: [{ name: 'Вода', quantity: 1.5, unit: 'шт' }], links: [], group_ids: []
         }));
@@ -1145,13 +1089,14 @@ describe('create dish V2 edit mode', () => {
         expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeTruthy();
         expect(service.updateRecipe).not.toHaveBeenCalled();
     });
-    it('does not retain another account draft after the current account changes', async () => {
-        const { rerenderAuth } = open(); const user = userEvent.setup();
-        await fillRequired(user);
-        rerenderAuth(memberAuth({ profile: makeProfile({ id: 'other' }) }));
-        await waitFor(() => expect(titleInput().value).toBe(''));
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        expect(service.createRecipe).not.toHaveBeenCalled();
+    it('UI-051 UI-064 keeps the edit action bar as «Отмена» + «Сохранить» without the globe or a trash icon', async () => {
+        open(editPath);
+        const dialog = await editDialog();
+        const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
+        expect(cancel.textContent).toBe('Отмена');
+        expect(cancel.querySelector('svg')).toBeNull();
+        expect(within(dialog).queryByRole('button', { name: 'Создать и опубликовать' })).toBeNull();
+        expect(within(dialog).getByRole('button', { name: 'Сохранить' })).toBeTruthy();
     });
 });
 
@@ -1252,7 +1197,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     it.each([['390px', false], ['1280px', true]])('UI-038 cuts typed and pasted text at the static limits at %s', async (_width, wide) => {
         stubViewport(wide);
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.type(titleInput(), 'Я'.repeat(51));
         expect(titleInput().value).toBe('Я'.repeat(50));
         await user.click(nameInput(1));
@@ -1291,7 +1236,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     });
     it('UI-040 shows the title, description and link label counters only while focused and links them', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await user.click(titleInput());
         const titleCounter = within(dialog).getByText('0 / 50 символов');
         expect(titleCounter.parentElement?.contains(within(dialog).getByText('Название блюда'))).toBe(true);
@@ -1330,7 +1275,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         ['link label', () => labelInput()],
     ])('issue #54 UI-040 UI-041 keeps the dialog from taking focus when the %s field loses focus', async (_field, field) => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await user.click(field());
         expect(document.activeElement).toBe(field());
         expect(shownCounters(dialog)).toHaveLength(1);
@@ -1346,7 +1291,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     });
     it('UI-041 shows the focused ingredient name counter in the Ингредиенты label row', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await fillRow(user, 1, 'Мука', '1');
         await user.click(within(dialog).getByRole('button', { name: 'Добавить ингредиент' }));
         await fillRow(user, 2, 'Томаты', '2');
@@ -1365,7 +1310,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(nameInput(2).getAttribute('aria-describedby')).toBeNull();
     });
     it('UI-042 makes the description vertically resizable from a 118px minimum (class contract)', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         const classes = classList(descriptionInput());
         expect(classes).toEqual(expect.arrayContaining(['resize-y', 'h-[118px]', 'min-h-[118px]', 'w-full']));
         expect(classes).not.toContain('resize-none');
@@ -1393,7 +1338,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     });
     it('UI-044 keeps title, ingredient name, link label and URL single-line with an ellipsis until focused (class contract)', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         for (const field of [titleInput(), nameInput(1), labelInput(), urlInput()]) {
             expect(field.tagName).toBe('INPUT');
             expect(classList(field)).toEqual(expect.arrayContaining(['h-11', 'truncate', 'focus:text-clip']));
@@ -1404,13 +1349,13 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     it.each([['a', ''], ['-', ''], [' ', ''], ['1,5,', '1,5'], ['1.5.', '1.5'], ['1,5.', '1,5'], ['123456', '12345']])(
         'UI-045 typing "%s" into an empty quantity gives "%s"', async (typed, expected) => {
             open(); const user = userEvent.setup();
-            await createDialog();
+            await editDialog();
             await user.type(quantityInput(1), typed);
             expect(quantityInput(1).value).toBe(expected);
         });
     it('UI-045 filters pasted quantity text, cuts it to 5 characters and keeps the input attributes', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         expect(quantityInput(1).getAttribute('maxlength')).toBe('5');
         expect(quantityInput(1).getAttribute('inputmode')).toBe('decimal');
         await user.click(quantityInput(1));
@@ -1426,7 +1371,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     });
     it('UI-045 leaves the value and caret unchanged when a rejected character is typed inside the value', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await user.type(quantityInput(1), '15');
         await user.keyboard('{ArrowLeft}');
         await user.keyboard('a');
@@ -1467,7 +1412,7 @@ describe('create dish V2 v3 limits, counters and field types', () => {
     });
     it('UI-046 validates a non-empty link URL on blur without moving focus and ignores an empty one', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await user.click(urlInput());
         await user.tab();
         expect(within(dialog).queryByText(urlMessage)).toBeNull();
@@ -1480,11 +1425,11 @@ describe('create dish V2 v3 limits, counters and field types', () => {
         expect(describedIds(urlInput())).toContain(message.id);
         expect(precedes(urlInput(), message)).toBe(true);
         expect(document.activeElement).toBe(labelInput());
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     it('UI-046 re-checks the URL on every change while the message is shown and clears it on the first valid value', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await user.type(urlInput(), 'ftp://x');
         await user.tab();
         expect(within(dialog).getByText(urlMessage)).toBeTruthy();
@@ -1524,7 +1469,7 @@ function frameLooksDisabled() {
 describe('issue #55 Markdown controls', () => {
     it('M-01 M-11 starts on the Текст tab and keeps the text when switching to Просмотр and back', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         expect(screen.getByRole('tablist').contains(textTab())).toBe(true);
         expect(textTab().getAttribute('aria-selected')).toBe('true');
         expect(previewTab().getAttribute('aria-selected')).toBe('false');
@@ -1543,7 +1488,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-02 previews the current description with the detail Markdown renderer inside a scrolling panel', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '### Шаги\n**Жирный** [сайт](javascript:alert(1)) и [ссылка](https://example.test)');
         await user.click(previewTab());
         const panel = screen.getByRole('tabpanel');
@@ -1559,7 +1504,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it.each([['empty', ''], ['whitespace-only', '  \n  ']])('M-02 shows a muted placeholder for an %s description', async (_name, text) => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         if (text) await typeDescription(user, text);
         await user.click(previewTab());
         const empty = within(screen.getByRole('tabpanel')).getByText('Нечего показывать');
@@ -1568,7 +1513,7 @@ describe('issue #55 Markdown controls', () => {
     // Review item U1: the textarea unmounts while focused; its counter must not stay on the preview (UI-040).
     it('M-01 UI-040 hides the description counter when Просмотр is clicked from the focused textarea', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await typeDescription(user, 'Соль');
         expect(within(dialog).getByText('4 / 1000 символов')).toBeTruthy();
         await user.click(previewTab());
@@ -1582,7 +1527,7 @@ describe('issue #55 Markdown controls', () => {
         // itself inside its mousedown handler, so the textarea still blurs before it is removed. fireEvent (inside act)
         // dispatches mousedown without user-event's own focus step, so this guards that order.
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await typeDescription(user, 'Соль');
         expect(document.activeElement).toBe(descriptionInput());
         expect(within(dialog).getByText('4 / 1000 символов')).toBeTruthy();
@@ -1593,7 +1538,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-03 M-11 shows the labelled formatting toolbar in order only on the Текст tab', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         const toolbar = formatToolbar();
         expect(toolbar?.getAttribute('aria-controls')).toBe(descriptionInput().id);
         const buttons = within(toolbar as HTMLElement).getAllByRole('button');
@@ -1615,7 +1560,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-04 M-05 formats the selection like typing: value, selection, focus and counter', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'Паста с томатами');
         descriptionInput().setSelectionRange(6, 16);
         await user.click(formatButton('Жирный'));
@@ -1660,7 +1605,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-05 leaves a full description unchanged when an action would exceed the limit', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'д'.repeat(1000));
         descriptionInput().setSelectionRange(10, 20);
         await user.click(formatButton('Курсив'));
@@ -1670,7 +1615,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-06 toolbar buttons keep the textarea focus and selection on pointer down', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'мука');
         descriptionInput().setSelectionRange(0, 4);
         for (const name of formatButtonNames) expect(fireEvent.mouseDown(formatButton(name))).toBe(false);
@@ -1679,7 +1624,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-06 a keyboard user reaches the toolbar and formats the last textarea selection', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'Мука\nСоль');
         descriptionInput().setSelectionRange(0, 9);
         await user.tab({ shift: true });
@@ -1696,7 +1641,7 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-11 corrected UI-029 tab order: photo, title, Текст tab, toolbar, textarea, groups (recipe-groups UI-065), category', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await waitFor(() => expect(document.activeElement).toBe(dialog));
         await user.tab(); expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Выбрать фото' }));
         await user.tab(); expect(document.activeElement).toBe(titleInput());
@@ -1730,23 +1675,23 @@ describe('issue #55 Markdown controls', () => {
     });
     it('M-08 disables the tabs and toolbar buttons while saving', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
+        service.updateRecipe.mockReturnValueOnce(pending.promise);
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await within(dialog).findByRole('button', { name: 'Сохранение…' });
         for (const control of [textTab(), previewTab(), ...formatButtonNames.map(formatButton)]) expect(control.matches(':disabled')).toBe(true);
         await act(async () => pending.resolve(makeRecipe()));
-        await expectListWithToast('Успешно создано');
+        await expectListWithToast('Успешно сохранено');
     });
     // M-13: jsdom computes no Tailwind styles, so the frame's `has-[…]:opacity-50` selectors are evaluated against the
     // real DOM with Element.matches: the frame dims exactly when one of them matches (Tailwind writes `_` for spaces).
     it('M-13 M-09 dims the frame for a disabled textarea but not for disabled task checkboxes in the preview', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
+        service.updateRecipe.mockReturnValueOnce(pending.promise);
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await fillRequired(user);
         await typeDescription(user, '- [ ] мука\n- [x] соль');
         await user.click(previewTab());
@@ -1754,34 +1699,34 @@ describe('issue #55 Markdown controls', () => {
         expect(frameLooksDisabled()).toBe(false);
         await user.click(textTab());
         expect(frameLooksDisabled()).toBe(false);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await within(dialog).findByRole('button', { name: 'Сохранение…' });
         expect(descriptionInput().matches(':disabled')).toBe(true);
         expect(frameLooksDisabled()).toBe(true);
         await act(async () => pending.resolve(makeRecipe()));
-        await expectListWithToast('Успешно создано');
+        await expectListWithToast('Успешно сохранено');
     });
     it('M-13 M-08 dims the frame while saving with Просмотр open, where the textarea is not rendered', async () => {
         const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
+        service.updateRecipe.mockReturnValueOnce(pending.promise);
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await fillRequired(user);
         await typeDescription(user, '- [ ] мука');
         await user.click(previewTab());
         expect(frameLooksDisabled()).toBe(false);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         await within(dialog).findByRole('button', { name: 'Сохранение…' });
         expect(previewTab().getAttribute('aria-selected')).toBe('true');
         expect(screen.queryByRole('textbox', { name: 'Описание' })).toBeNull();
         expect(frameLooksDisabled()).toBe(true);
         await act(async () => pending.resolve(makeRecipe()));
-        await expectListWithToast('Успешно создано');
+        await expectListWithToast('Успешно сохранено');
     });
     it('M-15 keeps the preview task checkboxes disabled and stores no ticks', async () => {
         localStorage.clear();
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '- [ ] мука\n- [x] соль');
         await user.click(previewTab());
         const checkboxes = within(screen.getByRole('tabpanel')).getAllByRole<HTMLInputElement>('checkbox');
@@ -1789,7 +1734,7 @@ describe('issue #55 Markdown controls', () => {
         expect(localStorage.length).toBe(0);
     });
     it('M-09 M-10 frames tabs, toolbar and textarea in one field and scrolls the toolbar on narrow screens (class contract)', async () => {
-        open(); await createDialog();
+        open(); await editDialog();
         const frame = descriptionFrame() as HTMLElement;
         expect(frame.contains(formatToolbar())).toBe(true);
         expect(frame.contains(descriptionInput())).toBe(true);
@@ -1836,7 +1781,7 @@ describe('issue #55 M-12 native undo for toolbar edits', () => {
     it('M-12 M-04 applies a toolbar result as one insertText over the smallest changed range', async () => {
         const { execCommand, calls } = stubExecCommand('apply');
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'Паста с томатами');
         descriptionInput().setSelectionRange(6, 16);
         await user.click(formatButton('Жирный'));
@@ -1850,7 +1795,7 @@ describe('issue #55 M-12 native undo for toolbar edits', () => {
     it('M-12 removes text with the delete command when the change is a pure deletion', async () => {
         const { calls } = stubExecCommand('apply');
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '- соль');
         await user.click(formatButton('Маркированный список'));
         expect(calls).toEqual([{ command: 'delete', value: '', range: [0, 2] }]);
@@ -1878,7 +1823,7 @@ describe('issue #55 M-12 native undo for toolbar edits', () => {
     it.each(['refuse', 'throw'] as const)('M-12 falls back to the controlled value when execCommand does not apply (%s)', async outcome => {
         const { execCommand } = stubExecCommand(outcome);
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'Паста с томатами');
         descriptionInput().setSelectionRange(6, 16);
         await user.click(formatButton('Жирный'));
@@ -1912,7 +1857,7 @@ describe('issue #55 M-12 native undo for toolbar edits', () => {
     it('M-12 M-05 does not call execCommand for an action blocked by the limit', async () => {
         const { execCommand } = stubExecCommand('apply');
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, 'д'.repeat(1000));
         descriptionInput().setSelectionRange(10, 20);
         await user.click(formatButton('Курсив'));
@@ -1929,7 +1874,7 @@ describe('issue #55 M-14 Enter continues lists', () => {
 
     it('M-14 M-05 continues a list item, then leaves the list on the empty item, through the typing path', async () => {
         open(); const user = userEvent.setup();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         await typeDescription(user, '- мука');
         await user.keyboard('{Enter}');
         expect(descriptionInput().value).toBe('- мука\n- ');
@@ -1943,7 +1888,7 @@ describe('issue #55 M-14 Enter continues lists', () => {
     });
     it('M-14 continues a numbered item in the middle of the text and moves the rest of the line', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '1. мука соль\nШаги');
         descriptionInput().setSelectionRange(7, 7);
         await user.keyboard('{Enter}');
@@ -1952,7 +1897,7 @@ describe('issue #55 M-14 Enter continues lists', () => {
     });
     it('M-14 keeps the default newline for Shift+Enter and outside lists', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '- мука');
         await user.keyboard('{Shift>}{Enter}{/Shift}');
         expect(descriptionInput().value).toBe('- мука\n');
@@ -1961,14 +1906,14 @@ describe('issue #55 M-14 Enter continues lists', () => {
     });
     it.each([['Control', { ctrlKey: true }], ['Alt', { altKey: true }], ['Meta', { metaKey: true }]])('M-14 does not continue the list for %s+Enter', async (_name, init) => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '- мука');
         expect(fireEvent.keyDown(descriptionInput(), { key: 'Enter', ...init })).toBe(true);
         expect(descriptionInput().value).toBe('- мука');
     });
     it.each([['isComposing', { isComposing: true }], ['keyCode 229', { keyCode: 229 }]])('M-14 does not intercept Enter during IME composition (%s)', async (_name, init) => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '- мука');
         expect(fireEvent.keyDown(descriptionInput(), { key: 'Enter', ...init })).toBe(true);
         expect(descriptionInput().value).toBe('- мука');
@@ -1976,7 +1921,7 @@ describe('issue #55 M-14 Enter continues lists', () => {
     it('M-14 M-12 applies the new item and the marker removal as native edits', async () => {
         const { calls } = stubExecCommand('apply');
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await typeDescription(user, '- [x] мука');
         await user.keyboard('{Enter}');
         expect(descriptionInput().value).toBe('- [x] мука\n- [ ] ');
@@ -2014,9 +1959,9 @@ describe('recipe photo field', () => {
     });
     afterEach(() => { Reflect.deleteProperty(URL, 'createObjectURL'); Reflect.deleteProperty(URL, 'revokeObjectURL'); });
 
-    it('offers to choose a photo with the accepted image types and no preview on create', async () => {
+    it('offers to choose a photo with the accepted image types and no preview without a stored photo', async () => {
         open();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         expect(within(dialog).getByText('Фото')).toBeTruthy();
         expect(within(dialog).getByRole('button', { name: 'Выбрать фото' })).toBeTruthy();
         expect(within(dialog).queryByRole('button', { name: 'Удалить фото' })).toBeNull();
@@ -2026,7 +1971,7 @@ describe('recipe photo field', () => {
     // Owner, 2026-12-10: the photo field opens the form, before the title, and its content is centered.
     it('ADR 0017 places the centered photo field first, before the title, with the initial focus on the dialog container', async () => {
         open();
-        const dialog = await createDialog();
+        const dialog = await editDialog();
         const field = within(dialog).getByRole('group', { name: 'Фото' });
         expect(precedes(field, titleInput())).toBe(true);
         // The preview, the buttons and the error share one centered column; the "Фото" heading stays aligned with the other labels.
@@ -2034,7 +1979,7 @@ describe('recipe photo field', () => {
         expect(column && field.contains(column)).toBe(true);
         await waitFor(() => expect(document.activeElement).toBe(dialog));
     });
-    it('previews a chosen file and creates the recipe with a replace change', async () => {
+    it('previews a chosen file and saves the recipe with a replace change', async () => {
         open(); const user = userEvent.setup();
         await fillRequired(user);
         const file = photoFile();
@@ -2042,12 +1987,12 @@ describe('recipe photo field', () => {
         expect(preview()?.getAttribute('src')).toBe('blob:preview-1');
         expect(screen.getByRole('button', { name: 'Заменить фото' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Удалить фото' })).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Паста с томатами' }), { kind: 'replace', file }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({ title: 'Паста с томатами' }), { kind: 'replace', file }));
     });
     it('revokes the previous preview when another file is chosen and on close', async () => {
         open(); const user = userEvent.setup();
-        await createDialog();
+        await editDialog();
         await choosePhoto(user, photoFile('first.jpg'));
         await choosePhoto(user, photoFile('second.jpg'));
         expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:preview-1');
@@ -2056,7 +2001,7 @@ describe('recipe photo field', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(revokeUrl).toHaveBeenLastCalledWith('blob:preview-2');
     });
-    it('clears a chosen file with "Удалить фото" and creates without a photo change', async () => {
+    it('clears a chosen file with "Удалить фото" and saves without a photo change', async () => {
         open(); const user = userEvent.setup();
         await fillRequired(user);
         await choosePhoto(user, photoFile());
@@ -2064,9 +2009,9 @@ describe('recipe photo field', () => {
         expect(preview()).toBeNull();
         expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:preview-1');
         expect(screen.getByRole('button', { name: 'Выбрать фото' })).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
-        expect(service.createRecipe.mock.calls[0]).toHaveLength(1);
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
+        expect(service.updateRecipe.mock.calls[0]).toHaveLength(2);
     });
     it('shows the stored thumbnail on edit and keeps it by default', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ ...storedPaths, thumb_url: storedUrl }));
@@ -2100,33 +2045,20 @@ describe('recipe photo field', () => {
         await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledExactlyOnceWith(recipeId, expect.objectContaining({ title: 'Пирог' }), { kind: 'remove' }));
     });
     it('shows a rejected photo next to the field and keeps the form open with its input', async () => {
-        service.createRecipe.mockRejectedValue(new RecipeImageValidationError('type'));
+        service.updateRecipe.mockRejectedValue(new RecipeImageValidationError('type'));
         open(); const user = userEvent.setup();
         await fillRequired(user);
         await choosePhoto(user, photoFile());
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить' }));
         const message = await screen.findByText('Выберите фото в формате JPEG, PNG или WebP.');
         const chooser = screen.getByRole('button', { name: 'Заменить фото' });
         expect(chooser.getAttribute('aria-describedby')).toBe(message.id);
-        expect(screen.getByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(screen.getByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
         expect(titleInput().value).toBe('Паста с томатами');
         expect(titleInput().disabled).toBe(false);
-        expect(screen.getByRole('button', { name: 'Создать' }).getAttribute('aria-disabled')).toBeNull();
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        expect(screen.getByRole('button', { name: 'Сохранить' }).getAttribute('aria-disabled')).toBeNull();
+        expect(screen.getByTestId('location').textContent).toBe(editPath);
         expect(screen.queryByRole('alert')?.textContent ?? '').not.toContain('Не удалось сохранить рецепт');
-    });
-    it('closes a created recipe whose photo failed and tells that the photo was not saved', async () => {
-        service.createRecipe.mockRejectedValue(new MockRecipePhotoSaveError(recipeId, new Error('private storage')));
-        open(); const user = userEvent.setup();
-        await fillRequired(user);
-        await choosePhoto(user, photoFile());
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await expectListWithToast('Рецепт сохранён, но фото не загружено');
-        expectInfoToast('Рецепт сохранён, но фото не загружено');
-        expect(document.body.textContent).not.toContain('Успешно создано');
-        expect(document.body.textContent).not.toContain('private storage');
-        await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(1));
-        expect(service.createRecipe).toHaveBeenCalledTimes(1);
     });
     it('returns an edited recipe whose photo failed to its page with the photo notice', async () => {
         service.updateRecipe.mockRejectedValue(new MockRecipePhotoSaveError(recipeId, new Error('private storage')));
@@ -2137,186 +2069,5 @@ describe('recipe photo field', () => {
         await expectListWithToast('Рецепт сохранён, но фото не загружено', `/recipes/${recipeId}`);
         expectInfoToast('Рецепт сохранён, но фото не загружено');
         await waitFor(() => expect(service.getRecipe).toHaveBeenCalledTimes(2));
-    });
-});
-
-// Specs: docs/ui-specs/create-dish-v2-v4.md (UI-051..UI-063, «Создать и опубликовать») and create-dish-v2-v5.md
-// (UI-064..UI-074, the trash button replacing «Отмена» in create mode), both frozen, issue #75. jsdom has no layout,
-// :hover, :active or computed theme, so geometry and state colours are asserted as class contracts; pixels, the 320px
-// row (UI-073) and dark theme need a browser check.
-describe('create dish V2 v4 v5 create action bar', () => {
-    const publishName = 'Создать и опубликовать';
-    const publishButton = () => screen.getByRole<HTMLButtonElement>('button', { name: publishName });
-    const trashButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Отмена' });
-    const submitButton = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Создать|Сохранение…)$/ });
-    const svgClasses = (button: Element) => button.querySelector('svg')?.getAttribute('class')?.split(/\s+/) ?? [];
-    const iconOf = (button: Element) => svgClasses(button).find(name => name.startsWith('lucide-') && name !== 'lucide-icon');
-    const publishedFlag = (call: unknown[]) => (call[2] as { publish?: boolean } | undefined)?.publish ?? false;
-
-    it('UI-051 UI-053 UI-057 UI-064 UI-066 UI-070 shows the icon-only globe and trash buttons in the create dialog', async () => {
-        open();
-        const dialog = await createDialog();
-        const globe = publishButton();
-        expect(globe.getAttribute('title')).toBe(publishName);
-        expect(globe.textContent).toBe('');
-        expect(globe.querySelectorAll('svg')).toHaveLength(1);
-        expect(iconOf(globe)).toBe('lucide-globe');
-        expect(globe.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        const trash = trashButton();
-        expect(trash.getAttribute('title')).toBe('Отмена');
-        expect(trash.getAttribute('type')).toBe('button');
-        expect(trash.textContent).toBe('');
-        expect(trash.querySelectorAll('svg')).toHaveLength(1);
-        expect(svgClasses(trash)).toContain('lucide-trash-2');
-        expect(trash.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        for (const button of [globe, trash]) {
-            expect(button.getAttribute('data-size')).toBe('icon');
-            expect(classList(button)).toEqual(expect.arrayContaining(['size-11', 'rounded-(--radius-control)']));
-            expect(classList(button)).toContain('[&_svg]:size-5');
-        }
-        expect(within(dialog).queryByText('Отмена')).toBeNull();
-    });
-    it('UI-051 UI-064 keeps the edit action bar as «Отмена» + «Сохранить» without the globe or a trash icon', async () => {
-        open(editPath);
-        const dialog = await editDialog();
-        const cancel = within(dialog).getByRole('button', { name: 'Отмена' });
-        expect(cancel.textContent).toBe('Отмена');
-        expect(cancel.querySelector('svg')).toBeNull();
-        expect(within(dialog).queryByRole('button', { name: publishName })).toBeNull();
-        expect(within(dialog).getByRole('button', { name: 'Сохранить' })).toBeTruthy();
-    });
-    it('UI-052 UI-065 places the trash at the left and the globe 12px before «Создать» on the right, in one row', async () => {
-        open();
-        await createDialog();
-        const row = trashButton().parentElement as HTMLElement;
-        expect(classList(row)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between', 'gap-3']));
-        expect(row.firstElementChild).toBe(trashButton());
-        const pair = publishButton().parentElement as HTMLElement;
-        expect(pair.parentElement).toBe(row);
-        expect(submitButton().parentElement).toBe(pair);
-        expect(classList(pair)).toEqual(expect.arrayContaining(['flex', 'items-center', 'gap-3']));
-        expect(precedes(publishButton(), submitButton())).toBe(true);
-        expect(classList(row)).not.toContain('flex-wrap');
-    });
-    it('UI-054 UI-055 UI-056 UI-063 styles the globe with tokens: primary icon, active-item hover and press, global focus, 60% disabled', async () => {
-        open();
-        await createDialog();
-        const globe = classList(publishButton());
-        expect(publishButton().getAttribute('data-variant')).toBe('ghost');
-        expect(globe).toEqual(expect.arrayContaining(['text-primary', 'hover:text-primary', 'hover:bg-sidebar-active-item',
-            'active:bg-sidebar-active-item', 'active:border-primary', 'aria-disabled:opacity-60', 'focus-visible:outline-solid', 'focus-visible:ring-0']));
-        expect(globe).not.toContain('hover:bg-muted');
-        expect(globe).not.toContain('hover:text-foreground');
-        expect(globe.some(name => /#|\[rgb|-(red|green|gray|zinc)-\d/.test(name))).toBe(false);
-    });
-    it('UI-067 UI-068 UI-069 UI-074 styles the trash with tokens: destructive icon, background hover, active-item press, global focus, 60% disabled', async () => {
-        open();
-        await createDialog();
-        const trash = classList(trashButton());
-        expect(trash).toEqual(expect.arrayContaining(['text-destructive', 'hover:text-destructive', 'hover:bg-background',
-            'active:bg-sidebar-active-item', 'disabled:opacity-60', 'focus-visible:outline-solid', 'focus-visible:ring-0']));
-        expect(trash).not.toContain('hover:bg-muted');
-        expect(trash).not.toContain('hover:text-foreground');
-        expect(trashButton().getAttribute('data-variant')).not.toBe('destructive-ghost');
-        expect(trash.some(name => /#|\[rgb|-(red|green|gray|zinc)-\d/.test(name))).toBe(false);
-    });
-    it('UI-058 creates the recipe published with the globe, once', async () => {
-        open(); const user = userEvent.setup();
-        await fillRequired(user);
-        await user.click(publishButton());
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
-        expect(service.createRecipe).toHaveBeenCalledWith(expect.objectContaining({ title: 'Паста с томатами' }), undefined, { publish: true });
-    });
-    it('UI-058 creates the recipe unpublished with «Создать»', async () => {
-        open(); const user = userEvent.setup();
-        await fillRequired(user);
-        await user.click(submitButton());
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
-        expect(publishedFlag(service.createRecipe.mock.calls[0])).toBe(false);
-    });
-    it('UI-059 submits as «Создать» (unpublished) on Enter in the title', async () => {
-        open(); const user = userEvent.setup();
-        await fillRequired(user);
-        titleInput().focus();
-        await user.keyboard('{Enter}');
-        await waitFor(() => expect(service.createRecipe).toHaveBeenCalledTimes(1));
-        expect(publishedFlag(service.createRecipe.mock.calls[0])).toBe(false);
-    });
-    it('UI-058 validates the same way with the globe: messages, focus on the title, no request', async () => {
-        open(); const user = userEvent.setup();
-        const dialog = await createDialog();
-        await user.click(publishButton());
-        expect(await within(dialog).findByText('Введите название блюда')).toBeTruthy();
-        expect(within(dialog).getByText('Выберите хотя бы один тип блюда.')).toBeTruthy();
-        expect(within(dialog).getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
-        expect(document.activeElement).toBe(titleInput());
-        expect(service.createRecipe).not.toHaveBeenCalled();
-    });
-    it.each(['globe', 'Создать'] as const)('UI-060 UI-069 disables all three action buttons while a save started by %s runs', async starter => {
-        const pending = deferred<ReturnType<typeof makeRecipe>>();
-        service.createRecipe.mockReturnValueOnce(pending.promise);
-        open(); const user = userEvent.setup();
-        const dialog = await createDialog();
-        await fillRequired(user);
-        await user.click(starter === 'globe' ? publishButton() : submitButton());
-        expect(await within(dialog).findByRole('button', { name: 'Сохранение…' })).toBeTruthy();
-        expect(publishButton().getAttribute('aria-disabled')).toBe('true');
-        expect(trashButton().matches(':disabled')).toBe(true);
-        await user.click(publishButton());
-        await user.click(submitButton());
-        fireEvent.click(trashButton());
-        expect(service.createRecipe).toHaveBeenCalledTimes(1);
-        await user.keyboard('{Escape}');
-        expect(dialog.isConnected).toBe(true);
-        expect(screen.getByTestId('location').textContent).toBe('/recipes');
-        await act(async () => pending.resolve(makeRecipe()));
-        await expectListWithToast('Успешно создано');
-    });
-    it('UI-061 closes with «Успешно создано» on the list after «Создать и опубликовать»', async () => {
-        open(); const user = userEvent.setup();
-        await fillRequired(user);
-        await user.click(publishButton());
-        await expectListWithToast('Успешно создано');
-    });
-    it('UI-061 shows the save error after a failed «Создать и опубликовать» and enables the buttons again', async () => {
-        service.createRecipe.mockRejectedValueOnce(new Error('private'));
-        open(); const user = userEvent.setup();
-        const dialog = await createDialog();
-        await fillRequired(user);
-        await user.click(publishButton());
-        expect((await within(dialog).findByRole('alert')).textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
-        expect(publishButton().getAttribute('aria-disabled')).toBeNull();
-        expect(submitButton().textContent).toBe('Создать');
-        expect(trashButton().matches(':disabled')).toBe(false);
-        expect(titleInput().value).toBe('Паста с томатами');
-    });
-    it('UI-062 UI-072 orders the Tab stops trash («Отмена»), globe, «Создать» after the last link control', async () => {
-        open(); const user = userEvent.setup();
-        await createDialog();
-        screen.getByRole('button', { name: 'Добавить ссылку' }).focus();
-        await user.tab(); expect(document.activeElement).toBe(trashButton());
-        await user.tab(); expect(document.activeElement).toBe(publishButton());
-        await user.tab(); expect(document.activeElement).toBe(submitButton());
-    });
-    it('UI-071 closes a partly filled create form with the trash button without saving or a notice', async () => {
-        open(); const user = userEvent.setup();
-        await createDialog();
-        await user.type(titleInput(), 'Черновик');
-        await user.click(trashButton());
-        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/recipes'));
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(screen.queryByRole('alertdialog')).toBeNull();
-        expect(service.createRecipe).not.toHaveBeenCalled();
-        expect(screen.queryAllByRole('status').some(region => /Успешно/.test(region.textContent ?? ''))).toBe(false);
-    });
-    it.each(['{Enter}', ' '])('UI-071 closes the My Recipes create form with %s on the focused trash button', async key => {
-        service.listRecipesByCreator.mockResolvedValue([]);
-        renderWithAuth(routes(), memberAuth(), { pathname: '/my-recipes', state: createRecipeRequest }); const user = userEvent.setup();
-        await createDialog();
-        trashButton().focus();
-        await user.keyboard(key);
-        await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/my-recipes'));
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(service.createRecipe).not.toHaveBeenCalled();
     });
 });

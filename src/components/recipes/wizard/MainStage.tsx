@@ -22,7 +22,7 @@ const categoriesId = 'wizard-categories';
 const GROUP_SEARCH_FROM = 8;
 
 /** Stage «Основное» (create-recipe-wizard UI-035…UI-051): four Field Group blocks. A new recipe always shows the groups field (the creator is the viewer). */
-export function MainStage({ state, onStateChange, errors, photo, onPhotoChange, lists }: WizardStageProps) {
+export function MainStage({ state, onStateChange, errors, photo, onPhotoChange, photoRejected = false, lists }: WizardStageProps) {
     const desktop = useViewport() === 'desktop';
     const titleError = fieldErrorMessage(errors, 'title');
     return <>
@@ -40,7 +40,7 @@ export function MainStage({ state, onStateChange, errors, photo, onPhotoChange, 
                     }} />
                 {titleError && <WizardFieldMessage id={titleErrorId}>{titleError}</WizardFieldMessage>}
             </div>
-            <WizardPhotoField photo={photo} onPhotoChange={onPhotoChange} desktop={desktop} />
+            <WizardPhotoField photo={photo} onPhotoChange={onPhotoChange} desktop={desktop} rejectedBySave={photoRejected} />
         </FieldGroup>
         <FieldGroup>
             <WizardMultiSelect id={categoriesId} label="Тип блюда" required icon={Utensils} placeholder="Выберите тип блюда" read={lists.categories}

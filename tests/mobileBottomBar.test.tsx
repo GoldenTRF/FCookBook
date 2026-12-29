@@ -10,7 +10,7 @@ import { resizeViewport, setViewport } from './viewport';
 // docs/ui-specs/mobile-bottom-bar.md UI-001..UI-020. jsdom has no layout, so geometry and colours are asserted as class
 // contracts.
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []) } }));
+vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []), listGroupSummaries: vi.fn(async () => []) } }));
 
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
@@ -142,16 +142,17 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
             'group-hover/bottom-add:bg-primary-hover', 'group-active/bottom-add:bg-primary-hover']));
         expect(classes(square?.querySelector('svg.lucide-plus'))).toContain('size-6');
     });
-    it('UI-015 opens the create dialog from the centre button and returns focus to it', async () => {
+    // #195: the button opens the create-recipe wizard (create-recipe-wizard UI-001); × replaces Escape of the old dialog (UI-064).
+    it('UI-015 opens the create wizard from the centre button and returns focus to it on ×', async () => {
         const user = userEvent.setup();
         renderShell('/recipes');
         const add = inBottomBar().getByRole('button', { name: 'Добавить рецепт' });
         expect(add.tagName).toBe('BUTTON');
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(add.hasAttribute('aria-haspopup')).toBe(false);
         await user.click(add);
-        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(dialog.isConnected).toBe(false));
+        await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' });
+        await user.click(screen.getByRole('button', { name: 'Закрыть создание рецепта' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(add));
     });
     it('UI-017 reserves the bar clearance at the bottom of pages with the bar only', () => {
