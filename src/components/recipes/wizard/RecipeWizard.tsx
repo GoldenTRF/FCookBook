@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ArrowLeft, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DesktopSidebar } from '@/components/common/DesktopSidebar';
+import { scrollBehavior } from '@/components/common/page-scroll';
+import { useViewport } from '@/hooks/useViewport';
+import { buildErrorSummary, checkWizard, checkWizardStage, createInitialWizardState } from '@/lib/recipe-wizard-validation';
+import { cn } from '@/lib/utils';
+import { recipeService } from '@/services/recipes';
+import { WIZARD_STAGES, type WizardFieldError, type WizardFieldId, type WizardStage, type WizardState } from '@/types/recipe-wizard';
+import { useRecipeRead } from '../recipe-state';
+import { ErrorSummary, type ErrorSummaryItem } from './ErrorSummary';
+import { StageTabs, type WizardLayout } from './StageTabs';
+import { useOnScreenKeyboard } from './useOnScreenKeyboard';
+import { WizardBottomBar } from './WizardBottomBar';
+import type { WizardLists, WizardPhoto, WizardStageProps } from './wizard-stage-props';
+import { stageStatuses } from './wizard-stage-status';
+import { ERROR_SUMMARY_ID, wizardFieldElementId } from './wizard-focus';
+import { wizardStages } from './wizard-stages';
+
+export interface RecipeWizardProps {
+    /** × in the Wizard Header (UI-003); the leave rule of UI-064 comes with #194. */
+    onClose(): void;
+    /** «← Мои рецепты» on desktop (UI-009). */
+    onOpenMyRecipes(): void;
+    /** A full save that passed its check (UI-030): header «Сохранить» or «Сохранить рецепт». `photo` is the original chosen file (UI-041). */
+    onSave(state: WizardState, photo: File | null): void;
+}
+
+const REQUIRED_NOTE = 'Поля, отмеченные *, обязательны';
+
+/**
+ * The create-recipe wizard (docs/ui-specs/create-recipe-wizard.md): a full-screen view without a route (UI-001, UI-020).
+ * Below lg the Wizard Header and a 640 column from md (UI-002…UI-007); on desktop the sidebar and an 800 column (UI-008…UI-011).
+ */
+export function RecipeWizard({ onClose, onOpenMyRecipes, onSave }: RecipeWizardProps) {
+    const layout: WizardLayout = useViewport() === 'desktop' ? 'desktop' : 'mobile';
+    const [state, setState] = useState(createInitialWizardState);
+    const [stage, setStage] = useState<WizardStage>('main');
+    // UI-015: the stages whose check has run («Далее» or the full save).
+    const [checkedStages, setCheckedStages] = useState<readonly WizardStage[]>([]);
+    // UI-029, UI-034: the fields that have shown an error; their errors are recomputed from the values on every render.
+    const [shownFields, setShownFields] = useState<ReadonlySet<WizardFieldId>>(() => new Set());
+    // UI-031, UI-034: the stage that holds the error summary of the last failed full save.
+    const [summaryStage, setSummaryStage] = useState<WizardStage | null>(null);
+    const keyboardOpen = useOnScreenKeyboard(layout === 'mobile');
+    const [announcement, setAnnouncement] = useState('');
+    const tabsRef = useRef<HTMLElement>(null);
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    // The focus target of the next render: a stage change (tabs scrolled up) or the summary that is about to appear.
+    const pendingFocus = useRef<{ scrollTabs: boolean; target: string | null } | null>(null);
+    const [photo, setPhoto] = useState<WizardPhoto | null>(null);
+    // #95: dish types and groups are read once per opening and held; the lists only show them.
+    const lists: WizardLists = { categories: useRecipeRead(recipeService.listCategories), groups: useRecipeRead(recipeService.listGroupSummaries) };
+    // The preview URL of the chosen photo, revoked on replace, remove and unmount (UI-041).
+    const previewUrl = useRef<string | null>(null);
+    useEffect(() => () => { if (previewUrl.current) URL.revokeObjectURL(previewUrl.current); }, []);
+
+    function changePhoto(file: File | null) {
+        if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+        const next = file ? { file, previewUrl: URL.createObjectURL(file) } : null;
+        previewUrl.current = next?.previewUrl ?? null;
+        setPhoto(next);
+        setState(current => ({ ...current, hasPhoto: next !== null }));
+    }
+
+    // UI-018: after a stage change the tabs scroll to the top and focus moves to the new h2, or to a field or the
+    // summary when one is the target (UI-031, UI-033).
+    useEffect(() => {
+        const pending = pendingFocus.current;
+        if (!pending) return;
+        pendingFocus.current = null;
+        if (pending.scrollTabs) tabsRef.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+        const target = pending.target ? document.getElementById(pending.target) : null;
+        if (target) target.focus();
+        else headingRef.current?.focus({ preventScroll: true });
+    });
+
+    function openStage(next: WizardStage, focusTarget: string | null = null) {
+        if (next === stage) return;
+        pendingFocus.current = { scrollTabs: true, target: focusTarget };
+        setStage(next);
+        setAnnouncement(`Этап ${WIZARD_STAGES.indexOf(next) + 1} из ${WIZARD_STAGES.length}: ${wizardStages[next].tab}`);
+    }
+
+    const errors = checkWizard(state).errors;
+    const shownErrors = errors.filter(error => shownFields.has(error.field));
+    const summary = summaryStage === stage ? buildErrorSummary(shownErrors) : null;
+    const showErrors = (found: readonly WizardFieldError[]) => setShownFields(current => new Set([...current, ...found.map(error => error.field)]));
+
+    // UI-027, UI-028: «Далее» checks the current stage only; errors stay on it and focus the first invalid field.
+    function next() {
+        const found = checkWizardStage(state, stage);
+        setCheckedStages(current => current.includes(stage) ? current : [...current, stage]);
+        if (found.length === 0) {
+            openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) + 1]);
+            return;
+        }
+        showErrors(found);
+        document.getElementById(wizardFieldElementId(found[0].field))?.focus();
+    }
+
+    // UI-030, UI-031: the full save checks all four stages; with errors the first invalid stage opens with the summary.
+    function save() {
+        const result = checkWizard(state);
+        if (result.firstInvalidStage === null) {
+            onSave(state, photo?.file ?? null);
+            return;
+        }
+        setCheckedStages(WIZARD_STAGES);
+        showErrors(result.errors);
+        setSummaryStage(result.firstInvalidStage);
+        if (result.firstInvalidStage === stage) pendingFocus.current = { scrollTabs: false, target: ERROR_SUMMARY_ID };
+        else openStage(result.firstInvalidStage, ERROR_SUMMARY_ID);
+    }
+
+    // UI-033: a summary link opens the field's stage and focuses the field.
+    function selectSummaryItem(item: ErrorSummaryItem) {
+        const id = wizardFieldElementId(item.field);
+        if (item.stage === stage) document.getElementById(id)?.focus();
+        else openStage(item.stage, id);
+    }
+    const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">
+        <StageTabs current={stage} statuses={stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} />
+    </nav>;
+    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} headingRef={headingRef} animate={announcement !== ''}
+        enterMovesFocus={layout === 'mobile'} notice={summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
+    const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} onNext={next} onSave={save}
+        onBack={() => openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) - 1])} />;
+    // UI-019: a polite announcement of the new stage.
+    const status = <p role="status" className="sr-only">{announcement}</p>;
+
+    if (layout === 'desktop') return <div className="min-h-svh bg-background text-foreground lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+        <aside className="sticky top-0 h-svh"><DesktopSidebar admin={false} onAddRecipe={() => {}} showActiveItem={false} /></aside>
+        <main className="flex min-w-0 flex-col px-8">
+            <div data-slot="wizard-column" className="mx-auto flex w-full max-w-200 flex-1 flex-col gap-6 py-8">
+                <header className="flex flex-col gap-2">
+                    <button type="button" onClick={onOpenMyRecipes}
+                        className="flex h-6 w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                        <ArrowLeft aria-hidden="true" className="size-4" />Мои рецепты
+                    </button>
+                    <div className="flex items-center gap-4">
+                        <h1 className="min-w-0 flex-1 font-serif text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground wrap-anywhere">Новый рецепт</h1>
+                        <SaveButton className="h-10" onClick={save} />
+                    </div>
+                    <p className="text-sm text-muted-foreground">{REQUIRED_NOTE}</p>
+                </header>
+                {tabs}
+                {body}
+            </div>
+            {bar}
+        </main>
+        {status}
+    </div>;
+
+    return <div className="flex min-h-svh flex-col bg-background text-foreground">
+        <WizardHeader onClose={onClose} onSave={save} />
+        <main data-slot="wizard-column" className="mx-auto w-full flex-1 px-4 md:max-w-160 md:px-0">
+            {tabs}
+            <div className="flex flex-col gap-4 pt-4 pb-6">
+                <p className="text-xs text-muted-foreground">{REQUIRED_NOTE}</p>
+                {body}
+            </div>
+        </main>
+        {bar}
+        {status}
+    </div>;
+}
+
+function subscribeToScroll(onChange: () => void) {
+    window.addEventListener('scroll', onChange, { passive: true });
+    return () => window.removeEventListener('scroll', onChange);
+}
+
+const isPageScrolled = () => window.scrollY > 0;
+
+// UI-002…UI-006: × · title · «Сохранить»; the bar shadow only when the page is scrolled.
+function WizardHeader({ onClose, onSave }: { onClose(): void; onSave(): void }) {
+    const scrolled = useSyncExternalStore(subscribeToScroll, isPageScrolled);
+    return <header className={cn('sticky top-0 z-10 flex h-14 w-full items-center gap-1 bg-background pr-4 pl-1', scrolled && 'shadow-(--shadow-bar)')}>
+        <Button variant="ghost" size="icon" aria-label="Закрыть создание рецепта" onClick={onClose}><X aria-hidden="true" className="size-5" /></Button>
+        <h1 className="min-w-0 flex-1 truncate text-[17px]/6 font-semibold text-foreground">Новый рецепт</h1>
+        <SaveButton onClick={onSave} />
+    </header>;
+}
+
+// UI-005, UI-010: a text button without fill or border.
+function SaveButton({ className, onClick }: { className?: string; onClick(): void }) {
+    return <Button variant="ghost" onClick={onClick} className={cn('h-11 px-4 text-base text-primary hover:bg-secondary hover:text-primary', className)}>Сохранить</Button>;
+}
+
+// UI-017, UI-018: the stage's h2 (focus target) and content; it slides in after a stage change unless motion is reduced.
+// UI-031: the error summary sits between the h2 row and the first block. UI-026: below lg, Enter in a single-line field
+// moves focus to the next field of the stage.
+function StageBody({ stage, headingRef, animate, notice, enterMovesFocus, ...stageProps }: WizardStageProps & {
+    stage: WizardStage; headingRef: RefObject<HTMLHeadingElement | null>; animate: boolean; notice: ReactNode; enterMovesFocus: boolean;
+}) {
+    const { heading, icon: Icon, Content } = wizardStages[stage];
+    return <section data-slot="wizard-stage" aria-labelledby={`wizard-stage-${stage}`} onKeyDown={enterMovesFocus ? focusNextField : undefined}
+        className={cn('flex min-w-0 flex-col gap-4', animate && 'motion-safe:animate-in motion-safe:slide-in-from-right-8 motion-safe:duration-250')}>
+        <h2 id={`wizard-stage-${stage}`} ref={headingRef} tabIndex={-1} className="flex items-center gap-2 text-base font-semibold text-foreground outline-none">
+            <Icon aria-hidden="true" className="size-5 shrink-0 text-icon" />{heading}
+        </h2>
+        {notice}
+        <Content {...stageProps} />
+    </section>;
+}
+
+const SINGLE_LINE_INPUTS = new Set(['text', 'number', 'email', 'url', 'tel', 'password']);
+const FOCUSABLE = 'input, select, textarea, button, a[href], [tabindex]';
+
+// UI-026: list search fields (type="search") and fields in portals (lists, dialogs) keep their own Enter.
+function focusNextField(event: KeyboardEvent<HTMLElement>) {
+    const field = event.target;
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(field instanceof HTMLInputElement)
+        || !SINGLE_LINE_INPUTS.has(field.type) || !event.currentTarget.contains(field)) return;
+    event.preventDefault();
+    const fields = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE))
+        .filter(element => element.tabIndex >= 0 && !element.hasAttribute('disabled'));
+    fields[fields.indexOf(field) + 1]?.focus();
+}

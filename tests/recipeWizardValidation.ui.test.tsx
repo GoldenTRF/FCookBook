@@ -1,0 +1,265 @@
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecipeWizard } from '@/components/recipes/wizard/RecipeWizard';
+import type { Category } from '@/types/recipes';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
+import { setViewport } from './viewport';
+
+const processRecipeImage = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/recipe-image-processing', async importOriginal => ({
+    ...await importOriginal<typeof import('@/lib/recipe-image-processing')>(),
+    processRecipeImage
+}));
+// The Состав stage is a placeholder until #190, so a valid form cannot be typed yet: UI-030 forces the full check to pass.
+const validation = vi.hoisted(() => ({ forceValid: false }));
+vi.mock('@/lib/recipe-wizard-validation', async importOriginal => {
+    const original = await importOriginal<typeof import('@/lib/recipe-wizard-validation')>();
+    return { ...original, checkWizard: (state: Parameters<typeof original.checkWizard>[0]) =>
+        validation.forceValid ? { errors: [], firstInvalidStage: null } : original.checkWizard(state) };
+});
+const categories: Category[] = [{ id: 'soup', name: 'Суп' }];
+vi.mock('@/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => categories), listGroupSummaries: vi.fn(async () => []) } }));
+
+// docs/ui-specs/create-recipe-wizard.md, phase 4 of #189: bottom bar, «Далее» and full save checks, error summary
+// (UI-021…UI-034, UI-067…UI-069).
+
+beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    processRecipeImage.mockReset().mockResolvedValue({});
+});
+
+afterEach(() => {
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined });
+    validation.forceValid = false;
+});
+
+function renderWizard(width: number) {
+    setViewport(width);
+    const props = { onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
+    const view = renderWithAuth(<RecipeWizard {...props} />, memberAuth());
+    return { ...view, props };
+}
+
+function expectClasses(element: Element | null, ...classes: string[]) {
+    expect(element).not.toBeNull();
+    expect(classes.filter(name => !element?.classList.contains(name))).toEqual([]);
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const bar = () => screen.getByText(/^Этап \d из 4$/).closest('[data-slot="wizard-bottom-bar"]');
+const titleInput = () => screen.getByRole('textbox', { name: 'Название' });
+const tabStatus = (name: string) => {
+    const tab = button(name);
+    if (tab.querySelector('svg.lucide-circle-alert')) return 'error';
+    return tab.querySelector('svg.lucide-check') ? 'done' : 'none';
+};
+const summary = () => screen.queryByRole('alert');
+
+async function chooseSoup() {
+    await userEvent.click(screen.getByRole('button', { name: /^Тип блюда/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Суп' }));
+    await userEvent.keyboard('{Escape}');
+}
+
+describe('Wizard Bottom Bar', () => {
+    it('UI-021, UI-022: below lg a sticky bar with the centred step label above a full-width 44 high primary', () => {
+        renderWizard(375);
+        expectClasses(bar(), 'sticky', 'bottom-0', 'bg-background', 'shadow-(--shadow-bar-up)', 'px-4', 'pt-2', 'pb-3', 'gap-2');
+        expectClasses(screen.getByText('Этап 1 из 4'), 'text-sm', 'text-muted-foreground', 'text-center');
+        expectClasses(button('Далее'), 'h-11', 'flex-1');
+    });
+
+    it('UI-021: desktop bar has an 800 row with «Назад», the label and a 40 high primary in order', async () => {
+        renderWizard(1280);
+        await userEvent.click(button('Состав'));
+        expectClasses(bar(), 'sticky', 'bottom-0', 'py-3', 'shadow-(--shadow-bar-up)');
+        const row = bar()?.querySelector('.max-w-200');
+        expect(Array.from(row?.children ?? []).map(child => child.textContent)).toEqual(['Назад', 'Этап 2 из 4', 'Далее']);
+        expectClasses(button('Далее'), 'h-10');
+        expectClasses(button('Назад'), 'h-10');
+    });
+
+    it('UI-023: «Назад» is hidden on stage 1 and opens the previous stage on stages 2–4', async () => {
+        renderWizard(375);
+        expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+        await userEvent.click(button('Шаги'));
+        expect(screen.getByText('Этап 3 из 4')).toBeTruthy();
+        expectClasses(button('Назад'), 'h-11');
+        await userEvent.click(button('Назад'));
+        expect(screen.getByText('Этап 2 из 4')).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Ингредиенты' }));
+    });
+
+    it('UI-024: «Далее» with arrow-right on stages 1–3, «Сохранить рецепт» without an icon on stage 4', async () => {
+        renderWizard(375);
+        expect(button('Далее').querySelector('svg.lucide-arrow-right.size-4')).not.toBeNull();
+        await userEvent.click(button('Готово'));
+        expect(screen.queryByRole('button', { name: 'Далее' })).toBeNull();
+        expect(button('Сохранить рецепт').querySelector('svg')).toBeNull();
+    });
+
+    it('UI-025: hidden while the on-screen keyboard is open below lg, the field kept visible, back when it closes', () => {
+        const viewport = Object.assign(new EventTarget(), { height: 800 });
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+        renderWizard(375);
+        const scroll = vi.fn();
+        titleInput().scrollIntoView = scroll;
+        act(() => titleInput().focus());
+        act(() => { viewport.height = 450; viewport.dispatchEvent(new Event('resize')); });
+        expect(screen.queryByText('Этап 1 из 4')).toBeNull();
+        expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+        act(() => { viewport.height = 800; viewport.dispatchEvent(new Event('resize')); });
+        expect(screen.getByText('Этап 1 из 4')).toBeTruthy();
+    });
+
+    it('UI-025: a small viewport change or no focused field keeps the bar', () => {
+        const viewport = Object.assign(new EventTarget(), { height: 800 });
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+        renderWizard(375);
+        act(() => { viewport.height = 450; viewport.dispatchEvent(new Event('resize')); });
+        expect(screen.getByText('Этап 1 из 4')).toBeTruthy();
+        act(() => { viewport.height = 700; titleInput().focus(); viewport.dispatchEvent(new Event('resize')); });
+        expect(screen.getByText('Этап 1 из 4')).toBeTruthy();
+    });
+});
+
+describe('Enter in single-line fields', () => {
+    it('UI-026: below lg Enter in the title moves focus to the next field and keeps the stage', async () => {
+        renderWizard(375);
+        await userEvent.click(titleInput());
+        await userEvent.keyboard('{Enter}');
+        expect(document.activeElement).toBe(button('Камера'));
+        expect(screen.getByText('Этап 1 из 4')).toBeTruthy();
+    });
+
+    it('UI-026: on desktop Enter leaves focus in the field', async () => {
+        renderWizard(1280);
+        await userEvent.click(titleInput());
+        await userEvent.keyboard('{Enter}');
+        expect(document.activeElement).toBe(titleInput());
+    });
+});
+
+describe('«Далее» check', () => {
+    it('UI-027: a valid «Основное» opens «Состав» and its tab shows Done', async () => {
+        renderWizard(1280);
+        await userEvent.type(titleInput(), 'Борщ');
+        await chooseSoup();
+        await userEvent.click(button('Далее'));
+        expect(screen.getByText('Этап 2 из 4')).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Ингредиенты' }));
+        expect(tabStatus('Основное')).toBe('done');
+    });
+
+    it('UI-027: an empty «Шаги» passes', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Шаги'));
+        await userEvent.click(button('Далее'));
+        expect(screen.getByText('Этап 4 из 4')).toBeTruthy();
+    });
+
+    it('UI-028: «Далее» on an empty «Основное» shows both errors, focuses the title input and «Этап 1 из 4» stays', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Далее'));
+        expect(screen.getByText('Введите название рецепта')).toBeTruthy();
+        expect(screen.getByText('Выберите хотя бы один тип блюда')).toBeTruthy();
+        expect(document.activeElement).toBe(titleInput());
+        expect(screen.getByText('Этап 1 из 4')).toBeTruthy();
+        expect(tabStatus('Основное')).toBe('error');
+        expect(tabStatus('Состав')).toBe('none');
+        expect(summary()).toBeNull();
+    });
+
+    it('UI-029: an error disappears as soon as its value becomes valid', async () => {
+        renderWizard(1280);
+        await userEvent.click(button('Далее'));
+        await userEvent.type(titleInput(), 'Б');
+        expect(screen.queryByText('Введите название рецепта')).toBeNull();
+        expect(screen.getByText('Выберите хотя бы один тип блюда')).toBeTruthy();
+        await chooseSoup();
+        expect(screen.queryByText('Выберите хотя бы один тип блюда')).toBeNull();
+        expect(tabStatus('Основное')).toBe('done');
+    });
+});
+
+describe('Full save and error summary', () => {
+    it('UI-030: a valid form is saved from the header «Сохранить» and from «Сохранить рецепт»', async () => {
+        validation.forceValid = true;
+        const { props } = renderWizard(1280);
+        await userEvent.type(titleInput(), 'Борщ');
+        await userEvent.click(button('Сохранить'));
+        expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Борщ', visibility: 'private' }), null);
+        await userEvent.click(button('Готово'));
+        await userEvent.click(button('Сохранить рецепт'));
+        expect(props.onSave).toHaveBeenCalledTimes(2);
+        expect(summary()).toBeNull();
+    });
+
+    it('UI-031, UI-032: an empty form saved from «Основное» shows «Не удалось сохранить: исправьте 3 поля» with the three items', async () => {
+        const { props } = renderWizard(375);
+        await userEvent.click(button('Сохранить'));
+        expect(props.onSave).not.toHaveBeenCalled();
+        const alert = summary();
+        expect(alert).not.toBeNull();
+        expect(within(alert as HTMLElement).getByText('Не удалось сохранить: исправьте 3 поля')).toBeTruthy();
+        expect(within(alert as HTMLElement).getAllByRole('link').map(link => link.textContent)).toEqual([
+            'Название — обязательное поле', 'Тип блюда — выберите хотя бы один', 'Ингредиенты — добавьте хотя бы один'
+        ]);
+        expect(document.activeElement).toBe(alert);
+        expect(alert?.getAttribute('tabindex')).toBe('-1');
+        expectClasses(alert, 'bg-destructive-soft', 'p-4', 'gap-3');
+        expect(alert?.querySelector('svg.lucide-circle-alert.text-destructive')).not.toBeNull();
+        // Between the h2 row and the first block.
+        expect(alert?.previousElementSibling?.tagName).toBe('H2');
+        expect(screen.getByText('Введите название рецепта')).toBeTruthy();
+        expect(['Основное', 'Состав', 'Шаги', 'Готово'].map(tabStatus)).toEqual(['error', 'error', 'done', 'done']);
+    });
+
+    it('UI-031: «Сохранить рецепт» on «Готово» opens the first stage with errors and its summary', async () => {
+        const { props } = renderWizard(375);
+        await userEvent.click(button('Готово'));
+        await userEvent.click(button('Сохранить рецепт'));
+        expect(props.onSave).not.toHaveBeenCalled();
+        expect(screen.getByText('Этап 1 из 4')).toBeTruthy();
+        expect(document.activeElement).toBe(summary());
+    });
+
+    it('UI-033: a summary link focuses its field, not the h2', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Сохранить'));
+        await userEvent.click(screen.getByRole('link', { name: 'Тип блюда — выберите хотя бы один' }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Тип блюда/ }));
+        await userEvent.click(screen.getByRole('link', { name: 'Название — обязательное поле' }));
+        expect(document.activeElement).toBe(titleInput());
+    });
+
+    it('UI-034: the summary count and items update as errors are fixed; «Далее» never shows it', async () => {
+        renderWizard(1280);
+        await userEvent.click(button('Сохранить'));
+        await userEvent.type(titleInput(), 'Борщ');
+        expect(within(summary() as HTMLElement).getByText('Не удалось сохранить: исправьте 2 поля')).toBeTruthy();
+        await chooseSoup();
+        expect(within(summary() as HTMLElement).getAllByRole('link').map(link => link.textContent)).toEqual(['Ингредиенты — добавьте хотя бы один']);
+        expect(within(summary() as HTMLElement).getByText('Не удалось сохранить: исправьте 1 поле')).toBeTruthy();
+        await userEvent.click(button('Далее'));
+        expect(summary()).toBeNull();
+    });
+});
+
+describe('Photo actions after processing (phase 2 fix)', () => {
+    it('UI-042: focus on an action returns to the first visible action when processing ends', async () => {
+        let finish: (value: unknown) => void = () => {};
+        processRecipeImage.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+        const { container } = renderWizard(375);
+        act(() => button('Галерея').focus());
+        const picker = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])');
+        Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'a.png', { type: 'image/png' })] });
+        fireEvent.change(picker as HTMLInputElement);
+        expect(screen.queryByRole('button', { name: 'Галерея' })).toBeNull();
+        await act(async () => finish({}));
+        expect(document.activeElement).toBe(button('Заменить'));
+    });
+});
