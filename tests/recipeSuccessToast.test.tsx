@@ -15,7 +15,8 @@ vi.mock('../src/services/admin-users', () => ({ adminUsersService: { deleteUser:
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await import('./recipeFixtures')).MockRecipeSavedReadError,
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
-    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
+    RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError,
+    RecipeGroupFullError: (await import('./recipeFixtures')).MockRecipeGroupFullError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
 } }));

@@ -1,4 +1,7 @@
-import type { Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeDraft, RecipeIngredient } from '../src/types/recipes';
+import type {
+    AvailableGroupRecipe, Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeDraft, RecipeIngredient,
+    RecipeListItem, UnavailableGroupRecipe
+} from '../src/types/recipes';
 
 export const recipeId = '10000000-0000-4000-8000-000000000001';
 export const ingredientId = '20000000-0000-4000-8000-000000000001';
@@ -37,6 +40,16 @@ export function makeFavoriteRecipe(overrides: Partial<Recipe & FavoriteRecipeLis
     return { ...makeRecipe(), is_favorite: true, favorited_at: '2026-12-05T12:00:00Z', ...overrides };
 }
 
+/** Readable entries of a group page (issue #155): the listed recipes, marked as available. */
+export const availableGroupEntries = (recipes: RecipeListItem[]): AvailableGroupRecipe[] =>
+    recipes.map(recipe => ({ ...recipe, is_unavailable: false }));
+/** A ghost of a group page (issue #155): a hidden or deleted recipe of the group, from its snapshot. */
+export function makeGroupGhost(overrides: Partial<UnavailableGroupRecipe> = {}): UnavailableGroupRecipe {
+    return { id: 'recipe-pancakes', title: 'Блины на молоке', categories: [categories[6]], creator_name: 'anna',
+        image_thumb_path: null, thumb_url: null, cooking_time_minutes: 30, servings: 4, difficulty: 'easy', ingredient_count: 7,
+        created_at: '2026-12-03T12:00:00Z', added_at: '2026-12-20T10:00:00Z', is_unavailable: true, ...overrides };
+}
+
 // Boundary error type supplied by the mocked recipe service; no SDK import required.
 export class MockRecipeSavedReadError extends Error {
     readonly recipeId: string;
@@ -58,3 +71,6 @@ export class MockRecipeGroupLimitError extends Error {}
 export class MockRecipeGroupNotFoundError extends Error {}
 export class MockRecipeGroupNameInvalidError extends Error {}
 export class MockRecipeGroupUnavailableError extends Error {}
+// Group selection errors of the mocked recipe service (issue #155, #165; ADR 0014 amendment 2026-12-28).
+export class MockRecipeGroupFullError extends Error {}
+export class MockRecipeUnavailableError extends Error {}

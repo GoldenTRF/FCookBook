@@ -165,19 +165,25 @@ describe('«Новая группа» validation, pending and closing (groups-pa
         expect(within(dialog).getByText('0/30')).toBeTruthy();
         expect(radio('Жёлтый').checked).toBe(true);
     });
-    it('UI-029 opens at 20 groups with the limit text and «Создать» disabled; nothing can be sent', async () => {
+    it('UI-029 UI-040 opens at 100 groups with the limit text and «Создать» disabled; nothing can be sent', async () => {
         const onCreate = vi.fn<Create>(async () => 'created');
-        const { user, inDialog } = await openDialog({ onCreate, groups: many(20) });
-        expect(inDialog.getByText('Достигнут лимит: 20 групп')).toBeTruthy();
+        const { user, inDialog } = await openDialog({ onCreate, groups: many(100) });
+        expect(inDialog.getByText('Достигнут лимит: 100 групп')).toBeTruthy();
         expect(createButton().disabled).toBe(true);
         await user.type(field(), 'Супы{Enter}');
         expect(onCreate).not.toHaveBeenCalled();
     });
-    it('UI-029 shows the limit state after a limit error from the server', async () => {
+    it('UI-040 at 99 groups shows the helper text and an enabled «Создать»', async () => {
+        const { inDialog } = await openDialog({ groups: many(99) });
+        expect(inDialog.queryByText('Достигнут лимит: 100 групп')).toBeNull();
+        expect(inDialog.getByText('От 1 до 30 символов, не повторяет другие группы')).toBeTruthy();
+        expect(createButton().disabled).toBe(false);
+    });
+    it('UI-029 UI-040 shows the limit state after a limit error from the server', async () => {
         const onCreate = vi.fn<Create>(async () => 'limit');
         const { user, inDialog } = await openDialog({ onCreate });
         await user.type(field(), 'Супы{Enter}');
-        expect(await inDialog.findByText('Достигнут лимит: 20 групп')).toBeTruthy();
+        expect(await inDialog.findByText('Достигнут лимит: 100 групп')).toBeTruthy();
         expect(createButton().disabled).toBe(true);
         await user.type(field(), '{Enter}');
         expect(onCreate).toHaveBeenCalledTimes(1);

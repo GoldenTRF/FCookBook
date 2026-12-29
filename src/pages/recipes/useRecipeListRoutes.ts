@@ -7,7 +7,7 @@ import type { RecipeListPlace } from '@/components/recipes/recipe-scope';
 import { useRecipeFavourites } from '@/components/recipes/useRecipeFavourites';
 import { useRecipeReactions } from '@/components/recipes/useRecipeReactions';
 import { useToasts, type ToastMessage, type ToastTone } from '@/components/common/useToasts';
-import type { RecipeListItem, RecipeReactionSummary } from '@/types/recipes';
+import type { RecipeGroup, RecipeListItem, RecipeReactionSummary } from '@/types/recipes';
 
 interface RecipeListRoutesOptions<T extends RecipeListItem> {
     list: RecipeListPlace;
@@ -20,6 +20,13 @@ interface RecipeListRoutesOptions<T extends RecipeListItem> {
     loading: boolean;
     /** A recipe was stored, deleted or (un)published from its page, or deleted from a card: the caller re-reads the list once. */
     onListChanged: () => void;
+    /**
+     * A group page: true when a recipe with these groups no longer belongs to the list, so a saved «Группы рецепта» dialog
+     * removes its card without a re-read (recipe-groups-dialog UI-034, UI-035).
+     */
+    leavesList?: (groupIds: readonly string[]) => boolean;
+    /** The «Группы рецепта» dialog stored a recipe's groups, from a card or the recipe page (recipe-groups-dialog UI-036). */
+    onGroupsSaved?: (groups: RecipeGroup[]) => void;
 }
 
 /**
@@ -27,14 +34,23 @@ interface RecipeListRoutesOptions<T extends RecipeListItem> {
  * group page, issue #48 and #173): history-aware ways out, success notices, card focus on return and card publication
  * patches, the viewer's reaction changes (recipe-reactions UI-029..UI-033) and the list's toast stack (toasts.md). The component that uses it renders all three routes, so its state survives the navigation that follows a success.
  */
-export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor, items, loading, onListChanged }: RecipeListRoutesOptions<T>) {
+export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor, items, loading, onListChanged, leavesList, onGroupsSaved }: RecipeListRoutesOptions<T>) {
     const navigate = useNavigate();
     const location = useLocation();
         // A publication change from a card patches its status here, without a re-read (recipe-card-0-5-0 UI-032); the patches
     // belong to one list read, so the next read drops them.
     const [published, setPublished] = useState<{ list: T[] | undefined; byId: Record<string, boolean> }>({ list: undefined, byId: {} });
     const patches = published.list === items ? published.byId : {};
-    const recipes = (items ?? []).map(recipe => recipe.id in patches ? { ...recipe, is_published: patches[recipe.id] } : recipe);
+    // Groups saved in the «Группы рецепта» dialog, by recipe, for the same list read (recipe-groups-dialog UI-034 … UI-036): a
+    // card that left a group page is dropped, a «Мои рецепты» item gets the new group ids; the next read replaces both.
+    const [grouped, setGrouped] = useState<{ list: T[] | undefined; byId: Record<string, string[]> }>({ list: undefined, byId: {} });
+    const groupPatches = grouped.list === items ? grouped.byId : {};
+    const recipes = (items ?? []).flatMap(recipe => {
+        const groupIds = recipe.id in groupPatches ? groupPatches[recipe.id] : undefined;
+        if (groupIds && leavesList?.(groupIds)) return [];
+        const shown = recipe.id in patches ? { ...recipe, is_published: patches[recipe.id] } : recipe;
+        return groupIds && 'group_ids' in shown ? [{ ...shown, group_ids: groupIds }] : [shown];
+    });
     // To the list after create and delete, to the recipe page after an edit (recipe-page UI-010, UI-011; recipe-page-v2 UI-018, UI-019; issue #53 T-12).
     // One toast stack per list (toasts.md UI-010): its successes, reaction failures here and the caller's own failures
     // through `fail`; a toast disappears with the list.
@@ -91,6 +107,16 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
             .find(element => element);
         (card ?? heading.current)?.focus();
     }, [items, loading]);
+    // A card that left the group page (UI-034): focus the ⋯ of the card that followed it, else the one before it, else the h1.
+    const leftFrom = useRef<string[] | null>(null);
+    useEffect(() => {
+        const candidates = leftFrom.current;
+        if (!candidates) return;
+        leftFrom.current = null;
+        const card = candidates.map(candidate => container.current?.querySelector<HTMLElement>(`[id="${recipeCardActionsId(candidate)}"]`))
+            .find(element => element);
+        (card ?? heading.current)?.focus();
+    }, [grouped]);
     // The edit dialog sizes itself to the list block (recipe-dialog.ts).
     useEffect(() => {
         const element = container.current;
@@ -112,6 +138,14 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     const patchPublished = (recipeId: string, value: boolean) =>
         setPublished(current => ({ list: items, byId: { ...(current.list === items ? current.byId : {}), [recipeId]: value } }));
     const publishedNotice = (value: boolean) => notify(value ? 'Рецепт опубликован' : 'Рецепт скрыт');
+    const patchGroups = (recipeId: string, groups: RecipeGroup[]) => {
+        setGrouped(current => ({ list: items, byId: { ...(current.list === items ? current.byId : {}), [recipeId]: groups.map(group => group.id) } }));
+        onGroupsSaved?.(groups);
+    };
+    const neighbours = (recipeId: string, shown: readonly RecipeListItem[]) => {
+        const index = shown.findIndex(({ id: shownId }) => shownId === recipeId);
+        return [shown[index + 1], shown[index - 1]].flatMap(card => card ? [card.id] : []);
+    };
     // recipe-action-menu UI-015: ⋯ on every card; its items follow the viewer's role (RecipeActionMenu). `shown` is the
     // order the cards are shown in, for the focus after a delete (UI-020).
     const cardActions = (recipe: RecipeListItem, shown: readonly RecipeListItem[]): RecipeCardActionHandlers => ({
@@ -124,10 +158,13 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
         onReact: reaction => { reactionsOf(recipe.id, recipe.reactions).choose(reaction); },
         // The user stays on the list (UI-020): the notice, one re-read, then the focus above.
         onDeleted: () => {
-            const index = shown.findIndex(({ id: shownId }) => shownId === recipe.id);
-            deletedFrom.current = { read: items, candidates: [shown[index + 1], shown[index - 1]].flatMap(card => card ? [card.id] : []) };
+            deletedFrom.current = { read: items, candidates: neighbours(recipe.id, shown) };
             notify('Успешно удалено');
             onListChanged();
+        },
+        onGroupsSaved: groups => {
+            if (leavesList?.(groups.map(group => group.id))) leftFrom.current = neighbours(recipe.id, shown);
+            patchGroups(recipe.id, groups);
         }
     });
     const cardProps = (recipe: RecipeListItem, shown: readonly RecipeListItem[]) => ({
@@ -147,6 +184,8 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
         onSaved: (notice?: ToastMessage) => succeed(notice ?? { message: 'Успешно сохранено', tone: 'success' }, editorOrigin, editorExit(recipeId)),
         // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
         onPublished: (value: boolean) => { patchPublished(recipeId, value); publishedNotice(value); },
+        // UI-035: the page stays; the list it returns to shows the change.
+        onGroupsSaved: (groups: RecipeGroup[]) => patchGroups(recipeId, groups),
         onDeleted: () => startTransition(() => {
             // The list re-reads once; the page reads by recipe id only, so the deleted recipe is never re-read.
             onListChanged();

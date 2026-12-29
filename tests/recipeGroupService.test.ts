@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecipeGroupColor } from '../src/types/recipes';
 import { makeDraft, makeRecipe, recipeId } from './recipeFixtures';
 
-const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
 import {
     recipeService, RecipeGroupColorInvalidError, RecipeGroupLimitError, RecipeGroupNameInvalidError, RecipeGroupNameTakenError, RecipeGroupNotFoundError,
-    RecipeGroupUnavailableError
+    RecipeGroupFullError, RecipeGroupUnavailableError, RecipeUnavailableError
 } from '../src/services/recipes';
+import { clearRecipeImageUrlCache } from '../src/services/recipe-images';
 // get_recipe always returns favorited_at (issue #158); a recipe fixture reads as not liked unless it sets the key.
 const asDetail = (recipe: object) => ({ favorited_at: null, ...recipe });
 
@@ -342,5 +343,235 @@ describe('recipes of one group (#173)', () => {
         await expect(recipeService.listGroupRecipes(groupA)).rejects.toThrow('Listing could not be completed');
         queryPages([page([{ ...rowOf(recipeId, 'member-1'), servings: null }])]);
         await expect(recipeService.listGroupRecipes(groupA)).rejects.toThrow('Recipe card facts are malformed');
+    });
+});
+
+describe('recipe save into a full group (issue #165)', () => {
+    it('maps the database refusal FC001 to RecipeGroupFullError with the cause (create and update)', async () => {
+        const cause = dbError('FC001', 'Recipe group is full');
+        sdk.rpc.mockResolvedValue({ data: null, error: cause });
+        const created: unknown = await recipeService.createRecipe({ ...makeDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
+        expect(created).toBeInstanceOf(RecipeGroupFullError);
+        expect((created as Error).cause).toBe(cause);
+        expect(sdk.rpc).toHaveBeenCalledTimes(1);
+        await expect(recipeService.updateRecipe(recipeId, { ...makeDraft(), group_ids: [groupA] }))
+            .rejects.toBeInstanceOf(RecipeGroupFullError);
+    });
+});
+
+describe('groups of one recipe (issue #155)', () => {
+    it('reads the caller group ids holding the recipe in one counted, ordered read under row-level security', async () => {
+        const query = queryPages([page([{ group_id: groupB }, { group_id: groupA }])]);
+        expect(await recipeService.listRecipeGroupIds(recipeId)).toEqual([groupB, groupA]);
+        expect(sdk.from).toHaveBeenCalledWith('recipe_group_memberships');
+        expect(query.select).toHaveBeenCalledWith('group_id', { count: 'exact' });
+        expect(query.eq.mock.calls).toEqual([['recipe_id', recipeId]]);
+        expect(query.order.mock.calls).toEqual([['group_id', { ascending: true }]]);
+        expect(query.range.mock.calls).toEqual([[0, 99]]);
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('collects every page and returns an empty list for a recipe in no group', async () => {
+        const query = queryPages([page([{ group_id: groupA }], 2), page([{ group_id: groupB }], 2)]);
+        expect(await recipeService.listRecipeGroupIds(recipeId)).toEqual([groupA, groupB]);
+        expect(query.range.mock.calls).toEqual([[0, 99], [1, 100]]);
+        queryPages([page([], 0)]);
+        expect(await recipeService.listRecipeGroupIds(recipeId)).toEqual([]);
+    });
+    it('rejects an empty recipe id without a request, a failed or uncounted read and a malformed row', async () => {
+        await expect(recipeService.listRecipeGroupIds('')).rejects.toThrow('Recipe is required');
+        expect(sdk.from).not.toHaveBeenCalled();
+        const cause = dbError('42501');
+        queryPages([{ data: null, count: null, error: cause }]);
+        await expect(recipeService.listRecipeGroupIds(recipeId)).rejects.toBe(cause);
+        queryPages([page([{ group_id: groupA }], null)]);
+        await expect(recipeService.listRecipeGroupIds(recipeId)).rejects.toThrow('Listing could not be completed');
+        queryPages([page([{ group_id: 1 }])]);
+        await expect(recipeService.listRecipeGroupIds(recipeId)).rejects.toThrow('Recipe group memberships are malformed');
+    });
+});
+
+describe('set the groups of one recipe (issue #155)', () => {
+    it('sends the full selection in one RPC call and resolves', async () => {
+        sdk.rpc.mockResolvedValue({ data: null, error: null });
+        await expect(recipeService.setRecipeGroups(recipeId, [groupA, groupB])).resolves.toBeUndefined();
+        expect(sdk.rpc.mock.calls).toEqual([['set_recipe_group_memberships', { p_recipe_id: recipeId, p_group_ids: [groupA, groupB] }]]);
+        expect(sdk.from).not.toHaveBeenCalled();
+    });
+    it('sends an empty list to remove the recipe from every group of the caller, and a repeated id once', async () => {
+        sdk.rpc.mockResolvedValue({ data: null, error: null });
+        await recipeService.setRecipeGroups(recipeId, []);
+        await recipeService.setRecipeGroups(recipeId, [groupA, groupA]);
+        expect(sdk.rpc.mock.calls).toEqual([
+            ['set_recipe_group_memberships', { p_recipe_id: recipeId, p_group_ids: [] }],
+            ['set_recipe_group_memberships', { p_recipe_id: recipeId, p_group_ids: [groupA] }]
+        ]);
+    });
+    it('rejects an empty recipe id, and a malformed group id as an unavailable group, without a request', async () => {
+        await expect(recipeService.setRecipeGroups('', [groupA])).rejects.toThrow('Recipe is required');
+        await expect(recipeService.setRecipeGroups(recipeId, [groupA, 'not-a-uuid'])).rejects.toBeInstanceOf(RecipeGroupUnavailableError);
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    const groupFkError = {
+        code: '23503', details: null, hint: null,
+        message: 'insert or update on table "recipe_group_memberships" violates foreign key constraint "recipe_group_memberships_group_id_fkey"'
+    };
+    it.each([
+        ['FC001', dbError('FC001', 'Recipe group is full'), RecipeGroupFullError],
+        ['P0002', dbError('P0002', 'Recipe not found'), RecipeUnavailableError],
+        ['22023', dbError('22023', 'Invalid group selection'), RecipeGroupUnavailableError],
+        ['the group FK', groupFkError, RecipeGroupUnavailableError]
+    ] as const)('maps %s to its typed error with the cause', async (_label, cause, ErrorClass) => {
+        sdk.rpc.mockResolvedValue({ data: null, error: cause });
+        const error: unknown = await recipeService.setRecipeGroups(recipeId, [groupA]).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(ErrorClass);
+        expect((error as Error).cause).toBe(cause);
+    });
+    it.each([dbError('42501', 'Recipe group access denied'), dbError('PGRST202'), new TypeError('Failed to fetch')])(
+        'rethrows any other error unchanged: %j', async cause => {
+            sdk.rpc.mockResolvedValue({ data: null, error: cause });
+            await expect(recipeService.setRecipeGroups(recipeId, [groupA])).rejects.toBe(cause);
+        });
+    it('rethrows a transport rejection unchanged', async () => {
+        const cause = new TypeError('Failed to fetch');
+        sdk.rpc.mockRejectedValue(cause);
+        await expect(recipeService.setRecipeGroups(recipeId, [groupA])).rejects.toBe(cause);
+    });
+});
+
+describe('group page entries with ghosts (issue #155)', () => {
+    const bucket = { remove: vi.fn(), createSignedUrls: vi.fn() };
+    const ghostPath = 'snapshots/ghost-1/thumb.webp';
+    const readableRow = (id: string, created_at: string) => ({
+        id, title: 'Пирог', description: '', created_by: 'member-1', created_at, updated_at: '', is_published: true,
+        image_thumb_path: null, image_full_path: null, cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_count: 0,
+        reactions: { counts: { like: 0, dislike: 0, love: 0, skull: 0, star: 0 }, own: null }, favorited_at: null,
+        recipe_category_memberships: [], recipe_group_memberships: [{ group_id: groupA }]
+    });
+    const readableEntry = (id: string, created_at: string) => {
+        const { favorited_at, recipe_category_memberships, recipe_group_memberships, ...rest } = readableRow(id, created_at);
+        void favorited_at; void recipe_category_memberships; void recipe_group_memberships;
+        return { ...rest, categories: [], thumb_url: null, is_favorite: false, is_unavailable: false };
+    };
+    const ghostRow = (id: string, created_at: string | null, overrides: Record<string, unknown> = {}) => ({
+        id, title: 'Суп', cooking_time_minutes: 30, servings: 2, difficulty: 'easy', ingredient_count: 3,
+        categories: [{ id: 'soup', name: 'Супы' }], creator_name: 'anna', image_thumb_path: null, created_at,
+        added_at: '2026-12-20T10:00:00+00:00', is_unavailable: true, ...overrides
+    });
+    function backend(readableRows: unknown[], ghosts: { data: unknown; error: unknown }) {
+        const query = queryPages([page(readableRows)]);
+        sdk.rpc.mockResolvedValue(ghosts);
+        return query;
+    }
+    beforeEach(() => {
+        clearRecipeImageUrlCache();
+        sdk.storage.from.mockReturnValue(bucket);
+        bucket.remove.mockResolvedValue({ data: [], error: null });
+        bucket.createSignedUrls.mockImplementation((paths: string[]) => Promise.resolve({
+            data: paths.map(path => ({ path, signedUrl: `https://storage.test/${path}`, error: null })), error: null
+        }));
+    });
+
+    it('merges readable recipes and ghosts by recipe creation time, newest first, unknown last, ties by id', async () => {
+        const query = backend([readableRow('r-12', '2026-12-12T08:00:00+00:00'), readableRow('r-10', '2026-12-10T08:00:00+00:00')], {
+            data: [ghostRow('g-11', '2026-12-11T08:00:00.5+00:00', { image_thumb_path: ghostPath }),
+                ghostRow('a-10', '2026-12-10T08:00:00+00:00'), ghostRow('g-none', null)], error: null
+        });
+        expect(await recipeService.listGroupEntries(groupA)).toEqual([
+            readableEntry('r-12', '2026-12-12T08:00:00+00:00'),
+            { ...ghostRow('g-11', '2026-12-11T08:00:00.5+00:00', { image_thumb_path: ghostPath }), thumb_url: `https://storage.test/${ghostPath}` },
+            { ...ghostRow('a-10', '2026-12-10T08:00:00+00:00'), thumb_url: null },
+            readableEntry('r-10', '2026-12-10T08:00:00+00:00'),
+            { ...ghostRow('g-none', null), thumb_url: null }
+        ]);
+        expect(query.eq.mock.calls).toEqual([['recipe_group_memberships.group_id', groupA]]);
+        expect(sdk.rpc.mock.calls).toEqual([['list_unavailable_group_recipes', { p_group_id: groupA }]]);
+        expect(bucket.createSignedUrls).toHaveBeenCalledWith([ghostPath], 3600);
+    });
+    it('keeps a recipe present in both reads once, as the readable entry', async () => {
+        backend([readableRow('r-1', '2026-12-05T12:00:00+00:00')], { data: [ghostRow('r-1', '2026-12-05T12:00:00+00:00')], error: null });
+        expect(await recipeService.listGroupEntries(groupA)).toEqual([readableEntry('r-1', '2026-12-05T12:00:00+00:00')]);
+    });
+    it('returns only ghosts for a group without readable recipes, and an empty list when both reads are empty', async () => {
+        backend([], { data: [ghostRow('g-1', null)], error: null });
+        expect((await recipeService.listGroupEntries(groupA)).map(({ id }) => id)).toEqual(['g-1']);
+        backend([], { data: [], error: null });
+        expect(await recipeService.listGroupEntries(groupA)).toEqual([]);
+    });
+    it('gives an empty list for an unknown or foreign group (P0002) and for a malformed id without a request', async () => {
+        backend([], { data: null, error: dbError('P0002', 'Recipe group not found') });
+        expect(await recipeService.listGroupEntries(groupB)).toEqual([]);
+        vi.resetAllMocks();
+        expect(await recipeService.listGroupEntries('not-a-uuid')).toEqual([]);
+        expect(sdk.from).not.toHaveBeenCalled();
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('keeps a ghost without a URL when signing fails', async () => {
+        bucket.createSignedUrls.mockRejectedValue(new Error('offline'));
+        backend([], { data: [ghostRow('g-1', null, { image_thumb_path: ghostPath })], error: null });
+        expect((await recipeService.listGroupEntries(groupA))[0]).toMatchObject({ id: 'g-1', image_thumb_path: ghostPath, thumb_url: null });
+    });
+    it('rejects with another ghost read error or a failed readable read', async () => {
+        const error = dbError('42501', 'Recipe group access denied');
+        backend([], { data: null, error });
+        await expect(recipeService.listGroupEntries(groupA)).rejects.toBe(error);
+        queryPages([{ data: null, count: 1, error: new Error('network') }]);
+        sdk.rpc.mockResolvedValue({ data: [], error: null });
+        await expect(recipeService.listGroupEntries(groupA)).rejects.toThrow('network');
+    });
+    it.each([
+        ['a non-array result', null],
+        ['a missing marker', [ghostRow('g', null, { is_unavailable: undefined })]],
+        ['an empty id', [ghostRow('', null)]],
+        ['a numeric title', [ghostRow('g', null, { title: 1 })]],
+        ['an empty creation time', [ghostRow('g', '')]],
+        ['a missing added time', [ghostRow('g', null, { added_at: null })]],
+        ['malformed categories', [ghostRow('g', null, { categories: [{ id: 'soup' }] })]],
+        ['a numeric creator', [ghostRow('g', null, { creator_name: 7 })]],
+        ['an empty photo path', [ghostRow('g', null, { image_thumb_path: '' })]],
+        ['an unknown difficulty', [ghostRow('g', null, { difficulty: 'extreme' })]]
+    ])('rejects a ghost read with %s', async (_label, data) => {
+        backend([], { data, error: null });
+        await expect(recipeService.listGroupEntries(groupA)).rejects.toThrow(/malformed/);
+    });
+});
+
+describe('remove a recipe from a group page (issue #155)', () => {
+    const bucket = { remove: vi.fn() };
+    const ghostPath = 'snapshots/ghost-1/thumb.webp';
+    beforeEach(() => {
+        sdk.storage.from.mockReturnValue(bucket);
+        bucket.remove.mockResolvedValue({ data: [], error: null });
+    });
+    it('removes the entry and the photo of its deleted snapshot, best effort', async () => {
+        sdk.rpc.mockResolvedValue({ data: ghostPath, error: null });
+        await expect(recipeService.removeUnavailableGroupRecipe(groupA, recipeId)).resolves.toBeUndefined();
+        expect(sdk.rpc.mock.calls).toEqual([['remove_unavailable_group_recipe', { p_group_id: groupA, p_recipe_id: recipeId }]]);
+        expect(bucket.remove).toHaveBeenCalledWith([ghostPath]);
+        bucket.remove.mockRejectedValue(new Error('offline'));
+        await expect(recipeService.removeUnavailableGroupRecipe(groupA, recipeId)).resolves.toBeUndefined();
+    });
+    it('does not touch storage when the snapshot stays or had no photo', async () => {
+        sdk.rpc.mockResolvedValue({ data: null, error: null });
+        await expect(recipeService.removeUnavailableGroupRecipe(groupA, recipeId)).resolves.toBeUndefined();
+        expect(bucket.remove).not.toHaveBeenCalled();
+    });
+    it('rejects an empty recipe id, and a malformed group id as not found, without a request', async () => {
+        await expect(recipeService.removeUnavailableGroupRecipe(groupA, '')).rejects.toThrow('Recipe is required');
+        await expect(recipeService.removeUnavailableGroupRecipe('not-a-uuid', recipeId)).rejects.toBeInstanceOf(RecipeGroupNotFoundError);
+        expect(sdk.rpc).not.toHaveBeenCalled();
+    });
+    it('maps an unknown or foreign group (P0002) to RecipeGroupNotFoundError and rethrows other errors', async () => {
+        const cause = dbError('P0002', 'Recipe group not found');
+        sdk.rpc.mockResolvedValue({ data: null, error: cause });
+        const error: unknown = await recipeService.removeUnavailableGroupRecipe(groupA, recipeId).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(RecipeGroupNotFoundError);
+        expect((error as Error).cause).toBe(cause);
+        const denied = dbError('42501', 'Recipe group access denied');
+        sdk.rpc.mockResolvedValue({ data: null, error: denied });
+        await expect(recipeService.removeUnavailableGroupRecipe(groupA, recipeId)).rejects.toBe(denied);
+    });
+    it('rejects a malformed result', async () => {
+        sdk.rpc.mockResolvedValue({ data: 1, error: null });
+        await expect(recipeService.removeUnavailableGroupRecipe(groupA, recipeId)).rejects.toThrow('Unavailable group recipe removal was not confirmed');
     });
 });

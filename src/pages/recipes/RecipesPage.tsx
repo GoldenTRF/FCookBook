@@ -52,7 +52,12 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // retry of either keeps the list as it is (my-recipes-groups-filter UI-009, UI-012; issue #93 AC-4).
     const loading = data.loading || !categoryFilter.options.settled || (scope === 'mine' && !groupFilter.options.settled);
     const { recipes: listed, container, heading, notify, toasts, cardProps, detailProps } = useRecipeListRoutes({
-        list, id, editor, items: data.value, loading, onListChanged: () => setRevision(value => value + 1)
+        list, id, editor, items: data.value, loading, onListChanged: () => setRevision(value => value + 1),
+        // recipe-groups-dialog UI-036: a group created in the dialog and saved joins the group filter (one options re-read).
+        onGroupsSaved: groups => {
+            const known = groupFilter.options.value;
+            if (scope === 'mine' && groups.some(group => !known?.some(option => option.id === group.id))) groupFilter.options.retry();
+        }
     });
     // Within one filter OR, between the filters AND (issue #93 AC-2).
     const byCategory = filterBySelectedIds<RecipeListItem>(listed, categoryFilter.selectedIds, recipe => recipe.categories.map(({ id }) => id));

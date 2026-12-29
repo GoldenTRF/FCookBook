@@ -1,7 +1,8 @@
 // ADR 0014, amendment "group management": the browser copy of the database group name rules (GM-05).
 import { describe, expect, it } from 'vitest';
 import {
-    DEFAULT_RECIPE_GROUP_COLOR, isRecipeGroupColor, RECIPE_GROUP_LIMIT, RECIPE_GROUP_NAME_MAX, recipeGroupNameError
+    DEFAULT_RECIPE_GROUP_COLOR, isRecipeGroupColor, isRecipeGroupFull, RECIPE_GROUP_LIMIT, RECIPE_GROUP_NAME_MAX, RECIPE_GROUP_RECIPE_LIMIT,
+    recipeGroupNameError
 } from '../src/lib/recipe-group-rules';
 import { RECIPE_GROUP_COLORS } from '../src/types/recipes';
 
@@ -9,7 +10,7 @@ const groups = [{ id: 'g1', name: 'Любимые' }, { id: 'g2', name: 'Поп�
 
 describe('recipe group name rules', () => {
     it('matches the database limits', () => {
-        expect(RECIPE_GROUP_LIMIT).toBe(20);
+        expect(RECIPE_GROUP_LIMIT).toBe(100);
         expect(RECIPE_GROUP_NAME_MAX).toBe(30);
     });
     it.each(['', '   ', '　 \t\n'])('rejects an empty name after trimming: %j', name => {
@@ -49,5 +50,17 @@ describe('recipe group colours (#173)', () => {
     });
     it.each([0, 9, -1, 2.5, Number.NaN, '7', null, undefined, [7]])('rejects %j', value => {
         expect(isRecipeGroupColor(value)).toBe(false);
+    });
+});
+
+describe('recipes per group (issue #165)', () => {
+    it('matches the database limit of 50 readable recipes per group', () => {
+        expect(RECIPE_GROUP_RECIPE_LIMIT).toBe(50);
+    });
+    it.each([[0, false], [49, false], [50, true], [52, true]])('a group with %i recipes without this recipe is full: %s', (count, full) => {
+        expect(isRecipeGroupFull(count, false)).toBe(full);
+    });
+    it.each([49, 50, 52])('a group with %i recipes that holds this recipe stays selectable', count => {
+        expect(isRecipeGroupFull(count, true)).toBe(false);
     });
 });

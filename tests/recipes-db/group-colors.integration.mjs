@@ -8,6 +8,9 @@ import { assertTestContainer, sql, uid, asUser, helpers, literal } from './suppo
 
 const container = process.env.RECIPE_GROUP_COLORS_TEST_CONTAINER;
 const target = '20261227120000_recipe_group_colors.sql';
+// Groups per user: 20 at the target migration, 100 since 20261228140000_recipe_groups_dialog (issue #164); the suite runs
+// against the full chain.
+const GROUP_LIMIT = 100;
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
 // legacy.sql accounts: 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected; 6 blocked member;
@@ -113,9 +116,9 @@ test('create: an invalid colour is rejected with its own error; the name and lim
         ${['0', '9', '-1', 'NULL'].map(color => expectError(`SELECT public.create_recipe_group('Новая', ${color})`, [], invalidColor)).join('\n')}
         ${expectError("SELECT public.create_recipe_group('   ', 3)", [], '22023:Invalid group name')}
         ${expectError("SELECT public.create_recipe_group(' супы ', 3)", [], '23505:Recipe group name already exists')}
-        SELECT public.create_recipe_group('Группа ' || n, 2) FROM generate_series(1, 17) n;
-        ${expectError("SELECT public.create_recipe_group('Двадцать первая', 2)", [], '54000:Recipe group limit reached')}
-        ${check(`(SELECT count(*) FROM public.recipe_groups WHERE owner_id = '${uid(1)}') = 20
+        SELECT public.create_recipe_group('Группа ' || n, 2) FROM generate_series(1, ${GROUP_LIMIT - 3}) n;
+        ${expectError("SELECT public.create_recipe_group('Лишняя', 2)", [], '54000:Recipe group limit reached')}
+        ${check(`(SELECT count(*) FROM public.recipe_groups WHERE owner_id = '${uid(1)}') = ${GROUP_LIMIT}
             AND NOT EXISTS (SELECT FROM public.recipe_groups WHERE name = 'Новая')`, 'failed creates leave nothing behind')}`);
 });
 

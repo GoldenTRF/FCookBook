@@ -1,4 +1,5 @@
-// ADR 0014, amendment "group management": users create, rename and delete their own recipe groups (at most 20).
+// ADR 0014, amendment "group management": users create, rename and delete their own recipe groups (at most 20;
+// 100 since 20261228140000_recipe_groups_dialog, issue #164).
 // Runs only against the guarded disposable container.
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +10,8 @@ import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, l
 const container = process.env.RECIPE_GROUP_MANAGEMENT_TEST_CONTAINER;
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
+// Groups per user in the final schema (issue #164); the suite runs against the full chain.
+const GROUP_LIMIT = 100;
 // legacy.sql accounts: 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected; 6 blocked member;
 // 7 blocked admin; 8 has no profile. Created after the migrations: 9 (approved member, concurrency only).
 const MISSING = '99999999-0000-4000-8000-000000000000';
@@ -115,15 +118,15 @@ test('create: name length 1-30 characters, case-insensitive duplicates rejected'
         ${check(`cardinality(${groupsOf(1)}) = 4`, 'failed creates leave nothing behind')}`);
 });
 
-test('create: at most 20 groups per user; a deletion frees a place', () => {
+test(`create: at most ${GROUP_LIMIT} groups per user; a deletion frees a place`, () => {
     isolated(`${asUser(1)}
-        SELECT ${create("'Группа ' || n")} FROM generate_series(1, 18) n;
-        ${check(`cardinality(${groupsOf(1)}) = 20`, 'twenty groups are allowed')}
-        ${expectError("SELECT public.create_recipe_group('Двадцать первая')", [], '54000:Recipe group limit reached')}
+        SELECT ${create("'Группа ' || n")} FROM generate_series(1, ${GROUP_LIMIT - 2}) n;
+        ${check(`cardinality(${groupsOf(1)}) = ${GROUP_LIMIT}`, `${GROUP_LIMIT} groups are allowed`)}
+        ${expectError("SELECT public.create_recipe_group('Лишняя')", [], '54000:Recipe group limit reached')}
         ${expectError("SELECT public.create_recipe_group('Любимые')", [], '54000:Recipe group limit reached')}
         SELECT public.delete_recipe_group((SELECT id FROM public.recipe_groups WHERE name = 'Группа 1'));
-        SELECT ${create("'Двадцатая снова'")};
-        ${check(`cardinality(${groupsOf(1)}) = 20 AND ${groupsOf(1)}[20] = 'Двадцатая снова@20'`,
+        SELECT ${create("'Последняя снова'")};
+        ${check(`cardinality(${groupsOf(1)}) = ${GROUP_LIMIT} AND ${groupsOf(1)}[${GROUP_LIMIT}] = 'Последняя снова@${GROUP_LIMIT}'`,
             'after a deletion the user can create again')}
         RESET ROLE; ${asUser(2)}
         ${check(`(${create("'Своя'")})->>'name' = 'Своя'`, 'the limit is per user')}`);
@@ -203,9 +206,9 @@ test('deleted defaults are not recreated; new profiles are still seeded', () => 
         ${check(`${groupsOf(1)} = ARRAY['Своя@0']`, 'the existing user is not reseeded')}`);
 });
 
-test('parallel creates of one user serialize: never more than 20 groups and no position conflict', async () => {
+test(`parallel creates of one user serialize: never more than ${GROUP_LIMIT} groups and no position conflict`, async () => {
     const reset = `DELETE FROM public.recipe_groups WHERE owner_id = '${uid(9)}' AND position > 1;`;
-    sql(container, `BEGIN; ${asUser(9)} SELECT ${create("'Группа ' || n")} FROM generate_series(1, 16) n; COMMIT;`);
+    sql(container, `BEGIN; ${asUser(9)} SELECT ${create("'Группа ' || n")} FROM generate_series(1, ${GROUP_LIMIT - 4}) n; COMMIT;`);
     const a = session(container, `BEGIN; ${asUser(9)} SELECT ${create("'Левая'")}; SELECT 'GROUP_CREATED';`, 'GROUP_CREATED', { keepOpen: true });
     let b, released = false;
     try {
@@ -217,9 +220,9 @@ test('parallel creates of one user serialize: never more than 20 groups and no p
         a.finish('COMMIT;'); released = true;
         const [, right] = await Promise.all([a.done, b.done]);
         assert.match(right, /^B:success$/m, 'the waiting create runs after the first one commits');
-        assert.match(right, /^B2:54000:Recipe group limit reached$/m, 'the 21st create fails');
+        assert.match(right, /^B2:54000:Recipe group limit reached$/m, 'the create over the limit fails');
         assert.equal(sql(container, `SELECT count(*) || ':' || count(DISTINCT position) || ':' || max(position)
-            FROM public.recipe_groups WHERE owner_id = '${uid(9)}';`), '20:20:19');
+            FROM public.recipe_groups WHERE owner_id = '${uid(9)}';`), `${GROUP_LIMIT}:${GROUP_LIMIT}:${GROUP_LIMIT - 1}`);
     } finally {
         if (!released) a.finish('ROLLBACK;');
         await Promise.allSettled([a.done, ...(b ? [b.done] : [])]);

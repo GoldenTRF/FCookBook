@@ -5,7 +5,7 @@ import { AppRoutes } from '@/app/router';
 import { recipeService } from '../src/services/recipes';
 import type { RecipeGroupSummary } from '../src/types/recipes';
 import { deferred, makeProfile } from './authFixtures';
-import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
+import { availableGroupEntries, categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { setViewport } from './viewport';
 
@@ -22,10 +22,13 @@ vi.mock('../src/services/recipes', async () => {
     return {
         RecipeSavedReadError: fixtures.MockRecipeSavedReadError, RecipePhotoSaveError: fixtures.MockRecipePhotoSaveError,
         RecipeGroupNameTakenError: fixtures.MockRecipeGroupNameTakenError, RecipeGroupUnavailableError: fixtures.MockRecipeGroupUnavailableError,
+        RecipeGroupFullError: fixtures.MockRecipeGroupFullError, RecipeUnavailableError: fixtures.MockRecipeUnavailableError,
+        RecipeGroupLimitError: fixtures.MockRecipeGroupLimitError,
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
             createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
-            getGroup: vi.fn(), listGroupRecipes: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn()
+            getGroup: vi.fn(), listGroupEntries: vi.fn(), removeUnavailableGroupRecipe: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(),
+            listGroupSummaries: vi.fn(), listRecipeGroupIds: vi.fn(), setRecipeGroups: vi.fn(), createGroup: vi.fn()
         }
     };
 });
@@ -73,9 +76,12 @@ beforeEach(() => {
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
     service.getGroup.mockResolvedValue(dacha);
-    service.listGroupRecipes.mockResolvedValue([makeRecipe()]);
+    service.listGroupEntries.mockResolvedValue(availableGroupEntries([makeRecipe()]));
     service.deleteRecipe.mockResolvedValue(undefined);
     service.setRecipePublished.mockImplementation(async (_id, published) => published);
+    service.listGroupSummaries.mockResolvedValue([dacha]);
+    service.listRecipeGroupIds.mockResolvedValue([]);
+    service.setRecipeGroups.mockResolvedValue(undefined);
 });
 
 // Viewer = another approved user; Manager = the creator or an approved administrator (UI-002).
@@ -102,7 +108,7 @@ async function openMenuAt(user: User, place: Place, published: boolean, auth: Re
     const recipe = makeRecipe({ is_published: published });
     service.listRecipes.mockResolvedValue([recipe]);
     service.listRecipesByCreator.mockResolvedValue([makeMyRecipe({ is_published: published })]);
-    service.listGroupRecipes.mockResolvedValue([recipe]);
+    service.listGroupEntries.mockResolvedValue(availableGroupEntries([recipe]));
     service.getRecipe.mockResolvedValue(recipe);
     if (place === 'recipe page') {
         open(`/recipes/${recipeId}`, auth);
@@ -119,10 +125,11 @@ describe('menu content by role and state (UI-001..UI-006, UI-008, UI-009, UI-016
             const user = userEvent.setup();
             const menu = await openMenuAt(user, place, roleCase.published, as(roleCase.profile[0], roleCase.profile[1]));
             expect(menuContent(menu)).toEqual(roleCase.expected);
-            // UI-008, UI-009: both items disabled for every role in this task (#154, #155).
-            for (const name of ['Поделиться', 'Группы…']) {
-                expect(within(menu).getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBe('true');
-            }
+            // UI-008: «Поделиться» disabled for every role (#154). recipe-groups-dialog UI-001: «Группы…» disabled only for an
+            // administrator on another user's unpublished recipe (#199).
+            expect(within(menu).getByRole('menuitem', { name: 'Поделиться' }).getAttribute('aria-disabled')).toBe('true');
+            const groupsDisabled = roleCase.name === 'an administrator on another user\'s hidden recipe';
+            expect(within(menu).getByRole('menuitem', { name: 'Группы…' }).getAttribute('aria-disabled')).toBe(groupsDisabled ? 'true' : null);
         });
     it.each(['card on «Все рецепты»', 'recipe page'] as const)('UI-004 UI-005 the %s puts the separator directly before «Удалить» and uses the listed icons', async place => {
         const user = userEvent.setup();
@@ -140,10 +147,11 @@ describe('menu content by role and state (UI-001..UI-006, UI-008, UI-009, UI-016
     });
 });
 
-describe('disabled items (UI-008, UI-009)', () => {
-    it.each(['Поделиться', 'Группы…'])('UI-008 UI-009 clicking «%s» on a card leaves the menu open with the half-opacity disabled look', async name => {
+describe('disabled items (UI-008; recipe-groups-dialog UI-001)', () => {
+    it.each([['Поделиться', true, 'member-2', 'member'], ['Группы…', false, 'admin-1', 'admin']] as const)(
+        'UI-008 recipe-groups-dialog UI-001 clicking «%s» on a card leaves the menu open with the half-opacity disabled look', async (name, published, id, role) => {
         const user = userEvent.setup();
-        const menu = await openMenuAt(user, 'card on «Все рецепты»', true, as('member-2', 'member'));
+        const menu = await openMenuAt(user, 'card on «Все рецепты»', published, as(id, role));
         const item = within(menu).getByRole('menuitem', { name });
         expect(classes(item)).toContain('data-disabled:opacity-50');
         expect(item.hasAttribute('data-disabled')).toBe(true);
@@ -228,7 +236,7 @@ describe('position (UI-012)', () => {
 });
 
 describe('keyboard and closing on a card (UI-014)', () => {
-    it('UI-014 Enter opens with «Поставить реакцию» focused, arrows reach the disabled «Группы…», Escape returns to ⋯', async () => {
+    it('UI-014 Enter opens with «Поставить реакцию» focused, arrows reach and pass the disabled «Поделиться», Escape returns to ⋯', async () => {
         open('/recipes', as('member-2', 'member')); const user = userEvent.setup();
         await main().findByRole('link', { name: 'Пирог' });
         const trigger = cardActions();
@@ -238,12 +246,12 @@ describe('keyboard and closing on a card (UI-014)', () => {
         await waitFor(() => expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Поставить реакцию' })));
         await user.keyboard('{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Поделиться' }));
-        await user.keyboard('{ArrowDown}');
-        expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Группы…' }));
         await user.keyboard('{Enter}');
         await user.keyboard(' ');
         expect(screen.getByRole('menu')).toBeTruthy();
         expect(screen.queryByRole('dialog')).toBeNull();
+        await user.keyboard('{ArrowDown}');
+        expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Группы…' }));
         await user.keyboard('{ArrowUp}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Поделиться' }));
         await user.keyboard('{Escape}');
@@ -372,14 +380,14 @@ describe('«Удалить» from a card (UI-019, UI-020)', () => {
         expect(service.listRecipes).toHaveBeenCalledTimes(4);
     });
     it('UI-020 an administrator deletes another user\'s only card on the group page and focus goes to the group h1', async () => {
-        service.listGroupRecipes.mockResolvedValueOnce([pie]).mockResolvedValueOnce([]);
+        service.listGroupEntries.mockResolvedValueOnce(availableGroupEntries([pie])).mockResolvedValueOnce([]);
         open(`/groups/${groupId}`, as('admin-1', 'admin')); const user = userEvent.setup();
         await chooseCardAction(user, 'Удалить');
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }));
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('heading', { level: 1, name: 'Дачное' })));
         expect(location()).toBe(`/groups/${groupId}`);
         expect(statusTexts()).toContain('Успешно удалено');
-        expect(service.listGroupRecipes).toHaveBeenCalledTimes(2);
+        expect(service.listGroupEntries).toHaveBeenCalledTimes(2);
     });
     it('UI-020 deleting the first card on «Мои рецепты» focuses the next one', async () => {
         service.listRecipesByCreator.mockResolvedValueOnce([borscht, pie].map(recipe => ({ ...recipe, group_ids: [] })))
@@ -389,5 +397,59 @@ describe('«Удалить» from a card (UI-019, UI-020)', () => {
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Удалить' }));
         await waitFor(() => expect(document.activeElement).toBe(cardActions('Пирог')));
         expect(location()).toBe('/my-recipes');
+    });
+});
+
+// docs/ui-specs/recipe-groups-dialog.md UI-001 … UI-003 (supersede recipe-action-menu UI-009): «Группы…» opens the dialog.
+describe('«Группы…» opens the «Группы рецепта» dialog (recipe-groups-dialog UI-001 … UI-003)', () => {
+    it.each([
+        ['another user on a published recipe', true, 'member-2', 'member'],
+        ['the creator on a hidden recipe', false, 'member-1', 'member'],
+        ['an administrator who is the creator on a hidden recipe', false, 'member-1', 'admin'],
+        ['an administrator on another user\'s published recipe', true, 'admin-1', 'admin']
+    ] as const)('UI-001 UI-002 is enabled for %s and opens the dialog for that recipe', async (_name, published, id, role) => {
+        const user = userEvent.setup();
+        const menu = await openMenuAt(user, 'card on «Все рецепты»', published, as(id, role));
+        const item = within(menu).getByRole('menuitem', { name: 'Группы…' });
+        expect(item.hasAttribute('aria-disabled')).toBe(false);
+        await user.click(item);
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+        const dialog = await screen.findByRole('dialog', { name: 'Группы рецепта' });
+        expect(await within(dialog).findByRole('checkbox', { name: 'Дачное 1/50' })).toBeTruthy();
+        expect(service.listRecipeGroupIds).toHaveBeenCalledExactlyOnceWith(recipeId);
+    });
+    it('UI-001 an administrator on another user\'s hidden recipe gets a disabled item that opens nothing', async () => {
+        const user = userEvent.setup();
+        const menu = await openMenuAt(user, 'recipe page', false, as('admin-1', 'admin'));
+        const item = within(menu).getByRole('menuitem', { name: 'Группы…' });
+        expect(item.getAttribute('aria-disabled')).toBe('true');
+        await user.click(item);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(service.listGroupSummaries).not.toHaveBeenCalled();
+    });
+    it.each(['{Enter}', ' '])('UI-002 the keyboard (%s) opens it from the recipe page', async key => {
+        const user = userEvent.setup();
+        const menu = await openMenuAt(user, 'recipe page', true, as('member-2', 'member'));
+        within(menu).getByRole('menuitem', { name: 'Группы…' }).focus();
+        await user.keyboard(key);
+        expect(await screen.findByRole('dialog', { name: 'Группы рецепта' })).toBeTruthy();
+    });
+    it('UI-003 Escape closes the dialog and returns focus to the card ⋯', async () => {
+        open('/recipes', as('member-2', 'member')); const user = userEvent.setup();
+        await chooseCardAction(user, 'Группы…');
+        const dialog = await screen.findByRole('dialog', { name: 'Группы рецепта' });
+        await within(dialog).findByRole('checkbox', { name: 'Дачное 1/50' });
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(cardActions()));
+    });
+    it('UI-003 «Отмена» returns focus to the recipe page ⋯', async () => {
+        const user = userEvent.setup();
+        const menu = await openMenuAt(user, 'recipe page', true, as('member-2', 'member'));
+        await user.click(within(menu).getByRole('menuitem', { name: 'Группы…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Группы рецепта' });
+        await user.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Действия с рецептом' })));
     });
 });
