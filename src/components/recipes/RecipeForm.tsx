@@ -15,7 +15,7 @@ import type { ToastMessage } from '@/components/common/useToasts';
 import type { Category, Recipe, RecipeDraft, RecipeGroup, RecipePhotoChange } from '@/types/recipes';
 import { describedBy, initialRecipeFormValues, isSameRecipeDraft, noErrors, toggleById, validateRecipeForm } from './recipe-form-model';
 import type { RecipeFormErrors } from './recipe-form-model';
-import { actionButtonClass, CancelButton, DiscardButton, EditorActions, EditorBody, PublishButton } from './recipe-editor-layout';
+import { actionButtonClass, CancelButton, EditorActions, EditorBody } from './recipe-editor-layout';
 import { CharacterCounter, FieldError, FieldHeading, FieldLabel, textFieldClass } from './recipe-field';
 import { MarkdownField } from './MarkdownField';
 import type { MarkdownFieldTab } from './MarkdownField';
@@ -28,9 +28,9 @@ import { RecipePhotoField } from './RecipePhotoField';
 /** Info notice when the recipe was saved but its photo change was not (ADR 0015 "Flows", toasts.md UI-026). */
 const photoNotSavedNotice: ToastMessage = { message: 'Рецепт сохранён, но фото не загружено', tone: 'info' };
 
-/** Create Dish V2 form body and action bar (docs/ui-specs/create-dish-v2.md); rendered inside RecipeEditor. */
+/** Create Dish V2 form body and action bar in edit mode (docs/ui-specs/create-dish-v2.md); rendered inside RecipeEditor. */
 export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingChange }: {
-    recipe?: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string, notice?: ToastMessage) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
+    recipe: Recipe; onPersisted: (saved?: Recipe) => void; onSaved: (recipeId: string, notice?: ToastMessage) => void; onCancel: () => void; onSavingChange: (saving: boolean) => void;
 }) {
     const { profile } = useAuth();
     const [initial] = useState(() => initialRecipeFormValues(recipe));
@@ -52,22 +52,18 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
     const formRef = useRef<HTMLFormElement>(null);
     const active = useRef(true);
     useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-    const allowed = profile?.status === 'approved' && (!recipe || canModifyRecipe(profile, recipe.created_by));
-    // Groups are personal: only a new recipe or the viewer's own one shows them, never an administrator's foreign recipe
+    const allowed = profile?.status === 'approved' && canModifyRecipe(profile, recipe.created_by);
+    // Groups are personal: only the viewer's own recipe shows them, never an administrator's foreign recipe
     // (recipe-groups UI-051, ADR 0014). The database enforces it; this only shapes the form.
-    const showGroups = !recipe || (recipe.created_by !== null && recipe.created_by === profile?.id);
+    const showGroups = recipe.created_by !== null && recipe.created_by === profile?.id;
     // The groups the stored recipe is in: those stay selectable when full (recipe-groups-dialog UI-042).
     const storedGroupIds = (initial.groups ?? []).map(group => group.id);
 
     function setPending(value: boolean) {
         savingRef.current = value; setSaving(value); onSavingChange(value);
     }
-    // Implicit submission (Enter) and «Создать» save unpublished; only the globe publishes (create-dish-v2-v4 UI-058, UI-059).
-    function submit(event: FormEvent) {
+    async function save(event: FormEvent) {
         event.preventDefault();
-        void save(false);
-    }
-    async function save(publish: boolean) {
         if (savingRef.current || !allowed) return;
         setSaveError(''); setPhotoError('');
         const result = validateRecipeForm({ title, description, categories, ingredients, links, groups: showGroups ? groups : null });
@@ -78,20 +74,18 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
             return;
         }
         setErrors(noErrors);
-        if (recipe && photo.kind === 'keep' && isUnchanged(result.draft)) { onCancel(); return; }
+        if (photo.kind === 'keep' && isUnchanged(result.draft)) { onCancel(); return; }
         setPending(true);
         try {
             // Keeping the photo omits the change, as before photos existed.
             const photoArgs = photo.kind === 'keep' ? [] as const : [photo] as const;
-            const saved = recipe ? await recipeService.updateRecipe(recipe.id, result.draft, ...photoArgs)
-                : publish ? await recipeService.createRecipe(result.draft, photoArgs[0], { publish: true })
-                : await recipeService.createRecipe(result.draft, ...photoArgs);
+            const saved = await recipeService.updateRecipe(recipe.id, result.draft, ...photoArgs);
             // The recipe is stored even if the form was closed meanwhile: report it (with the stored recipe, so the owner
             // can show it), but navigate only while open.
             onPersisted(saved);
             if (active.current) onSaved(saved.id);
         } catch (error) {
-            // Both mean the recipe is stored: never keep the form open, a re-submit would save it again (a duplicate on create).
+            // Both mean the recipe is stored: never keep the form open, a re-submit would save it again.
             if (error instanceof RecipeSavedReadError || error instanceof RecipePhotoSaveError) onPersisted();
             if (!active.current) return;
             if (error instanceof RecipeSavedReadError) onSaved(error.recipeId);
@@ -143,9 +137,9 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
         setCategories(current => toggleById(current, category));
         setErrors(current => ({ ...current, categories: undefined }));
     }
-    return <form ref={formRef} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+    return <form ref={formRef} onSubmit={event => void save(event)} noValidate className="flex min-h-0 flex-1 flex-col">
         <EditorBody><fieldset disabled={saving || !allowed} className="flex min-w-0 flex-col gap-4">
-            <RecipePhotoField stored={Boolean(recipe?.image_thumb_path)} storedUrl={recipe?.thumb_url ?? null} change={photo} error={photoError}
+            <RecipePhotoField stored={Boolean(recipe.image_thumb_path)} storedUrl={recipe.thumb_url ?? null} change={photo} error={photoError}
                 onChange={change => { setPhoto(change); setPhotoError(''); }} />
             <div className="flex flex-col gap-2">
                 <FieldLabel htmlFor="recipe-title" required
@@ -187,13 +181,10 @@ export function RecipeForm({ recipe, onPersisted, onSaved, onCancel, onSavingCha
                 onLinkError={(key, patch) => setErrors(current => ({ ...current, links: { ...current.links, [key]: { ...current.links[key], ...patch } } }))} />
         </fieldset></EditorBody>
         <EditorActions error={saveError}>
-            {recipe ? <CancelButton onClick={onCancel} disabled={saving} /> : <DiscardButton onClick={onCancel} disabled={saving} />}
-            <div className="flex items-center gap-3">
-                {!recipe && <PublishButton onClick={() => void save(true)} disabled={!allowed} busy={saving} />}
-                <Button type="submit" disabled={!allowed} aria-disabled={saving || undefined} className={actionButtonClass}>
-                    {saving ? 'Сохранение…' : recipe ? 'Сохранить' : 'Создать'}
-                </Button>
-            </div>
+            <CancelButton onClick={onCancel} disabled={saving} />
+            <Button type="submit" disabled={!allowed} aria-disabled={saving || undefined} className={actionButtonClass}>
+                {saving ? 'Сохранение…' : 'Сохранить'}
+            </Button>
             {saving && <p role="status" className="sr-only">Сохранение…</p>}
         </EditorActions>
     </form>;

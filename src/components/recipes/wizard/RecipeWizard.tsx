@@ -6,11 +6,12 @@ import { DesktopSidebar } from '@/components/common/DesktopSidebar';
 import { scrollBehavior } from '@/components/common/page-scroll';
 import { useViewport } from '@/hooks/useViewport';
 import { buildErrorSummary, checkWizard, checkWizardStage, createInitialWizardState } from '@/lib/recipe-wizard-validation';
+import { isRecipeGroupFull } from '@/lib/recipe-group-rules';
 import { cn } from '@/lib/utils';
 import { recipeService } from '@/services/recipes';
 import { WIZARD_STAGES, type WizardDraftStorage, type WizardFieldError, type WizardFieldId, type WizardStage, type WizardState } from '@/types/recipe-wizard';
 import { useRecipeRead } from '../recipe-state';
-import { ErrorSummary, type ErrorSummaryItem } from './ErrorSummary';
+import { ErrorSummary, SaveErrorNotice, type ErrorSummaryItem } from './ErrorSummary';
 import { StageTabs, type WizardLayout } from './StageTabs';
 import { useOnScreenKeyboard } from './useOnScreenKeyboard';
 import { useRecentUnits } from './useRecentUnits';
@@ -32,9 +33,18 @@ export interface RecipeWizardProps {
     onClose(): void;
     /** «← Мои рецепты» on desktop (UI-009), after the leave rule of UI-064. */
     onOpenMyRecipes(): void;
-    /** A full save that passed its check (UI-030): header «Сохранить» or «Сохранить рецепт». `photo` is the original chosen file (UI-041). */
-    onSave(state: WizardState, photo: File | null): void;
-    /** A save is running (UI-052): «Сохранение…», and the fields, ×, «Назад», «Сохранить», tabs and «← Мои рецепты» are inactive. */
+    /**
+     * A full save that passed its check (UI-030): header «Сохранить» or «Сохранить рецепт». `photo` is the original chosen
+     * file (UI-041). The wizard is in its saving state (UI-052) until the promise settles. It resolves to nothing when the
+     * recipe is stored (the opener then closes the wizard, UI-054), or to the reason nothing was stored (UI-055).
+     */
+    onSave(state: WizardState, photo: File | null): Promise<RecipeWizardSaveFailure | undefined>;
+    /**
+     * Sidebar items and the logo on desktop (owner 2026-12-29): after the leave rule of UI-064 the opener navigates to
+     * `to`, so it can keep its history entries right. Omitted: the link navigates itself.
+     */
+    onNavigate?(to: string): void;
+    /** Forces the saving state (UI-052): «Сохранение…», and the fields, ×, «Назад», «Сохранить», tabs and «← Мои рецепты» are inactive. */
     saving?: boolean;
     /** Where the draft is kept (UI-062); omitted: localStorage, null: nowhere. For tests. */
     draftStorage?: WizardDraftStorage | null;
@@ -45,12 +55,19 @@ export interface RecipeWizardProps {
 
 /**
  * For the opener (#195), which owns the history entry. The browser or system Back gesture (UI-064) calls
- * `requestLeave(leave)`: without changes `leave` runs at once; with changes «Закрыть создание рецепта?» opens and `leave`
- * runs on «Закрыть» or «Удалить черновик»; while saving nothing happens (UI-052), so the opener keeps the wizard open.
+ * `requestLeave(leave, stay)`: without changes `leave` runs at once; with changes «Закрыть создание рецепта?» opens and
+ * `leave` runs on «Закрыть» or «Удалить черновик», `stay` on «Остаться»; while saving `stay` runs at once (UI-052).
  */
 export interface RecipeWizardHandle {
-    requestLeave(leave: () => void): void;
+    requestLeave(leave: () => void, stay?: () => void): void;
 }
+
+/**
+ * Why a save stored nothing (UI-055); values and draft stay. `notice`: the Inline Notice text at the top of the current
+ * stage, with `refreshGroups` when a selected group was deleted or filled up meanwhile: the groups are read again and the
+ * selected groups that are gone or full are dropped. `photo-rejected`: the photo is removed and shows the UI-042 Error.
+ */
+export type RecipeWizardSaveFailure = { kind: 'notice'; message: string; refreshGroups?: boolean } | { kind: 'photo-rejected' };
 
 const currentTime = () => new Date();
 
@@ -60,7 +77,17 @@ const REQUIRED_NOTE = 'Поля, отмеченные *, обязательны'
  * The create-recipe wizard (docs/ui-specs/create-recipe-wizard.md): a full-screen view without a route (UI-001, UI-020).
  * Below lg the Wizard Header and a 640 column from md (UI-002…UI-007); on desktop the sidebar and an 800 column (UI-008…UI-011).
  */
-export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving = false, draftStorage, now = currentTime, ref }: RecipeWizardProps) {
+export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavigate, saving: savingProp = false, draftStorage, now = currentTime, ref }: RecipeWizardProps) {
+    // UI-052: a running save; the ref also stops a second save within the same event loop turn.
+    const [pending, setPending] = useState(false);
+    const pendingRef = useRef(false);
+    const saving = savingProp || pending;
+    // UI-055: the notice of the last failed save, until the next attempt.
+    const [saveNotice, setSaveNotice] = useState<string | null>(null);
+    const [photoRejected, setPhotoRejected] = useState(false);
+    // Owner 2026-12-29: a deliberate groups re-read after a group was deleted or filled up, then the selection is cleaned.
+    const [groupsRevision, setGroupsRevision] = useState(0);
+    const [dropUnusableGroups, setDropUnusableGroups] = useState(false);
     const layout: WizardLayout = useViewport() === 'desktop' ? 'desktop' : 'mobile';
     const [state, setState] = useState(createInitialWizardState);
     const [stage, setStage] = useState<WizardStage>('main');
@@ -81,30 +108,39 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     // UI-003: kept across stage changes (each stage body remounts), like the unit history.
     const [hintGroupId, setHintGroupId] = useState<string | null>(null);
     // #95: dish types and groups are read once per opening and held; the lists only show them.
-    const lists: WizardLists = { categories: useRecipeRead(recipeService.listCategories), groups: useRecipeRead(recipeService.listGroupSummaries) };
+    const lists: WizardLists = { categories: useRecipeRead(recipeService.listCategories), groups: useRecipeRead(recipeService.listGroupSummaries, groupsRevision) };
+    // Adjusted during render once the re-read arrives: keep the selected groups that still exist and can take the recipe;
+    // a failed read keeps the selection, so the next save is refused again rather than losing choices.
+    if (dropUnusableGroups && !lists.groups.loading) {
+        setDropUnusableGroups(false);
+        const groups = lists.groups.value;
+        if (groups) setState(current => ({ ...current, groupIds: current.groupIds.filter(id =>
+            groups.some(group => group.id === id && !isRecipeGroupFull(group.recipe_count, false))) }));
+    }
     // The preview URL of the chosen photo, revoked on replace, remove and unmount (UI-041).
     const previewUrl = useRef<string | null>(null);
     useEffect(() => () => { if (previewUrl.current) URL.revokeObjectURL(previewUrl.current); }, []);
     const draft = useWizardDraft(state, stage, { userId, storage: draftStorage, now });
     const changed = hasWizardChanges(state, draft.restored);
     // UI-065: the last way out asked for and the control that asked; kept after closing for the focus return.
-    const [leave, setLeave] = useState<{ go(): void; opener: HTMLElement | null; open: boolean } | null>(null);
+    const [leave, setLeave] = useState<{ go(): void; stay?: () => void; opener: HTMLElement | null; open: boolean } | null>(null);
     const closeLeave = () => setLeave(current => current && { ...current, open: false });
+    const stayInWizard = () => { closeLeave(); leave?.stay?.(); };
     const navigate = useNavigate();
 
     // UI-064: every way out; nothing starts while saving (UI-052).
-    function requestLeave(go: () => void, opener: Element | null = document.activeElement) {
-        if (saving) return;
-        if (!changed) go();
-        else setLeave({ go, opener: opener instanceof HTMLElement ? opener : null, open: true });
+    function requestLeave(go: () => void, opener: Element | null = document.activeElement, stay?: () => void) {
+        if (saving) stay?.();
+        else if (!changed) go();
+        else setLeave({ go, stay, opener: opener instanceof HTMLElement ? opener : null, open: true });
     }
-    useImperativeHandle(ref, () => ({ requestLeave: go => requestLeave(go) }));
+    useImperativeHandle(ref, () => ({ requestLeave: (go, stay) => requestLeave(go, document.activeElement, stay) }));
 
     // UI-064 (owner, #194): a sidebar item leaves through the same rule; without changes its link navigates itself.
     function holdNavItem(event: MouseEvent<HTMLAnchorElement>, to: string) {
-        if (!saving && !changed) return;
+        if (!onNavigate && !saving && !changed) return;
         event.preventDefault();
-        requestLeave(() => void navigate(to), event.currentTarget);
+        requestLeave(() => { if (onNavigate) onNavigate(to); else void navigate(to); }, event.currentTarget);
     }
 
     function resumeDraft() {
@@ -119,6 +155,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
         const next = file ? { file, previewUrl: URL.createObjectURL(file) } : null;
         previewUrl.current = next?.previewUrl ?? null;
         setPhoto(next);
+        setPhotoRejected(false);
         setState(current => ({ ...current, hasPhoto: next !== null }));
     }
 
@@ -161,13 +198,33 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     }
 
     // UI-030, UI-031: the full save checks all four stages; with errors the first invalid stage opens with the summary.
-    function save() {
+    async function save() {
         // UI-052: a second save cannot start.
-        if (saving) return;
+        if (saving || pendingRef.current) return;
+        setSaveNotice(null);
         const result = checkWizard(state);
         if (result.firstInvalidStage === null) {
             draft.flush();
-            onSave(state, photo?.file ?? null);
+            pendingRef.current = true;
+            setPending(true);
+            let failure: RecipeWizardSaveFailure | undefined;
+            try {
+                failure = await onSave(state, photo?.file ?? null);
+            } finally {
+                pendingRef.current = false;
+                setPending(false);
+            }
+            if (failure?.kind === 'photo-rejected') {
+                changePhoto(null);
+                setPhotoRejected(true);
+                openStage('main');
+            } else if (failure) {
+                setSaveNotice(failure.message);
+                if (failure.refreshGroups) {
+                    setGroupsRevision(value => value + 1);
+                    setDropUnusableGroups(true);
+                }
+            }
             return;
         }
         setCheckedStages(WIZARD_STAGES);
@@ -176,6 +233,8 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
         if (result.firstInvalidStage === stage) pendingFocus.current = { scrollTabs: false, target: ERROR_SUMMARY_ID };
         else openStage(result.firstInvalidStage, ERROR_SUMMARY_ID);
     }
+
+    const startSave = () => { void save(); };
 
     // UI-033: a summary link opens the field's stage and focuses the field.
     function selectSummaryItem(item: ErrorSummaryItem) {
@@ -186,9 +245,9 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">
         <StageTabs current={stage} statuses={stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} disabled={saving} />
     </nav>;
-    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} headingRef={headingRef} animate={announcement !== ''}
-        enterMovesFocus={layout === 'mobile'} disabled={saving} notice={summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
-    const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={save}
+    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} photoRejected={photoRejected} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} headingRef={headingRef} animate={announcement !== ''}
+        enterMovesFocus={layout === 'mobile'} disabled={saving} notice={saveNotice ? <SaveErrorNotice message={saveNotice} /> : summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
+    const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={startSave}
         onBack={() => openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) - 1])} />;
     // UI-019: a polite announcement of the new stage.
     const status = <p role="status" className="sr-only">{announcement}</p>;
@@ -202,7 +261,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
         {/* UI-065: Esc and the initial focus mean «Остаться». */}
         <WizardAlertDialog open={leave?.open ?? false} title="Закрыть создание рецепта?" description="Черновик останется на этом устройстве."
             returnFocus={leave?.opener} actions={[
-                { label: 'Остаться', variant: 'outline', onSelect: closeLeave, dismiss: true },
+                { label: 'Остаться', variant: 'outline', onSelect: stayInWizard, dismiss: true },
                 { label: 'Удалить черновик', variant: 'destructive-outline', onSelect: () => { draft.remove(); closeLeave(); leave?.go(); } },
                 { label: 'Закрыть', variant: 'default', onSelect: () => { draft.flush(); closeLeave(); leave?.go(); } }
             ]} />
@@ -219,7 +278,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
                     </button>
                     <div className="flex items-center gap-4">
                         <h1 className="min-w-0 flex-1 font-serif text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground wrap-anywhere">Новый рецепт</h1>
-                        <SaveButton className="h-10" onClick={save} disabled={saving} />
+                        <SaveButton className="h-10" onClick={startSave} disabled={saving} />
                     </div>
                     <p className="text-sm text-muted-foreground">{REQUIRED_NOTE}</p>
                 </header>
@@ -233,7 +292,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     </div>;
 
     return <div className="flex min-h-svh flex-col bg-background text-foreground">
-        <WizardHeader onClose={event => requestLeave(onClose, event.currentTarget)} onSave={save} disabled={saving} />
+        <WizardHeader onClose={event => requestLeave(onClose, event.currentTarget)} onSave={startSave} disabled={saving} />
         <main data-slot="wizard-column" className="mx-auto w-full flex-1 px-4 md:max-w-160 md:px-0">
             {tabs}
             <div className="flex flex-col gap-4 pt-4 pb-6">

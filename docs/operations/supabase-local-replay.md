@@ -327,3 +327,14 @@ docker stop fcookbook-recipes-test-save-v2
 ```
 
 Expect 8 passing checks: function security and the per-group name index; a full round trip through `get_recipe`; replacement of facts, steps, groups and ingredients on update; names unique per group; every limit and CHECK at its boundary (`22023`); authorization for anonymous, unapproved, other member, creator and administrator callers; the 50-recipe group limit; the old signature keeping wizard data. `tests/recipes-db/run-all.mjs` runs it after the groups-dialog suite.
+
+Migration `20261229120000_wizard_units` (issue #195) rewrites stored legacy ingredient units to the wizard vocabulary (`гр`→`г`, `шт`→`шт.`, `с/л`→`ст. л.`, `ч/л`→`ч. л.`, `щип`→`щепотка`, with case, slash/backslash, dot and space variants) and sets the `unit` column default to `ч. л.`. `кг`, `мл`, `л`, wizard values, unknown units and `NULL` stay. This is a permanent data rewrite (owner decision 2026-12-29); a re-run changes nothing. Isolated check:
+
+```sh
+docker run --detach --rm --name fcookbook-recipes-test-units --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-units pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-wizard-units.mjs --container fcookbook-recipes-test-units
+docker stop fcookbook-recipes-test-units
+```
+
+Expect 4 passing checks: every legacy unit and spelling variant mapped (the migration applied twice); `кг`, `мл`, `л`, wizard and unknown units unchanged; a «по вкусу» ingredient keeping `NULL` with every unit still trimmed and non-empty; the new column default. `tests/recipes-db/run-all.mjs` runs it after the save-v2 suite.

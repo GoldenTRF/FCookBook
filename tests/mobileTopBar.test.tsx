@@ -12,7 +12,7 @@ import { setViewport } from './viewport';
 // docs/ui-specs/mobile-top-bar-sheet.md UI-001..UI-020, UI-047..UI-050 (top bar). jsdom has no layout, so geometry and
 // colours are asserted as class contracts; the scroll position is simulated through `scrollY` and the h1's box.
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []) } }));
+vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []), listGroupSummaries: vi.fn(async () => []) } }));
 
 const late = { resolve: () => {} };
 function LateTitle() {
@@ -215,19 +215,20 @@ describe('phone and tablet top bar (mobile-top-bar-sheet)', () => {
         expect(classes(face?.querySelector('svg.lucide-menu'))).toContain('size-5');
         expect(face?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     });
-    it('UI-015 UI-018 makes «+» a primary 36px face that opens the create dialog and takes focus back', async () => {
+    it('UI-015 UI-018 makes «+» a primary 36px face that opens the create wizard and takes focus back on ×', async () => {
         const user = userEvent.setup();
         renderShell('/recipes', { width: 834 });
         const add = inBar().getByRole('button', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(add.hasAttribute('aria-haspopup')).toBe(false);
         expect(classes(add)).toEqual(expect.arrayContaining(['size-11', 'rounded-[7px]', 'focus-visible:ring-2', 'focus-visible:ring-inset', 'focus-visible:ring-ring']));
         expect(classes(visible(add))).toEqual(expect.arrayContaining(['size-9', 'rounded-(--radius-control)', 'bg-primary', 'text-primary-foreground',
             'group-hover/bar-button:bg-primary-hover', 'group-active/bar-button:bg-primary-hover']));
         expect(classes(add.querySelector('svg.lucide-plus'))).toContain('size-5');
         await user.click(add);
-        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(dialog.isConnected).toBe(false));
+        // #195: the create-recipe wizard (UI-001); × replaces Escape of the old dialog (UI-064).
+        await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' });
+        await user.click(screen.getByRole('button', { name: 'Закрыть создание рецепта' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(add));
     });
     it.each([false, true])('UI-016 names ☰ by the unread state and opens the «Навигация» dialog (unread: %s)', async unread => {
@@ -375,7 +376,7 @@ describe('top bar title scrolls back to its heading (top-bar-title-scroll)', () 
         renderShell('/recipes', { width: 834 });
         scrollTo(10);
         await user.click(inBar().getByRole('button', { name: 'Добавить рецепт' }));
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeTruthy();
         expect(windowScroll).not.toHaveBeenCalled();
     });
 });

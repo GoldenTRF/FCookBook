@@ -6,6 +6,9 @@ import { recipeService } from '../src/services/recipes';
 import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction } from './recipeActions';
+import { saveWizardDraft } from '@/lib/recipe-wizard-draft';
+import { createInitialWizardState } from '@/lib/recipe-wizard-validation';
+import type { WizardState } from '@/types/recipe-wizard';
 
 // Issue #53: success toast after create, edit and delete (owner requirements T-01..T-12, no Figma spec).
 // Flows run through the real application routes (T-12); the toast component itself (look, timing, stack) is tested in
@@ -18,7 +21,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError,
     RecipeGroupFullError: (await import('./recipeFixtures')).MockRecipeGroupFullError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), createFullRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -32,7 +35,7 @@ function announcement(region: Element) {
 const location = () => screen.getByTestId('location').textContent;
 const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
 // The list may show its own loading status while refreshing, so pick the toast region by its text.
-const regions = () => screen.queryAllByRole('status').filter(element => /^Успешно/.test(announcement(element)));
+const regions = () => screen.queryAllByRole('status').filter(element => /^(Успешно|Рецепт создан)/.test(announcement(element)));
 // toasts.md UI-010: the page's success toasts, newest first.
 const toasts = () => Array.from(document.querySelectorAll('[data-slot="success-toast"]'));
 async function findToast(message: string) {
@@ -53,10 +56,12 @@ function recordAnnouncements() {
         for (const region of document.querySelectorAll('[role="status"][aria-live="polite"]')) {
             const text = announcement(region);
             const modal = Array.from(document.querySelectorAll('[aria-modal="true"]')).some(dialog => !dialog.contains(region));
-            if (/^Успешно/.test(text)) records.push({ text, obscured: modal || region.closest('[aria-hidden="true"]') !== null });
+            // #195: the create wizard hides the page under it (create-recipe-wizard UI-001), which obscures a region inside it.
+            if (/^(Успешно|Рецепт создан)/.test(text)) records.push({ text, obscured: modal || region.closest('[aria-hidden="true"], [hidden]') !== null
+                || document.querySelector('h1')?.textContent === 'Новый рецепт' });
         }
     });
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-hidden'] });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-hidden', 'hidden'] });
     return { records, stop: () => observer.disconnect() };
 }
 // The persistent region must stay outside Radix `hideOthers` (it skips `[aria-live]` elements) while a modal is open.
@@ -65,16 +70,18 @@ function expectRegionExposed() {
     expect(region).not.toBeNull();
     expect(region?.closest('[aria-hidden="true"]')).toBeNull();
 }
-async function fillRequired(user: User) {
-    await screen.findByRole('dialog', { name: 'Создать блюдо' });
-    await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), 'Паста с томатами');
-    await user.click(screen.getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
-    await user.click(await screen.findByRole('option', { name: 'Суп' }));
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Типы блюд' })).toBeNull());
-    await user.type(screen.getByRole('textbox', { name: 'Название ингредиента 1' }), 'Томаты');
-    await user.type(screen.getByRole('textbox', { name: 'Количество 1' }), '2');
+// #195: the create view is the wizard; a valid seeded draft is resumed (UI-063) and saved with «Сохранить» (UI-010).
+const created = makeMyRecipe({ id: 'created-1', title: 'Паста с томатами', created_by: 'member-1' });
+const createdPath = '/my-recipes/created-1';
+const validState: WizardState = {
+    ...createInitialWizardState(), title: 'Паста с томатами', categoryIds: ['first-course'],
+    ingredients: { kind: 'ungrouped', rows: [{ id: 'r1', name: 'Томаты', quantity: '2', unit: null, isToTaste: false, isOptional: false, note: null }] }
+};
+async function resumeValidDraft(user: User) {
+    await user.click(await screen.findByRole('button', { name: 'Продолжить' }));
+    await waitFor(() => expect(screen.getByDisplayValue('Паста с томатами')).toBeTruthy());
 }
+const saveWizard = (user: User) => user.click(screen.getByRole('button', { name: 'Сохранить' }));
 async function saveEdit(user: User) {
     renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
     await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
@@ -97,18 +104,25 @@ beforeEach(() => {
     service.createRecipe.mockResolvedValue(makeRecipe());
     service.updateRecipe.mockResolvedValue(makeRecipe());
     service.deleteRecipe.mockResolvedValue(undefined);
+    service.createFullRecipe.mockResolvedValue(created);
+    service.listGroupSummaries.mockResolvedValue([]);
+    localStorage.clear();
+    saveWizardDraft('member-1', validState, 'main', new Date());
 });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('recipe success toast flows (issue #53)', () => {
-    // Owner decisions 2026-12-10 AC-3, AC-4: the old create URL opens the dialog over My Recipes; a create stays there.
-    it('T-01 T-12 returns to the list after creating and shows "Успешно создано" without a dialog', async () => {
+    // Owner decisions 2026-12-10 AC-4: the old create URL opens the create view over My Recipes. Since #195 a create lands
+    // on the new recipe's page with «Рецепт создан» (create-recipe-wizard UI-054) instead of staying on the list.
+    it('T-01 T-12 UI-054 lands on the new recipe page after creating and shows «Рецепт создан» without the wizard', async () => {
+        service.getRecipe.mockImplementation(async id => id === created.id ? created : makeRecipe());
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes/new');
-        await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        const toast = await findToast('Успешно создано');
-        expect(location()).toBe('/my-recipes');
+        await resumeValidDraft(user);
+        await saveWizard(user);
+        const toast = await findToast('Рецепт создан');
+        expect(location()).toBe(createdPath);
+        expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull();
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(toast.contains(document.activeElement)).toBe(false);
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
@@ -170,32 +184,31 @@ describe('recipe success toast flows (issue #53)', () => {
         expect(toasts()).toHaveLength(0);
         expect(location()).toBe(`/recipes/${recipeId}`);
     });
-    it('R1 T-11 announces "Успешно создано" only once the editor no longer obscures the region', async () => {
+    it('R1 T-11 UI-054 announces «Рецепт создан» only once the wizard no longer obscures the region', async () => {
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), '/recipes/new');
-        await fillRequired(user);
-        expectRegionExposed();
+        await resumeValidDraft(user);
         const probe = recordAnnouncements();
         try {
-            await user.click(screen.getByRole('button', { name: 'Создать' }));
-            await findToast('Успешно создано');
+            await saveWizard(user);
+            await findToast('Рецепт создан');
         } finally { probe.stop(); }
         expect(probe.records.length).toBeGreaterThan(0);
         expect(probe.records.filter(record => record.obscured)).toEqual([]);
     });
     // Owner decisions 2026-12-10 AC-3: started from the sidebar on another page, the create lands on a newly mounted My
-    // Recipes list; its notice must still arrive only after the dialog is gone.
-    it('R1 T-11 announces "Успешно создано" after a create from another page only once the editor no longer obscures the region', async () => {
+    // recipe page (#195, UI-054); its notice must still arrive only after the wizard is gone.
+    it('R1 T-11 UI-054 announces «Рецепт создан» after a create from another page only once the wizard no longer obscures the region', async () => {
         const user = userEvent.setup();
         renderWithAuth(<AppRoutes />, memberAuth(), '/news');
         await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: 'Добавить рецепт' }));
-        await fillRequired(user);
+        await resumeValidDraft(user);
         const probe = recordAnnouncements();
         try {
-            await user.click(screen.getByRole('button', { name: 'Создать' }));
-            await findToast('Успешно создано');
+            await saveWizard(user);
+            await findToast('Рецепт создан');
         } finally { probe.stop(); }
-        expect(location()).toBe('/my-recipes');
+        expect(location()).toBe(createdPath);
         expect(probe.records.length).toBeGreaterThan(0);
         expect(probe.records.filter(record => record.obscured)).toEqual([]);
     });

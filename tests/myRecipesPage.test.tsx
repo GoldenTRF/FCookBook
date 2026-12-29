@@ -10,6 +10,8 @@ import type { ListFilterName } from '../src/lib/recipe-list-filter-storage';
 import { deferred, makeProfile, makeSession } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction } from './recipeActions';
+import { saveWizardDraft } from '@/lib/recipe-wizard-draft';
+import { createInitialWizardState } from '@/lib/recipe-wizard-validation';
 
 // Issue #48: My Recipes page (owner requirements AC-1..AC-8, no Figma spec). Flows run through the real
 // application routes so the registered /my-recipes URLs, the shell and the success toast are covered together.
@@ -25,7 +27,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
     createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(),
-    listGroupSummaries: vi.fn(), createGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn()
+    createFullRecipe: vi.fn(), listGroupSummaries: vi.fn(), createGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -42,16 +44,18 @@ const toast = (message: string) => waitFor(() => expect(screen.getAllByRole('sta
 function open(path = '/my-recipes', auth = creatorAuth()) {
     return renderWithAuth(<AppRoutes />, auth, path);
 }
-async function fillRequired(user: User) {
-    await screen.findByRole('dialog', { name: 'Создать блюдо' });
-    await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), 'Паста с томатами');
-    await user.click(screen.getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ }));
-    await user.click(await screen.findByRole('option', { name: 'Суп' }));
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Типы блюд' })).toBeNull());
-    await user.type(screen.getByRole('textbox', { name: 'Название ингредиента 1' }), 'Томаты');
-    await user.type(screen.getByRole('textbox', { name: 'Количество 1' }), '2');
+// #195: the create view is the wizard; a valid draft seeded before opening is resumed (UI-063) and saved (UI-010).
+function seedValidDraft() {
+    saveWizardDraft(creatorId, { ...createInitialWizardState(), title: 'Паста с томатами', categoryIds: ['first-course'],
+        ingredients: { kind: 'ungrouped', rows: [{ id: 'r1', name: 'Томаты', quantity: '2', unit: null, isToTaste: false, isOptional: false, note: null }] } },
+    'main', new Date());
 }
+async function resumeAndSave(user: User) {
+    await user.click(await screen.findByRole('button', { name: 'Продолжить' }));
+    await waitFor(() => expect(screen.getByDisplayValue('Паста с томатами')).toBeTruthy());
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+}
+const wizardHeading = () => screen.findByRole('heading', { level: 1, name: 'Новый рецепт' });
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -60,6 +64,7 @@ beforeEach(() => {
     service.listRecipesByCreator.mockResolvedValue([mine]);
     service.getRecipe.mockResolvedValue(mine);
     service.listCategories.mockResolvedValue(categories);
+    service.listGroupSummaries.mockResolvedValue([]);
     service.listGroups.mockResolvedValue([]);
     service.createRecipe.mockResolvedValue(mine);
     service.updateRecipe.mockResolvedValue(mine);
@@ -111,17 +116,17 @@ describe('My Recipes list (issue #48)', () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         open();
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
-        expect(main().getByRole('button', { name: 'Добавить рецепт' }).getAttribute('aria-haspopup')).toBe('dialog');
+        expect(main().getByRole('button', { name: 'Добавить рецепт' }).hasAttribute('aria-haspopup')).toBe(false);
         expect(screen.queryByText('Пока нет рецептов')).toBeNull();
     });
-    it('AC-4 offers approved admins an add button that opens the create dialog over the empty state', async () => {
+    it('AC-4 offers approved admins an add button that opens the create wizard over the empty state', async () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         open('/my-recipes', creatorAuth(true)); const user = userEvent.setup();
         expect(await main().findByText('У вас пока нет рецептов')).toBeTruthy();
         const add = main().getByRole('button', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(add.hasAttribute('aria-haspopup')).toBe(false);
         add.focus(); await user.keyboard('{Enter}');
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(await wizardHeading()).toBeTruthy();
         expect(location()).toBe('/my-recipes');
     });
 });
@@ -168,13 +173,17 @@ describe('My Recipes detail (issue #48)', () => {
 });
 
 describe('My Recipes editor (issue #48)', () => {
-    it('AC-6 creates from /my-recipes/new, refreshes the list, shows "Успешно создано" and returns to /my-recipes', async () => {
+    // #195 UI-054: a create lands on the new recipe's page with «Рецепт создан» instead of returning to the list.
+    it('AC-6 UI-054 creates from /my-recipes/new, refreshes the list once, shows «Рецепт создан» on the new recipe page', async () => {
+        const created = makeMyRecipe({ id: 'created', title: 'Паста с томатами', created_by: creatorId });
+        service.createFullRecipe.mockResolvedValue(created);
+        service.getRecipe.mockResolvedValue(created);
+        seedValidDraft();
         open('/my-recipes/new'); const user = userEvent.setup();
-        await fillRequired(user);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await toast('Успешно создано');
-        expect(location()).toBe('/my-recipes');
-        expect(screen.queryByRole('dialog')).toBeNull();
+        await resumeAndSave(user);
+        await toast('Рецепт создан');
+        expect(location()).toBe('/my-recipes/created');
+        expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull();
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
         expect(service.listRecipes).not.toHaveBeenCalled();
     });
@@ -188,13 +197,14 @@ describe('My Recipes editor (issue #48)', () => {
         expect(location()).toBe(`/my-recipes/${recipeId}`);
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
     });
-    it('AC-6 cancels creation back to /my-recipes', async () => {
+    // #195: «← Мои рецепты» (UI-009, UI-064) replaces «Отмена» of the old dialog.
+    it('AC-6 UI-009 leaves creation back to /my-recipes without saving', async () => {
         open('/my-recipes/new'); const user = userEvent.setup();
-        await screen.findByRole('dialog', { name: 'Создать блюдо' });
-        await user.click(screen.getByRole('button', { name: 'Отмена' }));
-        await waitFor(() => expect(location()).toBe('/my-recipes'));
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        await wizardHeading();
+        await user.click(screen.getByRole('button', { name: 'Мои рецепты' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull());
+        expect(location()).toBe('/my-recipes');
+        expect(service.createFullRecipe).not.toHaveBeenCalled();
     });
     it.each(['cancel', 'escape'])('AC-6 closes the edit form via %s back to /my-recipes/:id', async method => {
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
@@ -860,19 +870,24 @@ describe('group recipe counts in the My Recipes filter (issue #89)', () => {
         for (const option of within(listbox).getAllByRole('option')) expect(option.hasAttribute('aria-describedby')).toBe(false);
     });
     it('GC-04 follows the re-read of the listing after a created recipe without reading the groups again', async () => {
-        open('/my-recipes/new'); const user = userEvent.setup();
-        await fillRequired(user);
+        // #195: the create lands on the new recipe's page (UI-054); the list re-read under it is checked after «← Мои рецепты».
         const created = makeMyRecipe({ id: 'created', title: 'Паста с томатами', created_by: creatorId, group_ids: [unused.id, favourite.id] });
+        service.createFullRecipe.mockResolvedValue(created);
+        service.getRecipe.mockResolvedValue(created);
+        seedValidDraft();
+        open('/my-recipes/new'); const user = userEvent.setup();
         service.listRecipesByCreator.mockResolvedValue([alpha, beta, gamma, created]);
-        await user.click(screen.getByRole('button', { name: 'Создать' }));
-        await toast('Успешно создано');
+        await resumeAndSave(user);
+        await toast('Рецепт создан');
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
+        await user.click(await screen.findByRole('link', { name: 'Мои рецепты', current: false }));
         expect(await main().findByRole('link', { name: 'Паста с томатами' })).toBeTruthy();
         const listbox = await openGroups(user);
         expect(counts(listbox)).toEqual(['3', '1', '1']);
         expect(describedText(within(listbox).getByRole('option', { name: 'Любимые' }))).toEqual(['3 рецепта']);
         expect(service.listGroups).toHaveBeenCalledTimes(1);
-        expect(service.listGroupSummaries).not.toHaveBeenCalled();
+        // Only the wizard's own read of its group list (create-recipe-wizard #95 lists), none by the page.
+        expect(service.listGroupSummaries).toHaveBeenCalledTimes(1);
     });
     it('GC-04 follows the re-read of the listing after a deleted recipe without reading the groups again', async () => {
         service.getRecipe.mockResolvedValue(beta);
@@ -969,7 +984,7 @@ describe('No results and Empty states on All Recipes and My Recipes (issue #206)
         expect(stored('my-recipes-categories')).toEqual([]);
         expect(stored('my-recipes-groups')).toEqual([]);
     });
-    it('UI-001 UI-002 UI-007 UI-009 shows the All Recipes Empty block without filters; «Добавить рецепт» opens the create dialog', async () => {
+    it('UI-001 UI-002 UI-007 UI-009 shows the All Recipes Empty block without filters; «Добавить рецепт» opens the create wizard', async () => {
         service.listRecipes.mockResolvedValue([]);
         store('all-recipes-categories', ['main-course']);
         open('/recipes'); const user = userEvent.setup();
@@ -982,14 +997,14 @@ describe('No results and Empty states on All Recipes and My Recipes (issue #206)
         expect(categoryTrigger()).toBeNull();
         expect(main().queryByRole('button', { name: /^Тип блюда/ })).toBeNull();
         const add = main().getByRole('button', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(add.hasAttribute('aria-haspopup')).toBe(false);
         expect(iconOf(add)).toBe('lucide-plus');
         expect(classes(add)).toEqual(expect.arrayContaining(['h-11', 'md:h-10', 'px-4', 'rounded-(--radius-control)']));
         await user.click(add);
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(await wizardHeading()).toBeTruthy();
         expect(location()).toBe('/recipes');
     });
-    it('UI-001 UI-008 UI-009 shows the My Recipes Empty block without either filter; «Добавить рецепт» opens the create dialog', async () => {
+    it('UI-001 UI-008 UI-009 shows the My Recipes Empty block without either filter; «Добавить рецепт» opens the create wizard', async () => {
         service.listRecipesByCreator.mockResolvedValue([]);
         store('my-recipes-groups', [later.id]);
         open(); const user = userEvent.setup();
@@ -1002,6 +1017,6 @@ describe('No results and Empty states on All Recipes and My Recipes (issue #206)
         const add = main().getByRole('button', { name: 'Добавить рецепт' });
         expect(iconOf(add)).toBe('lucide-plus');
         await user.click(add);
-        expect(await screen.findByRole('dialog', { name: 'Создать блюдо' })).toBeTruthy();
+        expect(await wizardHeading()).toBeTruthy();
     });
 });

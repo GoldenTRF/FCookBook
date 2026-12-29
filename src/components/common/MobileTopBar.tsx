@@ -91,7 +91,7 @@ export function MobileTopBar({ device, admin }: { device: 'phone' | 'tablet'; ad
         {phone ? <>{brand}{menu}</> : <>
             {menu}{brand}
             {/* UI-006: no «+» in the admin area, and nothing in its place. */}
-            {!admin && <BarIconButton variant="primary" icon={Plus} aria-label="Добавить рецепт" aria-haspopup="dialog"
+            {!admin && <BarIconButton variant="primary" icon={Plus} aria-label="Добавить рецепт"
                 onClick={event => openCreateRecipe(event.currentTarget)} />}
         </>}
     </header>;

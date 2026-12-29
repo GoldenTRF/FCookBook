@@ -13,7 +13,7 @@ import { resizeViewport, setViewport } from './viewport';
 // asserted as class contracts.
 vi.mock('../package.json', () => ({ version: '7.8.9' }));
 vi.mock('../src/lib/supabase', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
-vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []) } }));
+vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroups: vi.fn(async () => []), listGroupSummaries: vi.fn(async () => []) } }));
 
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
@@ -239,16 +239,16 @@ describe('☰ sheet navigation (mobile-top-bar-sheet)', () => {
         for (const name of ['Выбрать тему', 'Выйти', 'Версия 7.8.9', 'v7.8.9']) expect(inSheet().queryByText(name), name).toBeNull();
         expect(inSheet().queryByRole('button', { name: 'Выбрать тему' })).toBeNull();
     });
-    it('UI-040 closes the tablet sheet into the create dialog and returns focus to ☰', async () => {
+    // #195: the sheet action opens the create-recipe wizard (create-recipe-wizard UI-001); × replaces Escape (UI-064).
+    it('UI-040 closes the tablet sheet into the create wizard and returns focus to ☰ on ×', async () => {
         const user = await openSheet('/news', { width: tablet });
         const add = inSheet().getByRole('button', { name: 'Добавить рецепт' });
-        expect(add.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(add.hasAttribute('aria-haspopup')).toBe(false);
         await user.click(add);
-        const dialog = await screen.findByRole('dialog', { name: 'Создать блюдо' });
+        await screen.findByRole('heading', { level: 1, name: 'Новый рецепт' });
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Навигация' })).toBeNull());
-        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(dialog.isConnected).toBe(false));
+        await user.click(screen.getByRole('button', { name: 'Закрыть создание рецепта' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull());
         await waitFor(() => expect(document.activeElement).toBe(menuButton()));
     });
 });

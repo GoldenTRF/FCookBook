@@ -44,14 +44,14 @@ function storedIngredientRow(item: RecipeIngredient, key: number): IngredientRow
     return { key, name: item.name, quantity: item.quantity === null ? '' : formatIngredientAmount(item.quantity, ''),
         unit: item.unit ?? DEFAULT_RECIPE_UNIT, stored: item };
 }
-export function initialRecipeFormValues(recipe?: Recipe): RecipeFormValues {
-    const stored = recipe?.ingredients ?? [];
-    const links = recipe?.links.length ? recipe.links : [{ url: '', label: '' }];
+export function initialRecipeFormValues(recipe: Recipe): RecipeFormValues {
+    const stored = recipe.ingredients;
+    const links = recipe.links.length ? recipe.links : [{ url: '', label: '' }];
     return {
-        title: recipe?.title ?? '', description: recipe?.description ?? '', categories: recipe?.categories ?? [],
+        title: recipe.title, description: recipe.description, categories: recipe.categories,
         ingredients: [...stored.map((item, key) => storedIngredientRow(item, key)), emptyIngredient(stored.length)],
         links: links.map((link, key) => ({ key, url: link.url, label: link.label })),
-        groups: recipe?.groups ?? []
+        groups: recipe.groups
     };
 }
 

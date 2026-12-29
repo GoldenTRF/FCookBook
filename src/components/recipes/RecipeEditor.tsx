@@ -10,8 +10,8 @@ import { CancelButton, EditorActions, EditorBody } from './recipe-editor-layout'
 import { recipeDialogContentClass, recipeDialogOverlayClass, recipeDialogSidePadding } from './recipe-dialog';
 
 interface RecipeEditorProps {
-    /** The recipe to edit, already loaded by the recipe page; without it the form creates a recipe. */
-    recipe?: Recipe;
+    /** The recipe to edit, already loaded by the recipe page. Creating goes through the wizard (issue #195). */
+    recipe: Recipe;
     /**
      * A save was stored, also when the dialog was closed meanwhile. `saved` is the stored recipe; it is missing when the
      * save succeeded but the service could not read it back.
@@ -28,8 +28,8 @@ interface RecipeEditorProps {
 }
 
 /**
- * Create form over the current page (opened from the app shell) or edit form over the recipe page (docs/ui-specs/create-dish-v2.md,
- * recipe-page-v2 UI-019): a centred dialog from `sm`, a full page below. Cancel and Escape close without saving; the
+ * Edit form over the recipe page (docs/ui-specs/create-dish-v2.md, recipe-page-v2 UI-019): a centred dialog from `sm`, a
+ * full page below. Creating goes through the wizard (issue #195); this form edits until issue #197. Cancel and Escape close without saving; the
  * scrim does not close it. The edit form does not read the recipe; the page opens it only once the recipe is loaded.
  */
 export function RecipeEditor({ recipe, onPersisted, onSaved, onClose: close, returnFocus, fallbackFocus }: RecipeEditorProps) {
@@ -58,14 +58,10 @@ export function RecipeEditor({ recipe, onPersisted, onSaved, onClose: close, ret
             onInteractOutside={event => event.preventDefault()}
             onEscapeKeyDown={event => { if (saving) event.preventDefault(); }}>
             <div className={`flex min-h-28 shrink-0 flex-col justify-center gap-1 ${recipeDialogSidePadding} py-4`}>
-                <Dialog.Title className="break-words font-serif text-[28px]/9 font-bold">{recipe ? 'Редактировать блюдо' : 'Создать блюдо'}</Dialog.Title>
-                {recipe ? <Dialog.Description className="sr-only">Редактирование рецепта</Dialog.Description>
-                    : <Dialog.Description className="text-sm/5 text-muted-foreground">
-                        <span className="sm:hidden">Добавьте рецепт в вашу книгу.</span>
-                        <span className="hidden sm:inline">Сохраните любимый рецепт в семейной книге.</span>
-                    </Dialog.Description>}
+                <Dialog.Title className="break-words font-serif text-[28px]/9 font-bold">Редактировать блюдо</Dialog.Title>
+                <Dialog.Description className="sr-only">Редактирование рецепта</Dialog.Description>
             </div>
-            {recipe && !canModifyRecipe(profile, recipe.created_by) ? <>
+            {!canModifyRecipe(profile, recipe.created_by) ? <>
                 <EditorBody><p role="alert" className="text-destructive">Недостаточно прав для редактирования рецепта.</p></EditorBody>
                 <EditorActions><CancelButton onClick={close} /></EditorActions>
             </> : <RecipeForm recipe={recipe} {...callbacks} />}

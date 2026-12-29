@@ -10,6 +10,8 @@ export interface WizardPhotoFieldProps {
     photo: WizardPhoto | null;
     onPhotoChange(file: File | null): void;
     desktop: boolean;
+    /** The save rejected the photo (UI-055): the file error shows as for a rejected choice. */
+    rejectedBySave?: boolean;
 }
 
 const labelId = 'wizard-photo-label';
@@ -19,11 +21,12 @@ const errorId = 'wizard-photo-error';
  * The optional «Фото» field of «Основное» (UI-041, UI-042): a 96 tile and its actions. A chosen file is checked and
  * prepared by `processRecipeImage` first (Processing); a rejected file leaves no photo and shows the file error.
  */
-export function WizardPhotoField({ photo, onPhotoChange, desktop }: WizardPhotoFieldProps) {
+export function WizardPhotoField({ photo, onPhotoChange, desktop, rejectedBySave = false }: WizardPhotoFieldProps) {
     const camera = useRef<HTMLInputElement>(null);
     const picker = useRef<HTMLInputElement>(null);
     const [processing, setProcessing] = useState(false);
-    const [rejected, setRejected] = useState(false);
+    const [rejectedChoice, setRejected] = useState(false);
+    const rejected = rejectedChoice || rejectedBySave;
     const actionsRef = useRef<HTMLDivElement>(null);
     // The actions hide while a file is prepared; one of them had focus, so focus returns to the first visible action.
     const restoreFocus = useRef(false);
