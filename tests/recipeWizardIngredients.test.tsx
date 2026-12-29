@@ -292,6 +292,18 @@ describe('Quick Entry', () => {
         expect(rowsOf(view.state()).map(item => item.name)).toEqual(['Соль', 'Для крема:']);
     });
 
+    it('UI-019: the same line added twice is announced twice, through the one polite region of the stage', async () => {
+        renderStage(375);
+        await userEvent.type(quickEntry(), 'Соль{Enter}');
+        const first = liveRegion()?.firstElementChild;
+        expect(first?.textContent).toBe('Добавлен ингредиент: Соль');
+        await userEvent.type(quickEntry(), 'Соль{Enter}');
+        const second = liveRegion()?.firstElementChild;
+        expect(second?.textContent).toBe('Добавлен ингредиент: Соль');
+        expect(second).not.toBe(first);
+        expect(document.querySelectorAll('[aria-live="polite"], [role="status"]')).toHaveLength(1);
+    });
+
     it('UI-019, UI-020: an empty or blank field adds nothing; «+» stays enabled; the field has the --ring focus look', async () => {
         const view = renderStage(375);
         expect(addButton().hasAttribute('disabled')).toBe(false);

@@ -10,7 +10,7 @@ import { adminAreaLinks, adminLink, backLink, newsLink, recipeLinks } from './na
 /**
  * Desktop side panel at `lg` and wider (docs/ui-specs/sidebar-desktop.md); the ☰ sheet below `lg` is separate.
  * `showActiveItem={false}` marks no item as current, for views over the app such as the create-recipe wizard (UI-008).
- * `onNavItemClick` sees every nav item activation with its target before the link navigates; calling
+ * `onNavItemClick` sees every nav item and logo activation with its target before the link navigates; calling
  * `event.preventDefault()` holds the navigation (the wizard asks before leaving, create-recipe-wizard UI-064).
  */
 export function DesktopSidebar({ admin, onAddRecipe, showActiveItem = true, onNavItemClick }: {
@@ -22,7 +22,7 @@ export function DesktopSidebar({ admin, onAddRecipe, showActiveItem = true, onNa
     const itemClick = (to: string) => onNavItemClick && ((event: MouseEvent<HTMLAnchorElement>) => onNavItemClick(event, to));
     return <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
         {/* The panel's text colour is --sidebar-foreground; the logo title uses --foreground (UI-007). */}
-        <div className="px-4 pt-5 pb-4 text-foreground"><AppLogo /></div>
+        <div className="px-4 pt-5 pb-4 text-foreground"><AppLogo onNavigate={itemClick('/')} /></div>
         {!admin && <div className="px-3 pb-2">
             <AddRecipeButton size="desktop" onClick={event => onAddRecipe(event.currentTarget)} />
         </div>}

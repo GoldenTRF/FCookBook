@@ -23,7 +23,10 @@ import { ERROR_SUMMARY_ID, wizardFieldElementId } from './wizard-focus';
 import { wizardStages } from './wizard-stages';
 
 export interface RecipeWizardProps {
-    /** The signed-in account; the local draft belongs to it (UI-062). */
+    /**
+     * The signed-in account; the local draft belongs to it (UI-062). It is read when the wizard mounts: on an account
+     * change the opener must remount the wizard (`key={userId}`), or the old account's draft stays in use.
+     */
     userId: string;
     /** × in the Wizard Header (UI-003), after the leave rule of UI-064. */
     onClose(): void;

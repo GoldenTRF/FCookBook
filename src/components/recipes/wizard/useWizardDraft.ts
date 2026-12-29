@@ -29,11 +29,21 @@ export function useWizardDraft(state: WizardState, stage: WizardStage, { userId,
     // The values the stored draft already reflects (or the opening values); only a difference is written.
     const written = useRef<Snapshot | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // The write of the latest change while its timer runs; an unmount does it at once, `flush` and `remove` drop it.
+    const pending = useRef<(() => void) | null>(null);
 
-    function cancelWrite() {
+    function stopTimer() {
         if (timer.current !== null) clearTimeout(timer.current);
         timer.current = null;
     }
+
+    function cancelWrite() {
+        stopTimer();
+        pending.current = null;
+    }
+
+    // UI-062: closing the wizard (any unmount) keeps the last change even within the debounce delay.
+    useEffect(() => () => pending.current?.(), []);
 
     useEffect(() => {
         if (offer) return;
@@ -43,12 +53,17 @@ export function useWizardDraft(state: WizardState, stage: WizardStage, { userId,
             return;
         }
         if (last.state === state && last.stage === stage) return;
-        timer.current = setTimeout(() => {
+        const write = () => {
+            if (timer.current !== null) clearTimeout(timer.current);
             timer.current = null;
+            pending.current = null;
             written.current = { state, stage };
             saveWizardDraft(userId, state, stage, now(), storage);
-        }, WIZARD_DRAFT_DELAY_MS);
-        return cancelWrite;
+        };
+        pending.current = write;
+        timer.current = setTimeout(write, WIZARD_DRAFT_DELAY_MS);
+        // A newer change replaces the pending write; an unmount still finds it.
+        return stopTimer;
     }, [offer, state, stage, userId, storage, now]);
 
     return {
@@ -70,10 +85,7 @@ export function useWizardDraft(state: WizardState, stage: WizardStage, { userId,
         },
         /** Writes a pending change now (leaving with «Закрыть», a save that starts). */
         flush() {
-            if (timer.current === null) return;
-            cancelWrite();
-            written.current = { state, stage };
-            saveWizardDraft(userId, state, stage, now(), storage);
+            pending.current?.();
         },
         /** «Удалить черновик». */
         remove() {

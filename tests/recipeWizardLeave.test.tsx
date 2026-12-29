@@ -10,6 +10,10 @@ import type { WizardDraftStorage, WizardStage, WizardState } from '@/types/recip
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { setViewport } from './viewport';
 
+vi.mock('@/lib/recipe-image-processing', async importOriginal => ({
+    ...await importOriginal<typeof import('@/lib/recipe-image-processing')>(),
+    processRecipeImage: vi.fn(async () => ({}))
+}));
 vi.mock('@/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => []), listGroupSummaries: vi.fn(async () => []) } }));
 
 // docs/ui-specs/create-recipe-wizard.md, phase 2 of #194: local draft and leaving (UI-052 controls, UI-062…UI-066).
@@ -34,6 +38,7 @@ function storeDraft(storage: WizardDraftStorage, stage: WizardStage = 'done', sa
 
 beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn((file: File) => `blob:${file.name}`), revokeObjectURL: vi.fn() });
 });
 
 afterEach(() => {
@@ -56,22 +61,50 @@ async function typeTitle(user: ReturnType<typeof userEvent.setup>, text = 'Бо�
 }
 
 describe('RecipeWizard local draft', () => {
-    it('UI-062: a change is written for this user about 500 ms after typing stops, without the photo', () => {
+    it('UI-062: a change is written for this user about 500 ms after typing stops, without the photo', async () => {
         vi.useFakeTimers();
-        const { storage } = renderWizard(390);
+        const { storage, container } = renderWizard(390);
         fireEvent.change(titleField(), { target: { value: 'Борщ' } });
         act(() => { vi.advanceTimersByTime(400); });
         expect(loadWizardDraft(USER, storage)).toBeNull();
         fireEvent.change(titleField(), { target: { value: 'Борщ красный' } });
+        // A photo chosen before the write: the state then holds it, the draft still does not.
+        const picker = container.querySelector<HTMLInputElement>('input[type="file"]:not([capture])') as HTMLInputElement;
+        fireEvent.change(picker, { target: { files: [new File(['x'], 'dish.png', { type: 'image/png' })] } });
+        await act(async () => { await Promise.resolve(); });
+        expect(screen.getByRole('presentation').getAttribute('src')).toBe('blob:dish.png');
         act(() => { vi.advanceTimersByTime(400); });
         expect(loadWizardDraft(USER, storage)).toBeNull();
         act(() => { vi.advanceTimersByTime(150); });
+        const stored = [...storage.entries.values()].join('');
+        expect(stored).not.toContain('hasPhoto');
+        expect(stored).not.toContain('dish.png');
+        expect(stored).not.toContain('blob:');
         const draft = loadWizardDraft(USER, storage);
         expect(draft?.state.title).toBe('Борщ красный');
         expect(draft?.state.hasPhoto).toBe(false);
         expect(draft?.stage).toBe('main');
         expect(draft?.savedAt.getTime()).toBe(NOW.getTime());
         expect(loadWizardDraft('user-2', storage)).toBeNull();
+    });
+
+    it('UI-062: a change still waiting for its write is stored when the wizard unmounts', () => {
+        vi.useFakeTimers();
+        const { storage, unmount } = renderWizard(390);
+        fireEvent.change(titleField(), { target: { value: 'Борщ' } });
+        act(() => { vi.advanceTimersByTime(200); });
+        unmount();
+        expect(loadWizardDraft(USER, storage)?.state.title).toBe('Борщ');
+    });
+
+    it('UI-065: after «Удалить черновик» an unmount stores no draft', async () => {
+        const user = userEvent.setup();
+        const { storage, unmount } = renderWizard(390);
+        await typeTitle(user);
+        await user.click(closeButton());
+        await user.click(screen.getByRole('button', { name: 'Удалить черновик' }));
+        unmount();
+        expect(storage.entries.size).toBe(0);
     });
 
     it('UI-063: a saved draft is offered on open; «Продолжить» has focus, restores the values and opens the saved stage', async () => {
@@ -212,6 +245,33 @@ describe('RecipeWizard leaving', () => {
         expect(screen.getByTestId('location').textContent).toBe('/favourites');
     });
 
+    it('UI-064 (owner, #194): with changes the sidebar logo asks first and continues to «/» on «Закрыть»', async () => {
+        const user = userEvent.setup();
+        renderWizard(1280);
+        await typeTitle(user);
+        await user.click(screen.getByRole('link', { name: 'FCookBook' }));
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        await user.click(within(leaveDialog() as HTMLElement).getByRole('button', { name: 'Закрыть' }));
+        expect(screen.getByTestId('location').textContent).toBe('/');
+    });
+
+    it('UI-063, UI-065: a pointer-down on the overlay does nothing in either dialog', async () => {
+        const user = userEvent.setup();
+        const storage = memoryStorage();
+        storeDraft(storage);
+        const { props } = renderWizard(390, {}, storage);
+        const overlay = () => document.querySelector('[data-slot="wizard-alert-overlay"]') as HTMLElement;
+        const offer = () => screen.queryByRole('alertdialog', { name: 'Продолжить черновик?' });
+        fireEvent.pointerDown(overlay());
+        expect(offer()).not.toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Начать заново' }));
+        await typeTitle(user);
+        await user.click(closeButton());
+        fireEvent.pointerDown(overlay());
+        expect(leaveDialog()).not.toBeNull();
+        expect(props.onClose).not.toHaveBeenCalled();
+    });
+
     it('UI-064: the Back handle runs the same leave flow, and nothing starts while saving', async () => {
         const user = userEvent.setup();
         const ref = createRef<RecipeWizardHandle>();
@@ -286,5 +346,17 @@ describe('DesktopSidebar onNavItemClick', () => {
         expect(onNavItemClick).toHaveBeenCalledWith(expect.anything(), '/favourites');
         expect(screen.getByTestId('location').textContent).toBe('/recipes');
     });
-});
 
+    it('passes the logo activation with «/»; without a handler the logo navigates', async () => {
+        const user = userEvent.setup();
+        const onNavItemClick = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+        const held = renderWithAuth(<DesktopSidebar admin={false} onAddRecipe={vi.fn()} onNavItemClick={onNavItemClick} />, memberAuth(), '/recipes');
+        await user.click(screen.getByRole('link', { name: 'FCookBook' }));
+        expect(onNavItemClick).toHaveBeenCalledWith(expect.anything(), '/');
+        expect(screen.getByTestId('location').textContent).toBe('/recipes');
+        held.unmount();
+        renderWithAuth(<DesktopSidebar admin={false} onAddRecipe={vi.fn()} />, memberAuth(), '/recipes');
+        await user.click(screen.getByRole('link', { name: 'FCookBook' }));
+        expect(screen.getByTestId('location').textContent).toBe('/');
+    });
+});

@@ -40,6 +40,10 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
     const rows = ingredients.kind === 'ungrouped' ? ingredients.rows : ingredients.groups.flatMap(group => group.rows);
     const onRowChange = (next: WizardIngredientRow) => onStateChange(current => ({ ...current, ingredients: replaceRow(current.ingredients, next) }));
     const [justAddedId, setJustAddedId] = useState<string | null>(null);
+    // UI-019: one polite region for the stage (one Quick Entry per group comes with #191); every message is a new node,
+    // so a repeated identical text is announced again.
+    const [announcement, setAnnouncement] = useState({ text: '', key: 0 });
+    const announce = (text: string) => setAnnouncement(current => ({ text, key: current.key + 1 }));
     useEffect(() => {
         if (justAddedId === null) return;
         const timer = setTimeout(() => setJustAddedId(null), JUST_ADDED_MS);
@@ -63,7 +67,8 @@ export function IngredientsStage({ state, onStateChange, errors, onFieldBlur, re
                     }} />
                 </li>)}
             </ul>}
-            <IngredientQuickEntry id={QUICK_ENTRY_ID} errorId={noRowsError ? NO_ROWS_ERROR_ID : undefined} onAdd={addRow} />
+            <IngredientQuickEntry id={QUICK_ENTRY_ID} errorId={noRowsError ? NO_ROWS_ERROR_ID : undefined} onAdd={addRow} announce={announce} />
         </FieldGroup>
+        <p aria-live="polite" className="sr-only">{announcement.text && <span key={announcement.key}>{announcement.text}</span>}</p>
     </>;
 }

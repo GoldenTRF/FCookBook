@@ -14,6 +14,8 @@ interface IngredientQuickEntryProps {
     errorId?: string;
     /** A new row from the parsed line. */
     onAdd(row: WizardIngredientRow): void;
+    /** UI-019: the text for the stage's polite live region. */
+    announce(text: string): void;
 }
 
 /** UI-012, UI-019: a parsed line as a new row; quantity with a decimal comma, no recognised unit is «—». */
@@ -32,11 +34,10 @@ function announcement({ name, quantity, unit, isToTaste }: WizardIngredientRow):
 
 /**
  * Quick Entry (create-recipe-ingredients UI-018…UI-020): Enter or «+» parses the line into a new row; the field clears
- * and keeps focus (and the on-screen keyboard), and a polite live region announces the row.
+ * and keeps focus (and the on-screen keyboard), and the row is announced through `announce`.
  */
-export function IngredientQuickEntry({ id, errorId, onAdd }: IngredientQuickEntryProps) {
+export function IngredientQuickEntry({ id, errorId, onAdd, announce }: IngredientQuickEntryProps) {
     const [text, setText] = useState('');
-    const [announced, setAnnounced] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
 
     function add() {
@@ -46,7 +47,7 @@ export function IngredientQuickEntry({ id, errorId, onAdd }: IngredientQuickEntr
         const row = rowFromParsed(parsed);
         onAdd(row);
         setText('');
-        setAnnounced(announcement(row));
+        announce(announcement(row));
     }
 
     function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -57,17 +58,14 @@ export function IngredientQuickEntry({ id, errorId, onAdd }: IngredientQuickEntr
         add();
     }
 
-    return <div className="flex flex-col">
-        <div className="flex min-w-0 items-center gap-2">
-            <Input ref={inputRef} id={id} value={text} aria-label="Быстрый ввод ингредиента" placeholder="Например, Мука 300 г"
-                enterKeyHint="done" inputMode="text" aria-invalid={errorId ? true : undefined} aria-describedby={errorId}
-                className={cn(wizardInputClass, 'min-w-0 flex-1')} onChange={event => setText(event.target.value)} onKeyDown={onKeyDown} />
-            {/* UI-018: visible 36 with a 44 tap zone below lg; 40 on desktop. */}
-            <Button type="button" size="icon" aria-label="Добавить ингредиент" onClick={add}
-                className="relative size-9 shrink-0 bg-primary after:absolute after:-inset-1 after:content-[''] lg:size-10 lg:after:inset-0">
-                <Plus aria-hidden="true" />
-            </Button>
-        </div>
-        <p aria-live="polite" className="sr-only">{announced}</p>
+    return <div className="flex min-w-0 items-center gap-2">
+        <Input ref={inputRef} id={id} value={text} aria-label="Быстрый ввод ингредиента" placeholder="Например, Мука 300 г"
+            enterKeyHint="done" inputMode="text" aria-invalid={errorId ? true : undefined} aria-describedby={errorId}
+            className={cn(wizardInputClass, 'min-w-0 flex-1')} onChange={event => setText(event.target.value)} onKeyDown={onKeyDown} />
+        {/* UI-018: visible 36 with a 44 tap zone below lg; 40 on desktop. */}
+        <Button type="button" size="icon" aria-label="Добавить ингредиент" onClick={add}
+            className="relative size-9 shrink-0 bg-primary after:absolute after:-inset-1 after:content-[''] lg:size-10 lg:after:inset-0">
+            <Plus aria-hidden="true" />
+        </Button>
     </div>;
 }
