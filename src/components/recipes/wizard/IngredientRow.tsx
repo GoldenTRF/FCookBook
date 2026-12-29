@@ -1,5 +1,5 @@
 import { useRef, useState, type FocusEvent } from 'react';
-import { CornerDownRight, Ellipsis, X } from 'lucide-react';
+import { CornerDownRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { INGREDIENT_NOTE_MAX_LENGTH, INGREDIENT_QUANTITY_MAX_LENGTH } from '@/lib/recipe-rules';
@@ -7,7 +7,8 @@ import { WIZARD_UNIT_NONE, WIZARD_UNIT_TO_TASTE, type WizardUnit } from '@/lib/r
 import { cn } from '@/lib/utils';
 import type { WizardFieldId, WizardIngredientRow } from '@/types/recipe-wizard';
 import { WizardFieldMessage, wizardInputClass } from './wizard-field';
-import { wizardFieldElementId } from './wizard-focus';
+import { ingredientActionsId, wizardFieldElementId } from './wizard-focus';
+import { IngredientActions, type IngredientMoveTarget } from './IngredientActions';
 import { IngredientUnitChips } from './IngredientUnitChips';
 import { IngredientUnitSelect } from './IngredientUnitSelect';
 
@@ -27,6 +28,14 @@ interface IngredientRowProps {
     onUnitSet?(unit: WizardUnit): void;
     /** UI-056: a field of the row lost focus; the wizard shows its error from then on. */
     onFieldBlur?(field: WizardFieldId): void;
+    /** UI-021: the subtitle of the ⋯ sheet; only in a grouped list, for a group with a name. */
+    groupName?: string;
+    /** UI-021, UI-024: the groups for «Переместить в группу», only with ≥ 2 groups. */
+    moveTargets?: readonly IngredientMoveTarget[];
+    /** UI-026: the stage moves the row and its focus. */
+    onMove?(groupId: string): void;
+    /** UI-026: the stage deletes the row and moves focus. */
+    onDelete?(): void;
 }
 
 // UI-016: the Category Chip look (recipe card), a static tag.
@@ -59,9 +68,9 @@ function RowFieldMessage({ fieldId, error }: { fieldId: string; error: string | 
 
 /**
  * Ingredient Row (create-recipe-ingredients UI-005…UI-017): name, quantity, unit and ⋯, then the second line with the
- * «необязательно» tag and the note field. The ⋯ actions come with #191.
+ * «необязательно» tag and the note field; ⋯ opens the actions (UI-021…UI-026).
  */
-export function IngredientRow({ row, onChange, errors, desktop, justAdded = false, recentUnits = [], onUnitSet, onFieldBlur }: IngredientRowProps) {
+export function IngredientRow({ row, onChange, errors, desktop, justAdded = false, recentUnits = [], onUnitSet, onFieldBlur, groupName, moveTargets, onMove, onDelete }: IngredientRowProps) {
     const actionsRef = useRef<HTMLButtonElement>(null);
     const quantityRef = useRef<HTMLInputElement>(null);
     const unitRef = useRef<HTMLButtonElement>(null);
@@ -97,6 +106,12 @@ export function IngredientRow({ row, onChange, errors, desktop, justAdded = fals
         actionsRef.current?.focus();
     }
 
+    // UI-026: the field appears now; the returned callback focuses it once the ⋯ surface has closed.
+    function addNote() {
+        onChange({ ...row, note: '' });
+        return () => document.getElementById(noteId)?.focus();
+    }
+
     return <div data-slot="ingredient-row" className={cn('flex flex-col gap-2 rounded-(--radius-control) transition-colors motion-reduce:transition-none',
         justAdded && 'bg-sidebar-active-item')} onBlur={onRowBlur}>
         <div data-slot="ingredient-row-fields" className="flex flex-col gap-2 lg:flex-row">
@@ -116,10 +131,10 @@ export function IngredientRow({ row, onChange, errors, desktop, justAdded = fals
                         onChange={event => onChange({ ...row, quantity: typedQuantity(event.target.value) })} />
                     <IngredientUnitSelect ref={unitRef} value={rowUnit(row)} onChange={setUnit} desktop={desktop}
                         className="flex-1 lg:w-35 lg:flex-none" />
-                    <Button ref={actionsRef} type="button" variant="ghost" size="icon" className={iconButtonClass}
-                        aria-label={`Действия: ${row.name.trim() === '' ? 'ингредиент' : row.name}`}>
-                        <Ellipsis aria-hidden="true" />
-                    </Button>
+                    <IngredientActions triggerRef={actionsRef} triggerId={ingredientActionsId(row.id)} name={row.name} groupName={groupName}
+                        desktop={desktop} isOptional={row.isOptional} hasNote={row.note !== null} moveTargets={moveTargets}
+                        onToggleOptional={() => onChange({ ...row, isOptional: !row.isOptional })} onAddNote={addNote}
+                        onRemoveNote={() => onChange({ ...row, note: null })} onMove={groupId => onMove?.(groupId)} onDelete={() => onDelete?.()} />
                 </div>
                 <RowFieldMessage fieldId={quantityId} error={errors.quantity} />
             </div>

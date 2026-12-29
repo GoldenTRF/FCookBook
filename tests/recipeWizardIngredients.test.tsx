@@ -40,7 +40,7 @@ function Harness({ ingredients = { kind: 'ungrouped', rows: [] }, validate = fal
     const { recentUnits, rememberUnit } = useRecentUnits();
     onState?.(state);
     return <IngredientsStage state={state} onStateChange={setState} errors={validate ? checkWizardStage(state, 'ingredients') : []}
-        photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={recentUnits} onUnitUsed={rememberUnit} />;
+        photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={null} onHintGroupChange={() => {}} />;
 }
 
 function renderStage(width: number, props: HarnessProps = {}) {
@@ -75,16 +75,6 @@ describe('IngredientsStage: body', () => {
         const block = container.querySelector('[data-slot="field-group"]') as HTMLElement;
         const names = within(block).getAllByRole('textbox', { name: 'Название ингредиента' }) as HTMLInputElement[];
         expect(names.map(input => input.value)).toEqual(['Мука', 'Соль']);
-    });
-
-    it('grouped state (until #191): the rows of every group show flat, without group headers', () => {
-        renderStage(375, { ingredients: { kind: 'grouped', groups: [
-            { id: 'g1', name: 'Тесто', rows: [row('a', { name: 'Мука' })] },
-            { id: 'g2', name: 'Крем', rows: [row('b', { name: 'Сливки' })] }
-        ] } });
-        const names = screen.getAllByRole('textbox', { name: 'Название ингредиента' }) as HTMLInputElement[];
-        expect(names.map(input => input.value)).toEqual(['Мука', 'Сливки']);
-        expect(screen.queryByText('Название группы')).toBeNull();
     });
 });
 

@@ -263,6 +263,41 @@ describe('«Состав» checks (create-recipe-ingredients)', () => {
         expect(screen.getByText('Этап 2 из 4')).toBeTruthy();
     });
 
+    it('UI-055: in a grouped list with no rows «Далее» focuses the first group\'s Quick Entry', async () => {
+        renderWizard(1280);
+        await userEvent.click(button('Состав'));
+        await userEvent.click(button('Добавить группу'));
+        await userEvent.click(button('Добавить группу'));
+        await userEvent.click(button('Далее'));
+        expect(screen.getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
+        expect(document.activeElement).toBe(screen.getAllByRole('textbox', { name: 'Быстрый ввод ингредиента' })[0]);
+    });
+
+    it('UI-055: in a grouped list with no rows the summary link of a failed save focuses the first group\'s Quick Entry', async () => {
+        renderWizard(1280);
+        await userEvent.click(button('Состав'));
+        await userEvent.click(button('Добавить группу'));
+        await userEvent.click(button('Сохранить'));
+        await userEvent.click(within(summary() as HTMLElement).getByRole('link', { name: 'Ингредиенты — добавьте хотя бы один' }));
+        expect(document.activeElement).toBe(screen.getAllByRole('textbox', { name: 'Быстрый ввод ингредиента' })[0]);
+    });
+
+    it('new groups, rows and links get ids where crypto.randomUUID is unavailable (plain HTTP)', async () => {
+        vi.stubGlobal('crypto', {});
+        try {
+            renderWizard(1280);
+            await userEvent.click(button('Состав'));
+            await userEvent.click(button('Добавить группу'));
+            await addIngredient('Мука 300 г');
+            expect(screen.getAllByRole('textbox', { name: 'Название ингредиента' }).map(input => (input as HTMLInputElement).value)).toEqual(['Мука']);
+            await userEvent.click(button('Готово'));
+            await userEvent.click(button('Добавить ссылку'));
+            expect(screen.getAllByRole('textbox', { name: 'Ссылка' })).toHaveLength(1);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('UI-056: «Далее» shows the field errors and focuses the first one in document order', async () => {
         renderWizard(1280);
         await userEvent.click(button('Состав'));

@@ -15,11 +15,19 @@ import {
  * counted on trimmed values with `String.length`, as `fullRecipeDraftSchema` does.
  */
 
-let stepCount = 0;
-/** An empty step with a client id unique within the page and across restored drafts (steps UI-002, UI-004, UI-025). */
+let idCount = 0;
+/**
+ * A client id unique within the page and across restored drafts (steps, ingredient rows and groups, links). It does not use
+ * `crypto.randomUUID()`, which is missing in insecure contexts (plain HTTP on the local network).
+ */
+export function createWizardId(): string {
+    idCount += 1;
+    return `${Date.now().toString(36)}-${idCount}`;
+}
+
+/** An empty step (steps UI-002, UI-004, UI-025). */
 export function createWizardStep(body = ''): WizardStep {
-    stepCount += 1;
-    return { id: `${Date.now().toString(36)}-${stepCount}`, title: '', body };
+    return { id: createWizardId(), title: '', body };
 }
 
 /** A new recipe opens «Шаги» with one empty step (steps UI-002); an emptied list stays empty (UI-003). */

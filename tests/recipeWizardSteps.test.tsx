@@ -35,7 +35,7 @@ let latest: WizardState = createInitialWizardState();
 function Harness({ steps, onState }: { steps?: WizardStep[]; onState(state: WizardState): void }) {
     const [state, setState] = useState<WizardState>(() => ({ ...createInitialWizardState(), ...(steps && { steps }) }));
     onState(state);
-    return <StepsStage state={state} onStateChange={setState} errors={[]} photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />;
+    return <StepsStage state={state} onStateChange={setState} errors={[]} photo={null} onPhotoChange={() => {}} lists={lists} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} hintGroupId={null} onHintGroupChange={() => {}} />;
 }
 
 function renderStage(width: number, steps?: WizardStep[]) {

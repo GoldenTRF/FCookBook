@@ -160,7 +160,7 @@ const lists: WizardLists = {
 function renderPreview(state: WizardState, previewUrl: string | null = null) {
     setViewport(390);
     const photo = previewUrl ? { file: new File(['x'], 'a.jpg', { type: 'image/jpeg' }), previewUrl } : null;
-    render(<DoneStage state={state} onStateChange={vi.fn()} errors={[]} photo={photo} onPhotoChange={vi.fn()} lists={lists} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />);
+    render(<DoneStage state={state} onStateChange={vi.fn()} errors={[]} photo={photo} onPhotoChange={vi.fn()} lists={lists} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} hintGroupId={null} onHintGroupChange={() => {}} />);
     const card = document.querySelector('[data-slot="recipe-card"]');
     expect(card).not.toBeNull();
     return card as HTMLElement;

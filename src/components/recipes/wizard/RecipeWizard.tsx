@@ -19,7 +19,7 @@ import { WizardAlertDialog } from './WizardAlertDialog';
 import { WizardBottomBar } from './WizardBottomBar';
 import type { WizardLists, WizardPhoto, WizardStageProps } from './wizard-stage-props';
 import { stageStatuses } from './wizard-stage-status';
-import { ERROR_SUMMARY_ID, wizardFieldElementId } from './wizard-focus';
+import { ERROR_SUMMARY_ID, wizardFieldElementId, wizardFocusTarget } from './wizard-focus';
 import { wizardStages } from './wizard-stages';
 
 export interface RecipeWizardProps {
@@ -78,6 +78,8 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     const pendingFocus = useRef<{ scrollTabs: boolean; target: string | null } | null>(null);
     const [photo, setPhoto] = useState<WizardPhoto | null>(null);
     const { recentUnits, rememberUnit } = useRecentUnits();
+    // UI-003: kept across stage changes (each stage body remounts), like the unit history.
+    const [hintGroupId, setHintGroupId] = useState<string | null>(null);
     // #95: dish types and groups are read once per opening and held; the lists only show them.
     const lists: WizardLists = { categories: useRecipeRead(recipeService.listCategories), groups: useRecipeRead(recipeService.listGroupSummaries) };
     // The preview URL of the chosen photo, revoked on replace, remove and unmount (UI-041).
@@ -127,7 +129,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
         if (!pending) return;
         pendingFocus.current = null;
         if (pending.scrollTabs) tabsRef.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-        const target = pending.target ? document.getElementById(pending.target) : null;
+        const target = pending.target ? wizardFocusTarget(pending.target) : null;
         if (target) target.focus();
         else headingRef.current?.focus({ preventScroll: true });
     });
@@ -155,7 +157,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
             return;
         }
         showErrors(found);
-        document.getElementById(wizardFieldElementId(found[0].field))?.focus();
+        wizardFocusTarget(wizardFieldElementId(found[0].field))?.focus();
     }
 
     // UI-030, UI-031: the full save checks all four stages; with errors the first invalid stage opens with the summary.
@@ -178,13 +180,13 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, saving 
     // UI-033: a summary link opens the field's stage and focuses the field.
     function selectSummaryItem(item: ErrorSummaryItem) {
         const id = wizardFieldElementId(item.field);
-        if (item.stage === stage) document.getElementById(id)?.focus();
+        if (item.stage === stage) wizardFocusTarget(id)?.focus();
         else openStage(item.stage, id);
     }
     const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">
         <StageTabs current={stage} statuses={stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} disabled={saving} />
     </nav>;
-    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} headingRef={headingRef} animate={announcement !== ''}
+    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} headingRef={headingRef} animate={announcement !== ''}
         enterMovesFocus={layout === 'mobile'} disabled={saving} notice={summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
     const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={save}
         onBack={() => openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) - 1])} />;
