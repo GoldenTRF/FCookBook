@@ -26,7 +26,7 @@ afterEach(() => {
 
 function renderWizard(width: number, entry = '/recipes') {
     setViewport(width);
-    const props = { onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
+    const props = { userId: 'user-1', draftStorage: null, onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
     const view = renderWithAuth(<RecipeWizard {...props} />, memberAuth(), entry);
     return { ...view, props };
 }

@@ -16,6 +16,17 @@ export function PhotoPlaceholder() {
     </div>;
 }
 
+/** The card body and title looks, shared by RecipeCard and RecipeCardPreview. */
+export const cardBodyClass = 'flex flex-col gap-2 pt-3 px-4 pb-4';
+export const cardTitleClass = 'line-clamp-2 text-lg font-semibold leading-6 text-card-foreground wrap-anywhere';
+
+/** The 4:3 photo, or the placeholder without one (UI-005). */
+export function CardPhoto({ url, onError }: { url: string | null; onError?: () => void }) {
+    return url ? <div className="aspect-[4/3] bg-muted">
+        <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={onError} />
+    </div> : <PhotoPlaceholder />;
+}
+
 const hiddenBadgePlacement = {
     // Over the card photo (UI-006).
     card: 'absolute top-2 left-2 bg-popover text-popover-foreground',
@@ -73,11 +84,12 @@ type CardFacts = Pick<RecipeListItem, 'cooking_time_minutes' | 'servings' | 'ing
  * «time · servings» on the left, «ingredients · difficulty» on the right; always rendered (recipe-card-0-5-0-v2.md
  * UI-035..UI-039). An empty time shows «--:--» to the eye and is read as «Время приготовления не указано» (UI-037).
  */
-export function CardMeta({ facts }: { facts: CardFacts }) {
+export function CardMeta({ facts, hideEmptyTime = false }: { facts: CardFacts; hideEmptyTime?: boolean }) {
     const { cooking_time_minutes: time, servings, ingredient_count: ingredients, difficulty } = facts;
     return <div data-slot="recipe-card-meta" className="flex justify-between gap-3 text-xs text-muted-foreground">
         <div className="flex gap-3">
-            <CookingTime minutes={time} />
+            {/* The wizard preview leaves an empty time out (create-recipe-wizard UI-060). */}
+            {(time !== null || !hideEmptyTime) && <CookingTime minutes={time} />}
             <MetaItem icon={Users}>{formatServings(servings)}</MetaItem>
         </div>
         <div className="flex gap-3">
@@ -107,7 +119,7 @@ const shownCategories = 2;
  * The first two categories as chips and «+N» for the rest (UI-014). The list names every category for the link's
  * description: the rest stay in it visually hidden, while «+N» is hidden from assistive technology.
  */
-export function CardCategories({ id, categories }: { id: string; categories: Category[] }) {
+export function CardCategories({ id, categories }: { id?: string; categories: Category[] }) {
     const hidden = categories.length - shownCategories;
     return <ul id={id} role="list" className="flex flex-wrap gap-1">
         {categories.map((category, index) => <li key={category.id} className={index < shownCategories
