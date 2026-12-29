@@ -49,7 +49,7 @@ export function WizardPhotoField({ photo, onPhotoChange, desktop }: WizardPhotoF
         event.target.value = '';
         void select(file);
     }
-    // UI-041: on desktop an empty tile takes a dropped file.
+    // UI-041: on desktop an empty tile takes a dropped file; UI-052: not inside a disabled fieldset (saving).
     const dropTarget = desktop && photo === null && !processing;
     function drop(event: DragEvent<HTMLDivElement>) {
         event.preventDefault();
@@ -81,7 +81,7 @@ export function WizardPhotoField({ photo, onPhotoChange, desktop }: WizardPhotoF
         <WizardLabel id={labelId}>Фото</WizardLabel>
         <div className="flex items-start gap-4">
             <div data-slot="photo-tile" onDragOver={dropTarget ? event => event.preventDefault() : undefined} onDrop={dropTarget ? drop : undefined}
-                className={cn('relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-control) border border-input bg-card', rejected && 'border-destructive')}>
+                className={cn('relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-control) border border-input bg-card [fieldset:disabled_&]:pointer-events-none [fieldset:disabled_&]:opacity-50', rejected && 'border-destructive')}>
                 {photo ? <img src={photo.previewUrl} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-icon" />}
                 {processing && <div className="absolute inset-0 bg-overlay" />}
             </div>

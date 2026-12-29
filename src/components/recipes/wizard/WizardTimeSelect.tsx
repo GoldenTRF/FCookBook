@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { Check, Clock } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Clock } from 'lucide-react';
 import { WIZARD_COOKING_TIMES, type WizardCookingTime } from '@/types/recipe-wizard';
-import { navigateRecipeOptions } from '../recipe-state';
 import { WizardLabel } from './wizard-field';
 import { WizardListSurface } from './WizardListSurface';
 import { WizardSelectTrigger } from './WizardSelectTrigger';
+import { WizardSingleOptionList } from './WizardSingleOptionList';
 
 const label = 'Время приготовления';
 const placeholder = 'Выберите время';
@@ -30,19 +28,7 @@ export function WizardTimeSelect({ value, onChange, desktop }: { value: WizardCo
         <WizardLabel htmlFor={id}>{label}</WizardLabel>
         <WizardListSurface desktop={desktop} open={open} onOpenChange={setOpen} title={label} popoverClassName="min-w-50 p-1"
             trigger={<WizardSelectTrigger id={id} icon={Clock} value={shown} placeholder={placeholder} open={open} aria-label={`${label}: ${shown ?? placeholder}`} />}>
-            <div role="listbox" aria-label={label} onKeyDown={navigateRecipeOptions} className="flex flex-col">
-                {options.map(option => {
-                    const selected = option.value === value;
-                    return <button key={option.text} type="button" role="option" aria-selected={selected} autoFocus={selected}
-                        onClick={() => choose(option.value)}
-                        className={cn('flex w-full shrink-0 items-center gap-2 rounded-sm px-2 text-left text-sm text-foreground outline-hidden hover:bg-accent focus-visible:bg-accent',
-                            desktop ? 'h-8' : 'h-11')}>
-                        <span className="min-w-0 flex-1 truncate">{option.text}</span>
-                        {selected && <Check aria-hidden="true" className="size-4 shrink-0 text-primary" />}
-                    </button>;
-                })}
-            </div>
-            {!desktop && <Button variant="outline" onClick={() => setOpen(false)} className="mt-2 h-11 w-full">Отмена</Button>}
+            <WizardSingleOptionList label={label} options={options} value={value} onChoose={choose} onCancel={() => setOpen(false)} desktop={desktop} />
         </WizardListSurface>
     </div>;
 }

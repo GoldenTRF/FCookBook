@@ -26,7 +26,7 @@ afterEach(() => {
 
 function renderWizard(width: number, entry = '/recipes') {
     setViewport(width);
-    const props = { onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
+    const props = { userId: 'user-1', draftStorage: null, onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
     const view = renderWithAuth(<RecipeWizard {...props} />, memberAuth(), entry);
     return { ...view, props };
 }
@@ -196,7 +196,8 @@ describe('RecipeWizard, phone and tablet', () => {
         const heading = screen.getByRole('heading', { level: 2, name: 'Приготовление' });
         expect(document.activeElement).toBe(heading);
         expect(tab('Шаги')?.getAttribute('aria-current')).toBe('step');
-        expect(screen.getByRole('status').textContent).toBe('Этап 3 из 4: Шаги');
+        // The «Шаги» stage has its own polite region (create-recipe-steps UI-021, UI-022).
+        expect(screen.getAllByRole('status').map(region => region.textContent)).toContain('Этап 3 из 4: Шаги');
         expect(scrollIntoView).toHaveBeenCalledTimes(1);
         expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('navigation', { name: 'Этапы' }));
         expect(screen.getByTestId('location').textContent).toBe('/recipes');

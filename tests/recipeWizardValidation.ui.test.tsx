@@ -11,13 +11,6 @@ vi.mock('@/lib/recipe-image-processing', async importOriginal => ({
     ...await importOriginal<typeof import('@/lib/recipe-image-processing')>(),
     processRecipeImage
 }));
-// The Состав stage is a placeholder until #190, so a valid form cannot be typed yet: UI-030 forces the full check to pass.
-const validation = vi.hoisted(() => ({ forceValid: false }));
-vi.mock('@/lib/recipe-wizard-validation', async importOriginal => {
-    const original = await importOriginal<typeof import('@/lib/recipe-wizard-validation')>();
-    return { ...original, checkWizard: (state: Parameters<typeof original.checkWizard>[0]) =>
-        validation.forceValid ? { errors: [], firstInvalidStage: null } : original.checkWizard(state) };
-});
 const categories: Category[] = [{ id: 'soup', name: 'Суп' }];
 vi.mock('@/services/recipes', () => ({ recipeService: { listCategories: vi.fn(async () => categories), listGroupSummaries: vi.fn(async () => []) } }));
 
@@ -31,12 +24,11 @@ beforeEach(() => {
 
 afterEach(() => {
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: undefined });
-    validation.forceValid = false;
 });
 
 function renderWizard(width: number) {
     setViewport(width);
-    const props = { onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
+    const props = { userId: 'user-1', draftStorage: null, onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
     const view = renderWithAuth(<RecipeWizard {...props} />, memberAuth());
     return { ...view, props };
 }
@@ -55,6 +47,17 @@ const tabStatus = (name: string) => {
     return tab.querySelector('svg.lucide-check') ? 'done' : 'none';
 };
 const summary = () => screen.queryByRole('alert');
+
+const quickEntry = () => screen.getByRole('textbox', { name: 'Быстрый ввод ингредиента' });
+
+async function addIngredient(line: string) {
+    await userEvent.type(quickEntry(), `${line}{Enter}`);
+}
+
+async function fillMain() {
+    await userEvent.type(titleInput(), 'Борщ');
+    await chooseSoup();
+}
 
 async function chooseSoup() {
     await userEvent.click(screen.getByRole('button', { name: /^Тип блюда/ }));
@@ -187,9 +190,10 @@ describe('«Далее» check', () => {
 
 describe('Full save and error summary', () => {
     it('UI-030: a valid form is saved from the header «Сохранить» and from «Сохранить рецепт»', async () => {
-        validation.forceValid = true;
         const { props } = renderWizard(1280);
-        await userEvent.type(titleInput(), 'Борщ');
+        await fillMain();
+        await userEvent.click(button('Состав'));
+        await addIngredient('Свёкла 300 г');
         await userEvent.click(button('Сохранить'));
         expect(props.onSave).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Борщ', visibility: 'private' }), null);
         await userEvent.click(button('Готово'));
@@ -246,6 +250,89 @@ describe('Full save and error summary', () => {
         expect(within(summary() as HTMLElement).getByText('Не удалось сохранить: исправьте 1 поле')).toBeTruthy();
         await userEvent.click(button('Далее'));
         expect(summary()).toBeNull();
+    });
+});
+
+describe('«Состав» checks (create-recipe-ingredients)', () => {
+    it('UI-055: «Далее» with no ingredients shows the message, focuses the first Quick Entry and stays on stage 2', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Состав'));
+        await userEvent.click(button('Далее'));
+        expect(screen.getByText('Добавьте хотя бы один ингредиент')).toBeTruthy();
+        expect(document.activeElement).toBe(quickEntry());
+        expect(screen.getByText('Этап 2 из 4')).toBeTruthy();
+    });
+
+    it('UI-056: «Далее» shows the field errors and focuses the first one in document order', async () => {
+        renderWizard(1280);
+        await userEvent.click(button('Состав'));
+        await addIngredient('Мука');
+        await addIngredient('мука');
+        await addIngredient('я'.repeat(51));
+        await userEvent.click(button('Далее'));
+        const names = screen.getAllByRole('textbox', { name: 'Название ингредиента' });
+        expect(screen.getByText('Такой ингредиент уже есть в списке')).toBeTruthy();
+        expect(screen.getByText('Название — не больше 50 символов (сейчас 51)')).toBeTruthy();
+        expect(names.map(input => input.getAttribute('aria-invalid'))).toEqual([null, 'true', 'true']);
+        expect(document.activeElement).toBe(names[1]);
+        expect(screen.getByText('Этап 2 из 4')).toBeTruthy();
+    });
+
+    it('UI-019: below lg Enter in Quick Entry adds the row and keeps focus there (not the next field)', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Состав'));
+        await addIngredient('Мука 300 г');
+        expect(document.activeElement).toBe(quickEntry());
+        expect(screen.getAllByRole('textbox', { name: 'Название ингредиента' })).toHaveLength(1);
+    });
+
+    it('UI-033: the summary link «Ингредиенты — добавьте хотя бы один» opens «Состав» and focuses its Quick Entry', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Сохранить'));
+        await userEvent.click(screen.getByRole('link', { name: 'Ингредиенты — добавьте хотя бы один' }));
+        expect(screen.getByText('Этап 2 из 4')).toBeTruthy();
+        expect(document.activeElement).toBe(quickEntry());
+    });
+
+    it('UI-034: the summary disappears once the ingredient errors are fixed', async () => {
+        renderWizard(1280);
+        await fillMain();
+        await userEvent.click(button('Состав'));
+        await addIngredient('я'.repeat(51));
+        await userEvent.click(button('Сохранить'));
+        expect(within(summary() as HTMLElement).getByText('Не удалось сохранить: исправьте 1 поле')).toBeTruthy();
+        const name = screen.getByRole('textbox', { name: 'Название ингредиента' });
+        await userEvent.clear(name);
+        await userEvent.type(name, 'Свёкла');
+        expect(summary()).toBeNull();
+    });
+});
+
+describe('«Состав» session state (create-recipe-ingredients)', () => {
+    const chipLabels = () => within(document.querySelector('[data-slot="unit-chips"]') as HTMLElement).getAllByRole('button').map(item => item.textContent);
+
+    it('UI-037: the unit history lasts for the whole opening, also after switching stages', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Состав'));
+        await addIngredient('Мука');
+        await userEvent.click(screen.getByRole('textbox', { name: 'Количество' }));
+        await userEvent.click(within(document.querySelector('[data-slot="unit-chips"]') as HTMLElement).getByRole('button', { name: 'кг' }));
+        await userEvent.click(button('Основное'));
+        await userEvent.click(button('Состав'));
+        await userEvent.click(screen.getByRole('textbox', { name: 'Количество' }));
+        expect(chipLabels()[0]).toBe('кг');
+    });
+
+    it('UI-056: an ingredient field error also appears on blur of the field, tied to it', async () => {
+        renderWizard(375);
+        await userEvent.click(button('Состав'));
+        await addIngredient('Мука');
+        const name = screen.getByRole('textbox', { name: 'Название ингредиента' });
+        await userEvent.clear(name);
+        expect(screen.queryByText('Введите название ингредиента')).toBeNull();
+        await userEvent.tab();
+        expect(screen.getByText('Введите название ингредиента')).toBeTruthy();
+        expect(name.getAttribute('aria-invalid')).toBe('true');
     });
 });
 

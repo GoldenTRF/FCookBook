@@ -46,7 +46,7 @@ function Harness({ errors = [], onState }: { errors?: readonly WizardFieldError[
     const [photo, setPhoto] = useState<WizardPhoto | null>(null);
     onState?.(state);
     return <MainStage state={state} onStateChange={setState} errors={errors} photo={photo}
-        onPhotoChange={file => setPhoto(file ? { file, previewUrl: `blob:${file.name}` } : null)} lists={lists} />;
+        onPhotoChange={file => setPhoto(file ? { file, previewUrl: `blob:${file.name}` } : null)} lists={lists} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />;
 }
 
 function renderStage(width: number, props: Parameters<typeof Harness>[0] = {}) {
@@ -259,7 +259,7 @@ describe('RecipeWizard: photo and body', () => {
 
     function renderWizard(width: number) {
         setViewport(width);
-        const props = { onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
+        const props = { userId: 'user-1', draftStorage: null, onClose: vi.fn(), onOpenMyRecipes: vi.fn(), onSave: vi.fn() };
         const view = renderWithAuth(<RecipeWizard {...props} />, memberAuth());
         return { ...view, props };
     }

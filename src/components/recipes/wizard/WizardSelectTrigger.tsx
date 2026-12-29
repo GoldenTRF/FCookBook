@@ -9,7 +9,8 @@ const triggerClass = 'flex h-11 w-full min-w-0 items-center gap-3 rounded-(--rad
     + 'data-[state=open]:border-ring data-[state=open]:ring-0 aria-invalid:border-destructive disabled:pointer-events-none disabled:opacity-50';
 
 interface WizardSelectTriggerProps extends Omit<ComponentProps<'button'>, 'children' | 'value'> {
-    icon: LucideIcon;
+    /** A leading icon; the unit trigger has none. */
+    icon?: LucideIcon;
     /** The shown values, or null for the placeholder. */
     value: string | null;
     placeholder: string;
@@ -22,7 +23,7 @@ interface WizardSelectTriggerProps extends Omit<ComponentProps<'button'>, 'child
 export function WizardSelectTrigger({ icon: Icon, value, placeholder, count = 0, open, className, ...props }: WizardSelectTriggerProps) {
     const Chevron = open ? ChevronUp : ChevronDown;
     return <button type="button" {...props} className={cn(triggerClass, className)}>
-        <Icon aria-hidden="true" className="size-3.5 shrink-0 text-icon" />
+        {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0 text-icon" />}
         <span className={cn('min-w-0 flex-1 truncate text-left', value === null ? 'text-muted-foreground' : 'text-foreground')}>{value ?? placeholder}</span>
         {count > 0 && <span className="shrink-0 text-muted-foreground">{count}</span>}
         <Chevron aria-hidden="true" className="size-4 shrink-0 text-icon" />

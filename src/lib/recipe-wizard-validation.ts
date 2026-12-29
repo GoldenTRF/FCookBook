@@ -6,7 +6,7 @@ import {
 import type { FullRecipeDraft, RecipeCreateOptions, RecipeDraftIngredient } from '../types/recipes';
 import {
     WIZARD_STAGES, type WizardErrorSummary, type WizardFieldError, type WizardFieldId, type WizardIngredientGroup,
-    type WizardIngredientRow, type WizardStage, type WizardState, type WizardValidationResult
+    type WizardIngredientRow, type WizardStage, type WizardState, type WizardStep, type WizardValidationResult
 } from '../types/recipe-wizard';
 
 /**
@@ -15,10 +15,18 @@ import {
  * counted on trimmed values with `String.length`, as `fullRecipeDraftSchema` does.
  */
 
+let stepCount = 0;
+/** An empty step with a client id unique within the page and across restored drafts (steps UI-002, UI-004, UI-025). */
+export function createWizardStep(body = ''): WizardStep {
+    stepCount += 1;
+    return { id: `${Date.now().toString(36)}-${stepCount}`, title: '', body };
+}
+
+/** A new recipe opens «Шаги» with one empty step (steps UI-002); an emptied list stays empty (UI-003). */
 export function createInitialWizardState(): WizardState {
     return {
         title: '', hasPhoto: false, categoryIds: [], groupIds: [], cookingTime: null, servings: 1, difficulty: 'medium',
-        description: '', ingredients: { kind: 'ungrouped', rows: [] }, steps: [], visibility: 'private', links: []
+        description: '', ingredients: { kind: 'ungrouped', rows: [] }, steps: [createWizardStep()], visibility: 'private', links: []
     };
 }
 
@@ -29,13 +37,18 @@ export function capitalizeFirstLetter(value: string): string {
     return value.slice(0, index) + value.charAt(index).toUpperCase() + value.slice(index + 1);
 }
 
-/** «поле» / «поля» / «полей» for a count. */
-export function pluralizeFields(count: number): string {
+/** The Russian word form for a whole count: `one` (1, 21; not 11), `few` (2–4, 22; not 12–14), `many` otherwise. */
+export function pluralizeRu(count: number, forms: { one: string; few: string; many: string }): string {
     const lastTwo = count % 100;
     const last = count % 10;
-    if (last === 1 && lastTwo !== 11) return 'поле';
-    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'поля';
-    return 'полей';
+    if (last === 1 && lastTwo !== 11) return forms.one;
+    if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return forms.few;
+    return forms.many;
+}
+
+/** «поле» / «поля» / «полей» for a count. */
+export function pluralizeFields(count: number): string {
+    return pluralizeRu(count, { one: 'поле', few: 'поля', many: 'полей' });
 }
 
 function fieldError(stage: WizardStage, field: WizardFieldId, message: string, summary: string): WizardFieldError {

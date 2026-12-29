@@ -21,11 +21,11 @@ const fields = (state: WizardState, stage: Parameters<typeof checkWizardStage>[1
     checkWizardStage(state, stage).map(error => [error.field, error.message]);
 
 describe('initial wizard state', () => {
-    it('starts empty with servings 1, medium difficulty, no time and private visibility', () => {
+    it('starts empty with servings 1, medium difficulty, no time, private visibility and one empty step (steps UI-002)', () => {
         expect(createInitialWizardState()).toEqual({
             title: '', hasPhoto: false, categoryIds: [], groupIds: [], cookingTime: null, servings: 1,
-            difficulty: 'medium', description: '', ingredients: { kind: 'ungrouped', rows: [] }, steps: [],
-            visibility: 'private', links: []
+            difficulty: 'medium', description: '', ingredients: { kind: 'ungrouped', rows: [] },
+            steps: [{ id: expect.any(String), title: '', body: '' }], visibility: 'private', links: []
         });
     });
 });

@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { WIZARD_STAGES, type WizardStage } from '@/types/recipe-wizard';
@@ -7,6 +7,8 @@ import type { WizardLayout } from './StageTabs';
 export interface WizardBottomBarProps {
     stage: WizardStage;
     layout: WizardLayout;
+    /** A save is running (UI-052): «Сохранение…» busy and disabled, «Назад» inactive. */
+    saving?: boolean;
     onBack(): void;
     /** «Далее» on stages 1–3 (UI-027). */
     onNext(): void;
@@ -15,15 +17,17 @@ export interface WizardBottomBarProps {
 }
 
 /** Wizard Bottom Bar (create-recipe-wizard UI-021…UI-024): step label, «Назад» from stage 2 and the primary action. */
-export function WizardBottomBar({ stage, layout, onBack, onNext, onSave }: WizardBottomBarProps) {
+export function WizardBottomBar({ stage, layout, saving = false, onBack, onNext, onSave }: WizardBottomBarProps) {
     const index = WIZARD_STAGES.indexOf(stage);
     const last = index === WIZARD_STAGES.length - 1;
     const height = layout === 'desktop' ? 'h-10' : 'h-11';
     const label = <p className="text-center text-sm text-muted-foreground">{`Этап ${index + 1} из ${WIZARD_STAGES.length}`}</p>;
     // UI-023: never the close dialog, only the previous stage.
-    const back = index > 0 && <Button type="button" variant="outline" className={height} onClick={onBack}>Назад</Button>;
-    const primary = <Button type="button" className={cn(height, layout === 'mobile' && 'flex-1')} onClick={last ? onSave : onNext}>
-        {last ? 'Сохранить рецепт' : <>Далее<ArrowRight aria-hidden="true" className="size-4" /></>}
+    const back = index > 0 && <Button type="button" variant="outline" className={height} onClick={onBack} disabled={saving}>Назад</Button>;
+    const primary = <Button type="button" className={cn(height, layout === 'mobile' && 'flex-1')} onClick={last ? onSave : onNext}
+        disabled={saving} aria-busy={saving || undefined}>
+        {saving ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" />Сохранение…</>
+            : last ? 'Сохранить рецепт' : <>Далее<ArrowRight aria-hidden="true" className="size-4" /></>}
     </Button>;
 
     if (layout === 'desktop') return <div data-slot="wizard-bottom-bar" className="sticky bottom-0 z-10 -mx-8 bg-background px-8 py-3 shadow-(--shadow-bar-up)">

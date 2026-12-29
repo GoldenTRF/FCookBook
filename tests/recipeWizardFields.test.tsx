@@ -39,7 +39,7 @@ function Harness({ errors = [], initial = {}, lists = {}, onState }: HarnessProp
     const [state, setState] = useState(() => ({ ...createInitialWizardState(), ...initial }));
     onState?.(state);
     return <MainStage state={state} onStateChange={setState} errors={errors} photo={null} onPhotoChange={() => {}}
-        lists={{ categories: read(categories), groups: read(twoGroups), ...lists }} />;
+        lists={{ categories: read(categories), groups: read(twoGroups), ...lists }} onFieldBlur={() => {}} recentUnits={[]} onUnitUsed={() => {}} />;
 }
 function renderStage(width: number, props: HarnessProps = {}) {
     setViewport(width);
@@ -203,7 +203,7 @@ describe('RecipeWizard: option reads (#95)', () => {
 
     it('UI-044, UI-045: dish types and groups are read once per opening; opening a list issues no request', async () => {
         setViewport(1280);
-        renderWithAuth(<RecipeWizard onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
+        renderWithAuth(<RecipeWizard userId="user-1" draftStorage={null} onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
         await userEvent.click(categoryTrigger());
         await screen.findByRole('option', { name: 'Суп' });
         await userEvent.keyboard('{Escape}');

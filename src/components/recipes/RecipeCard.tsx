@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import type { RecipeListItem } from '@/types/recipes';
 import { recipeScopes } from './recipe-scope';
 import { recipeEntryState } from './recipe-history';
-import { CardCategories, CardMeta, FavouriteButton, HiddenBadge, PhotoPlaceholder } from './recipe-card-parts';
+import { CardCategories, CardMeta, CardPhoto, FavouriteButton, HiddenBadge, cardBodyClass, cardTitleClass } from './recipe-card-parts';
 import { RecipeCardActions } from './RecipeCardActions';
 import type { RecipeCardActionHandlers } from './RecipeCardActions';
 import { recipeCardActionsId, recipeCardFavouriteId, recipeCardTitleId } from './recipe-card-ids';
@@ -46,13 +46,11 @@ export function RecipeCard({ recipe, onClick, listPath = recipeScopes.all.path, 
         <Link to={`${listPath}/${recipe.id}`} state={recipeEntryState('list')} onClick={onClick} aria-labelledby={titleId}
             aria-describedby={categoryListId} className="block outline-none">
             <div className="relative">
-                {photoUrl.url ? <div className="aspect-[4/3] bg-muted">
-                    <img src={photoUrl.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={photoUrl.onError} />
-                </div> : <PhotoPlaceholder />}
+                <CardPhoto url={photoUrl.url} onError={photoUrl.onError} />
                 {!recipe.is_published && <HiddenBadge />}
             </div>
-            <div data-slot="recipe-card-body" className="flex flex-col gap-2 pt-3 px-4 pb-4">
-                <h2 id={titleId} className={cn('line-clamp-2 text-lg font-semibold leading-6 text-card-foreground wrap-anywhere', actions && 'pr-9')}>{recipe.title}</h2>
+            <div data-slot="recipe-card-body" className={cardBodyClass}>
+                <h2 id={titleId} className={cn(cardTitleClass, actions && 'pr-9')}>{recipe.title}</h2>
                 <CardMeta facts={recipe} />
                 {categoryListId && <CardCategories id={categoryListId} categories={recipe.categories} />}
                 {/* recipe-reactions UI-011, UI-012: the last body row, only with reactions. */}

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Shuffle } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ const heightClass = { desktop: 'h-9', mobile: 'h-11' } as const;
 
 /** `showActive={false}` never marks the item as current (create-recipe-wizard UI-008). */
 export function NavItemLink({ item: { to, label, icon: Icon }, unread = false, size = 'desktop', onNavigate, showActive = true }: {
-    item: NavLinkItem; unread?: boolean; size?: NavItemSize; onNavigate?: () => void; showActive?: boolean;
+    item: NavLinkItem; unread?: boolean; size?: NavItemSize; onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void; showActive?: boolean;
 }) {
     const { pathname } = useLocation();
     const active = showActive && isCurrentNavPath(pathname, to);
