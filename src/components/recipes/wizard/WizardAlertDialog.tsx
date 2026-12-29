@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 
 export interface WizardAlertAction {
     label: string;
-    variant: 'default' | 'outline' | 'destructive-outline';
+    variant: 'default' | 'outline' | 'destructive' | 'destructive-outline';
     onSelect(): void;
     /** The action that has the initial focus and that Esc means (one per dialog). */
     dismiss?: boolean;

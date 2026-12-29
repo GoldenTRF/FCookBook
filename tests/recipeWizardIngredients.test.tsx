@@ -76,16 +76,6 @@ describe('IngredientsStage: body', () => {
         const names = within(block).getAllByRole('textbox', { name: 'Название ингредиента' }) as HTMLInputElement[];
         expect(names.map(input => input.value)).toEqual(['Мука', 'Соль']);
     });
-
-    it('grouped state (until #191): the rows of every group show flat, without group headers', () => {
-        renderStage(375, { ingredients: { kind: 'grouped', groups: [
-            { id: 'g1', name: 'Тесто', rows: [row('a', { name: 'Мука' })] },
-            { id: 'g2', name: 'Крем', rows: [row('b', { name: 'Сливки' })] }
-        ] } });
-        const names = screen.getAllByRole('textbox', { name: 'Название ингредиента' }) as HTMLInputElement[];
-        expect(names.map(input => input.value)).toEqual(['Мука', 'Сливки']);
-        expect(screen.queryByText('Название группы')).toBeNull();
-    });
 });
 
 describe('IngredientRow', () => {

@@ -8,9 +8,9 @@ export function FieldGroup({ className, children }: { className?: string; childr
 }
 
 /** UI-036: label text-sm medium; the required «*» is visible only, assistive technology gets `required` from the control. */
-export function WizardLabel({ htmlFor, id, required = false, children }: { htmlFor?: string; id?: string; required?: boolean; children: ReactNode }) {
+export function WizardLabel({ htmlFor, id, required = false, className: extra, children }: { htmlFor?: string; id?: string; required?: boolean; className?: string; children: ReactNode }) {
     const content = <><span>{children}</span>{required && <> <span aria-hidden="true" className="text-destructive">*</span></>}</>;
-    const className = 'text-sm font-medium text-foreground';
+    const className = cn('text-sm font-medium text-foreground', extra);
     return htmlFor ? <label htmlFor={htmlFor} id={id} className={className}>{content}</label> : <p id={id} className={className}>{content}</p>;
 }
 

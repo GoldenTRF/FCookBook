@@ -14,3 +14,6 @@ export type StepMove = 'up' | 'down';
 /** Focus targets of a step (create-recipe-steps UI-014, UI-020): its description (the summary target) and its arrows. */
 export const stepBodyId = (stepId: string) => wizardFieldElementId(`step:${stepId}:body`);
 export const stepMoveButtonId = (stepId: string, move: StepMove) => `wizard-step-${stepId}-${move}`;
+
+/** Focus targets of an ingredient group's header buttons (create-recipe-ingredients UI-031, UI-034). */
+export const groupMoveButtonId = (groupId: string, move: StepMove) => `wizard-group-${groupId}-${move}`;

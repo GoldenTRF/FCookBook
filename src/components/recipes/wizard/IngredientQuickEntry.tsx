@@ -10,7 +10,7 @@ import { wizardInputClass } from './wizard-field';
 interface IngredientQuickEntryProps {
     /** The DOM id of the field (UI-055: the first Quick Entry is the focus target of «Добавьте хотя бы один ингредиент»). */
     id: string;
-    /** The id of the message the field refers to while it has an error (UI-055). */
+    /** The ids (space-separated) of the messages the field refers to while it has an error (UI-030, UI-055). */
     errorId?: string;
     /** A new row from the parsed line. */
     onAdd(row: WizardIngredientRow): void;
