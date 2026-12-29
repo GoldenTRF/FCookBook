@@ -106,9 +106,6 @@ export interface RecipeIngredientGroup { id: string; name: string }
 /** Facts of a recipe detail: the card facts without the ingredient count. */
 export type RecipeFacts = Omit<RecipeCardFacts, 'ingredient_count'>;
 export interface RecipeLink { url: string; label: string }
-export interface RecipeIngredientAmount { quantity: number; unit: string }
-/** Existing recipe ingredient by `id` (its stored name is kept) or a new ingredient by `name`; both carry an amount. */
-export type RecipeIngredientSelection = ({ id: string } | { name: string }) & RecipeIngredientAmount;
 /** A personal recipe group of the current user (ADR 0014). */
 export interface RecipeGroup { id: string; name: string }
 /** Stored group colours (issue #173); the number N is the UI token `--group-N`. */
@@ -147,16 +144,6 @@ export interface Recipe extends RecipeBase, RecipeFacts {
     /** The current user's groups that contain the recipe, by group position; empty for everyone else. */
     groups: RecipeGroup[];
 }
-export interface RecipeDraft {
-    title: string; description: string;
-    category_ids: string[]; ingredients: RecipeIngredientSelection[]; links: RecipeLink[];
-    /**
-     * The caller's group IDs that should contain the recipe; replaces the caller's memberships of this recipe.
-     * Absent or null leaves memberships unchanged. Only the recipe creator may send a list (database error 42501
-     * otherwise, including for administrators); an unknown, foreign or repeated ID fails with 22023.
-     */
-    group_ids?: string[] | null;
-}
 /**
  * An ingredient of a `FullRecipeDraft` (issue #187). The amount is optional: «по вкусу» (`is_to_taste`) has neither
  * quantity nor unit; otherwise a quantity > 0 and a nonempty unit may each be present or absent (unit null is «—»).
@@ -174,11 +161,18 @@ export interface RecipeDraftStep { title: string; body: string }
 /** An ingredient group of a `FullRecipeDraft`; the name is required. */
 export interface RecipeDraftIngredientGroup { name: string }
 /**
- * Everything the create-recipe wizard saves (issue #187), through `createFullRecipe` / `updateFullRecipe`. An update
- * replaces facts, dish types, ingredient groups, ingredients, steps and links; `group_ids` works as in `RecipeDraft`.
- * The old form keeps `RecipeDraft` until #197.
+ * Everything the recipe wizard saves (issues #187, #197), through `createFullRecipe` / `updateFullRecipe`. An update
+ * replaces facts, dish types, ingredient groups, ingredients, steps and links.
  */
-export interface FullRecipeDraft extends Omit<RecipeDraft, 'ingredients'>, RecipeFacts {
+export interface FullRecipeDraft extends RecipeFacts {
+    title: string; description: string;
+    category_ids: string[]; links: RecipeLink[];
+    /**
+     * The caller's group IDs that should contain the recipe; replaces the caller's memberships of this recipe.
+     * Absent or null leaves memberships unchanged. Only the recipe creator may send a list (database error 42501
+     * otherwise, including for administrators); an unknown, foreign or repeated ID fails with 22023.
+     */
+    group_ids?: string[] | null;
     /** Ordered; ingredients refer to a group by its position here. */
     ingredient_groups: RecipeDraftIngredientGroup[];
     /** Ordered, at least one; names are unique within a group, ungrouped ingredients forming one group. */
@@ -190,3 +184,8 @@ export interface FullRecipeDraft extends Omit<RecipeDraft, 'ingredients'>, Recip
 export type RecipePhotoChange = { kind: 'keep' } | { kind: 'replace'; file: File } | { kind: 'remove' };
 /** Options of a new recipe: publish makes it visible in "Все рецепты" in the same save (ADR 0016). */
 export interface RecipeCreateOptions { publish?: boolean }
+/**
+ * Options of a recipe update (#197): publish true publishes, false hides («Только я»), absent or null keeps the status, in
+ * the same save (ADR 0016).
+ */
+export interface RecipeUpdateOptions { publish?: boolean | null }

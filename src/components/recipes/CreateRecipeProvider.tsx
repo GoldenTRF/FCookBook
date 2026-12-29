@@ -4,31 +4,18 @@ import { useLocation, useNavigate } from 'react-router';
 import { CreateRecipeContext } from '@/contexts/CreateRecipeContext';
 import type { ToastMessage } from '@/components/common/useToasts';
 import { useAuth } from '@/hooks/useAuth';
-import { RecipeImageValidationError } from '@/lib/recipe-image-processing';
 import { deleteWizardDraft } from '@/lib/recipe-wizard-draft';
 import { toFullRecipeDraft, toRecipeCreateOptions } from '@/lib/recipe-wizard-validation';
-import { RecipeGroupFullError, RecipeGroupUnavailableError, RecipePhotoSaveError, RecipeSavedReadError, recipeService } from '@/services/recipes';
+import { RecipePhotoSaveError, RecipeSavedReadError, recipeService } from '@/services/recipes';
 import type { WizardState } from '@/types/recipe-wizard';
 import { RecipeWizard, type RecipeWizardHandle, type RecipeWizardSaveFailure } from './wizard/RecipeWizard';
+import { photoNotSavedNotice, saveFailure } from './recipe-save-failure';
 import { createdRecipeState, isCreateRecipeRequest, isWizardEntryOf, samePath, wizardEntryState } from './create-recipe-navigation';
 import { recipeAccessKey } from './recipe-state';
 import { recipeScopes } from './recipe-scope';
 
 const myRecipesPath = recipeScopes.mine.path;
 const createdNotice: ToastMessage = { message: 'Рецепт создан', tone: 'success' };
-const photoNotSavedNotice: ToastMessage = { message: 'Рецепт сохранён, но фото не загружено', tone: 'info' };
-
-// create-recipe-wizard UI-055 and the owner decisions of 2026-12-29 (#195): why nothing was stored.
-function saveFailure(error: unknown): RecipeWizardSaveFailure {
-    if (error instanceof RecipeImageValidationError) return { kind: 'photo-rejected' };
-    if (error instanceof RecipeGroupUnavailableError) return { kind: 'notice', message: 'Одна из выбранных групп удалена. Выберите группы заново.', refreshGroups: true };
-    if (error instanceof RecipeGroupFullError) return { kind: 'notice', message: 'Одна из выбранных групп уже заполнена. Выберите группы заново.', refreshGroups: true };
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23503') {
-        return { kind: 'notice', message: 'Ингредиент больше недоступен. Удалите или замените его и сохраните рецепт снова.' };
-    }
-    return { kind: 'notice', message: 'Не удалось сохранить рецепт. Попробуйте ещё раз.' };
-}
-
 /**
  * The one create view of the app shell (owner decisions 2026-12-10; since #195 the RecipeWizard, create-recipe-wizard
  * UI-001). It opens over the current page without changing the URL and belongs to the history entry it was opened on:

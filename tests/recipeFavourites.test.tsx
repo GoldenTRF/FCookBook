@@ -21,7 +21,7 @@ vi.mock('../src/services/recipes', async () => {
         RecipeGroupUnavailableError: fixtures.MockRecipeGroupUnavailableError, RecipeGroupNameTakenError: fixtures.MockRecipeGroupNameTakenError,
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-            createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
+            createFullRecipe: vi.fn(), updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
             getGroup: vi.fn(), listGroupEntries: vi.fn(), removeUnavailableGroupRecipe: vi.fn(), listFavoriteEntries: vi.fn(), setRecipeFavorite: vi.fn()
         }
     };
@@ -234,7 +234,7 @@ describe('♥ on recipe cards (favourites-page UI-025..UI-028, v2 UI-001..UI-005
         await user.click(cardHeart('Пирог'));
         await waitFor(() => expect(service.setRecipeFavorite).toHaveBeenCalledOnce());
         expect(service.listGroups.mock.calls.length).toBe(groupReads);
-        expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(service.updateFullRecipe).not.toHaveBeenCalled();
     });
 });
 

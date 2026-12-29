@@ -2,7 +2,7 @@
 // create, rename, colour change and delete in the recipe service contract.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecipeGroupColor } from '../src/types/recipes';
-import { makeDraft, makeRecipe, recipeId } from './recipeFixtures';
+import { makeFullDraft, makeRecipe, recipeId } from './recipeFixtures';
 
 const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
@@ -131,12 +131,12 @@ describe('recipe save with a group deleted meanwhile (GM-11)', () => {
     it('throws RecipeGroupUnavailableError for the invalid group selection rejection', async () => {
         const cause = dbError('22023', 'Invalid group selection');
         sdk.rpc.mockResolvedValue({ data: null, error: cause });
-        const error: unknown = await recipeService.createRecipe({ ...makeDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
+        const error: unknown = await recipeService.createFullRecipe({ ...makeFullDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(RecipeGroupUnavailableError);
         expect((error as Error).cause).toBe(cause);
         expect(sdk.rpc).toHaveBeenCalledTimes(1);
         sdk.rpc.mockResolvedValue({ data: null, error: cause });
-        await expect(recipeService.updateRecipe(recipeId, { ...makeDraft(), group_ids: [groupA] }))
+        await expect(recipeService.updateFullRecipe(recipeId, { ...makeFullDraft(), group_ids: [groupA] }))
             .rejects.toBeInstanceOf(RecipeGroupUnavailableError);
     });
     const groupFkError = () => ({
@@ -148,10 +148,10 @@ describe('recipe save with a group deleted meanwhile (GM-11)', () => {
     it('throws RecipeGroupUnavailableError when the group FK rejects the membership insert (create and update)', async () => {
         const cause = groupFkError();
         sdk.rpc.mockResolvedValue({ data: null, error: cause });
-        const created: unknown = await recipeService.createRecipe({ ...makeDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
+        const created: unknown = await recipeService.createFullRecipe({ ...makeFullDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
         expect(created).toBeInstanceOf(RecipeGroupUnavailableError);
         expect((created as Error).cause).toBe(cause);
-        const updated: unknown = await recipeService.updateRecipe(recipeId, { ...makeDraft(), group_ids: [groupA] })
+        const updated: unknown = await recipeService.updateFullRecipe(recipeId, { ...makeFullDraft(), group_ids: [groupA] })
             .catch((caught: unknown) => caught);
         expect(updated).toBeInstanceOf(RecipeGroupUnavailableError);
         expect((updated as Error).cause).toBe(cause);
@@ -163,16 +163,16 @@ describe('recipe save with a group deleted meanwhile (GM-11)', () => {
         { ...groupFkError(), code: '23505' }
     ])('keeps a 23503 that is not the group FK, and the group FK text under another code, unchanged: %j', async cause => {
         sdk.rpc.mockResolvedValue({ data: null, error: cause });
-        await expect(recipeService.createRecipe(makeDraft())).rejects.toBe(cause);
+        await expect(recipeService.createFullRecipe(makeFullDraft())).rejects.toBe(cause);
     });
     it.each([dbError('22023', 'Invalid recipe text'), dbError('42501', 'Recipe group access denied'), dbError('P0002', 'Invalid group selection')])(
         'keeps other save errors unchanged: %j', async cause => {
             sdk.rpc.mockResolvedValue({ data: null, error: cause });
-            await expect(recipeService.createRecipe(makeDraft())).rejects.toBe(cause);
+            await expect(recipeService.createFullRecipe(makeFullDraft())).rejects.toBe(cause);
         });
     it('a successful save is unaffected', async () => {
         sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
-        expect((await recipeService.createRecipe(makeDraft())).id).toBe(recipeId);
+        expect((await recipeService.createFullRecipe(makeFullDraft())).id).toBe(recipeId);
     });
 });
 
@@ -350,11 +350,11 @@ describe('recipe save into a full group (issue #165)', () => {
     it('maps the database refusal FC001 to RecipeGroupFullError with the cause (create and update)', async () => {
         const cause = dbError('FC001', 'Recipe group is full');
         sdk.rpc.mockResolvedValue({ data: null, error: cause });
-        const created: unknown = await recipeService.createRecipe({ ...makeDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
+        const created: unknown = await recipeService.createFullRecipe({ ...makeFullDraft(), group_ids: [groupA] }).catch((caught: unknown) => caught);
         expect(created).toBeInstanceOf(RecipeGroupFullError);
         expect((created as Error).cause).toBe(cause);
         expect(sdk.rpc).toHaveBeenCalledTimes(1);
-        await expect(recipeService.updateRecipe(recipeId, { ...makeDraft(), group_ids: [groupA] }))
+        await expect(recipeService.updateFullRecipe(recipeId, { ...makeFullDraft(), group_ids: [groupA] }))
             .rejects.toBeInstanceOf(RecipeGroupFullError);
     });
 });

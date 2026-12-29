@@ -13,6 +13,7 @@ import { WizardPhotoField } from './WizardPhotoField';
 import { WizardServingsStepper } from './WizardServingsStepper';
 import { WizardTimeSelect } from './WizardTimeSelect';
 import type { WizardStageProps } from './wizard-stage-props';
+import { keptStoredPhoto } from './wizard-stored-photo';
 
 const titleId = 'wizard-title';
 const titleErrorId = 'wizard-title-error';
@@ -21,9 +22,13 @@ const categoriesId = 'wizard-categories';
 // recipe-groups UI-057: the group search shows only from this many groups (UI-046).
 const GROUP_SEARCH_FROM = 8;
 
-/** Stage «Основное» (create-recipe-wizard UI-035…UI-051): four Field Group blocks. A new recipe always shows the groups field (the creator is the viewer). */
-export function MainStage({ state, onStateChange, errors, photo, onPhotoChange, photoRejected = false, lists }: WizardStageProps) {
+/**
+ * Stage «Основное» (create-recipe-wizard UI-035…UI-051): four Field Group blocks. A new recipe always shows the groups field
+ * (the creator is the viewer); in edit mode only the creator sees it (create-recipe-wizard-edit UI-008).
+ */
+export function MainStage({ state, onStateChange, errors, photo, onPhotoChange, photoRejected = false, lists, edit }: WizardStageProps) {
     const desktop = useViewport() === 'desktop';
+    const showGroups = edit?.isCreator ?? true;
     const titleError = fieldErrorMessage(errors, 'title');
     return <>
         <FieldGroup>
@@ -40,19 +45,21 @@ export function MainStage({ state, onStateChange, errors, photo, onPhotoChange, 
                     }} />
                 {titleError && <WizardFieldMessage id={titleErrorId}>{titleError}</WizardFieldMessage>}
             </div>
-            <WizardPhotoField photo={photo} onPhotoChange={onPhotoChange} desktop={desktop} rejectedBySave={photoRejected} />
+            <WizardPhotoField photo={photo} onPhotoChange={onPhotoChange} desktop={desktop} rejectedBySave={photoRejected}
+                storedPhoto={keptStoredPhoto(state.hasPhoto, edit)} />
         </FieldGroup>
         <FieldGroup>
             <WizardMultiSelect id={categoriesId} label="Тип блюда" required icon={Utensils} placeholder="Выберите тип блюда" read={lists.categories}
                 selectedIds={state.categoryIds} onChange={categoryIds => onStateChange(current => ({ ...current, categoryIds }))}
                 error={fieldErrorMessage(errors, 'categories')} desktop={desktop} searchFrom={0} loadingText="Загрузка типов блюд…" />
-            <WizardMultiSelect id="wizard-groups" label="Положить в группу" icon={Folder} placeholder="Без группы" read={lists.groups}
+            {showGroups && <WizardMultiSelect id="wizard-groups" label="Положить в группу" icon={Folder} placeholder="Без группы" read={lists.groups}
                 selectedIds={state.groupIds} onChange={groupIds => onStateChange(current => ({ ...current, groupIds }))}
                 desktop={desktop} searchFrom={GROUP_SEARCH_FROM} loadingText="Загрузка групп…" emptyText="Групп пока нет"
-                counterOf={group => `${group.recipe_count}/${RECIPE_GROUP_RECIPE_LIMIT}`} isDisabled={group => isRecipeGroupFull(group.recipe_count, false)} />
+                counterOf={group => `${group.recipe_count}/${RECIPE_GROUP_RECIPE_LIMIT}`} isDisabled={group => isRecipeGroupFull(group.recipe_count, false)} />}
         </FieldGroup>
         <FieldGroup>
-            <WizardTimeSelect value={state.cookingTime} onChange={cookingTime => onStateChange(current => ({ ...current, cookingTime }))} desktop={desktop} />
+            <WizardTimeSelect value={state.cookingTime} onChange={cookingTime => onStateChange(current => ({ ...current, cookingTime }))} desktop={desktop}
+                stored={edit?.storedCookingTime ?? null} />
             <WizardServingsStepper value={state.servings} onChange={servings => onStateChange(current => ({ ...current, servings }))} />
             <WizardDifficulty value={state.difficulty} onChange={difficulty => onStateChange(current => ({ ...current, difficulty }))} />
         </FieldGroup>

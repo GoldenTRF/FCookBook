@@ -8,6 +8,7 @@ import { assertTestContainer, sql, uid, asUser, helpers, literal, selections } f
 const container = process.env.RECIPE_GROUPS_TEST_CONTAINER;
 const target = '20261209140000_recipe_groups.sql';
 const unitRewrite = '20261229120000_wizard_units.sql';
+const dropSaveRecipe = '20261229130000_drop_save_recipe.sql'; // #197: this suite covers save_recipe, which it drops.
 // Issue #79: the defaults change from four groups to two, and every group is emptied.
 const defaultsChange = '20261210090000_change_default_recipe_groups.sql';
 // legacy.sql stands in for the Auth/profile baseline; every other migration replays in release order.
@@ -100,7 +101,7 @@ before(() => {
     // The digest after the defaults change is taken before the approved unit rewrite (issue #195) changes stored units.
     for (const name of migrations.filter(name => name >= defaultsChange && name < unitRewrite)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     beforeChange.recipesAfter = sql(container, recipeDigest);
-    for (const name of migrations.filter(name => name >= unitRewrite)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name >= unitRewrite && name < dropSaveRecipe)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     sql(container, `BEGIN;
         INSERT INTO auth.users(id) VALUES ${lateAccounts.map(([n]) => `('${uid(n)}')`).join(',')};
         INSERT INTO public.profiles(id,username,role,status) VALUES ${lateAccounts.map(([n, role, status]) =>

@@ -16,6 +16,9 @@ const alertVariants = cva(
         // create-recipe-steps UI-024: Inline Notice, Info tone; callers size the icon and set the role.
         info:
           "gap-x-3 rounded-[calc(var(--radius)-2px)] border-0 bg-muted p-4 text-foreground has-[>svg]:gap-x-3 *:[svg]:text-icon *:data-[slot=alert-description]:text-foreground",
+        // create-recipe-wizard-edit UI-015: Inline Notice, Warning tone; callers size the icon.
+        warning:
+          "gap-x-3 gap-y-2 rounded-[calc(var(--radius)-2px)] border-0 bg-warning-soft p-4 text-foreground has-[>svg]:gap-x-3 *:[svg]:text-warning-strong *:data-[slot=alert-description]:text-foreground",
         success:
           "rounded-[8px] border-0 bg-sidebar-active-item px-4 py-3 text-foreground *:data-[slot=alert-description]:text-foreground",
       },

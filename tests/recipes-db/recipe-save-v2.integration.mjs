@@ -5,7 +5,7 @@ import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertTestContainer, sql, uid, asUser, helpers, literal, selections } from './support.mjs';
+import { assertTestContainer, sql, uid, asUser, helpers, literal } from './support.mjs';
 
 const container = process.env.SAVE_V2_TEST_CONTAINER;
 const target = '20261229100000_recipe_save_v2.sql';
@@ -245,39 +245,5 @@ test('a group holding 50 readable recipes takes no new recipe through save_recip
             SELECT '${G1}', ('5000187a-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid FROM generate_series(1, 50) n;
         ${as(1, `${expectError(`SELECT ${call(null, fullDraft, [G1])}`, 'FC001:Recipe group is full')}
             ${check(`${call(`'5000187a-0000-4000-8000-000000000001'`, fullDraft, [G1])} IS NOT NULL`, 'a member stays')}`)}
-    `);
-});
-
-test('the old save_recipe keeps steps, ingredient groups, facts and the kept ingredients\' group, note and flags', () => {
-    // Ingredients by position in fullDraft: 0 Мука (group 0, note), 1 Соль (group 0, to taste), 2 Соль (group 1, optional),
-    // 3 Вода (ungrouped) is removed by the old form, 4 Перец (group 1).
-    const kept = `(SELECT jsonb_agg(jsonb_build_object('id', id, 'quantity', q, 'unit', u) ORDER BY n) FROM (VALUES
-        (0, 2, 'кг'), (1, 1, 'шт'), (2, 3, 'щип'), (4, 2, 'шт')) AS v(n, q, u)
-        JOIN public.recipe_ingredients i ON i.recipe_id = ${saved('a')} AND i.ordinal = v.n)`;
-    const old = `public.save_recipe(${saved('a')}, 'Пирог', 'Новое', ARRAY['salad']::text[],
-        current_setting('t.old')::jsonb || ${selections([{ name: 'Яйцо', quantity: 3, unit: 'шт' }, { name: 'Мука', quantity: 1, unit: 'шт' }])},
-        '[]'::jsonb, NULL::uuid[])`;
-    const after = json({
-        title: 'Пирог', description: 'Новое', category_ids: ['salad'], is_published: true,
-        cooking_time_minutes: 90, servings: 6, difficulty: 'hard', ingredient_groups: fullDraft.ingredient_groups,
-        ingredients: [
-            ingredient('Мука', { quantity: 2, unit: 'кг', note: 'просеянная', group: 0 }),
-            ingredient('Соль', { quantity: null, unit: null, is_to_taste: true, group: 0 }),
-            ingredient('Соль', { quantity: 3, unit: 'щип', is_optional: true, group: 1 }),
-            ingredient('Перец', { quantity: 2, unit: 'шт', group: 1 }),
-            ingredient('Яйцо', { quantity: 3 }), ingredient('Мука', { quantity: 1 })
-        ],
-        steps: fullDraft.steps, links: []
-    });
-    isolated(`
-        ${as(1, remember('a', call(null, fullDraft)))}
-        ${remember('groups', `string_agg(id::text, ',' ORDER BY ordinal) FROM public.recipe_ingredient_groups WHERE recipe_id = ${saved('a')}`)}
-        ${remember('old', kept)}
-        ${as(1, `SELECT ${old}; ${check(`${readBack('a')} = ${after}`, 'old form keeps what it does not show')}`)}
-        ${check(`(SELECT string_agg(id::text, ',' ORDER BY ordinal) FROM public.recipe_ingredient_groups WHERE recipe_id = ${saved('a')})
-            = current_setting('t.groups')`, 'ingredient groups untouched')}
-        ${as(1, expectError(`SELECT public.save_recipe(${saved('a')}, 'Пирог', '', ARRAY['salad']::text[],
-            current_setting('t.old')::jsonb || ${selections([{ name: 'яйцо', quantity: 1, unit: 'шт' }, { name: 'Яйцо', quantity: 1, unit: 'шт' }])},
-            '[]'::jsonb, NULL::uuid[])`, '22023:Ingredients must be unique within a recipe'))}
     `);
 });

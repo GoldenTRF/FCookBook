@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { FullRecipeDraft, Ingredient, RecipeDraft, RecipeIngredientSelection } from '../types/recipes';
+import type { FullRecipeDraft } from '../types/recipes';
 
 /** Dish types (issue #78) in display order; the ids mirror `recipe_categories` and its `sort_order`. */
 export const RECIPE_CATEGORY_IDS = [
@@ -13,9 +13,8 @@ export const RECIPE_CATEGORY_IDS = [
  */
 export const RECIPE_TITLE_MAX_LENGTH = 50;
 export const RECIPE_DESCRIPTION_MAX_LENGTH = 1000;
-export const INGREDIENT_NAME_MAX_LENGTH = 30;
 export const LINK_LABEL_MAX_LENGTH = 30;
-/** Limits of the full draft (issue #187); the old form's `INGREDIENT_NAME_MAX_LENGTH` stays 30 until #197. */
+/** Limits of the full draft (issue #187). */
 export const FULL_INGREDIENT_NAME_MAX_LENGTH = 50;
 export const INGREDIENT_NOTE_MAX_LENGTH = 50;
 export const INGREDIENT_GROUP_NAME_MAX_LENGTH = 50;
@@ -31,13 +30,9 @@ function lengthLimitedString(limit: number) {
     return z.string().trim().refine(value => value.length <= limit, { message: `Must not exceed ${limit} characters` });
 }
 
-export const ingredientNameSchema = lengthLimitedString(INGREDIENT_NAME_MAX_LENGTH).refine(value => value.length > 0, {
-    message: 'Ingredient name is required'
-});
-
 /**
  * Whether a link URL is saved: after trimming, an absolute HTTP(S) URL with a host, at most 2048 characters
- * (code points, as the database `char_length`). The draft schema uses the same check.
+ * (code points, as the database `char_length`). The full draft schema uses the same check.
  */
 export function isRecipeLinkUrl(url: string): boolean {
     const value = url.trim();
@@ -55,40 +50,6 @@ const linkSchema = z.object({
     label: lengthLimitedString(LINK_LABEL_MAX_LENGTH)
 });
 
-const ingredientAmountShape = {
-    quantity: z.number().positive(),
-    unit: z.string().trim().min(1)
-};
-
-const ingredientSelectionSchema = z.union([
-    z.strictObject({ id: z.uuid(), ...ingredientAmountShape }),
-    z.strictObject({ name: ingredientNameSchema, ...ingredientAmountShape })
-]);
-
-const recipeDraftShape = {
-    title: lengthLimitedString(RECIPE_TITLE_MAX_LENGTH).refine(value => value.length > 0, { message: 'Title is required' }),
-    description: lengthLimitedString(RECIPE_DESCRIPTION_MAX_LENGTH),
-    category_ids: z.array(z.enum(RECIPE_CATEGORY_IDS)).min(1).refine(
-        values => new Set(values).size === values.length,
-        { message: 'Categories must be unique' }
-    ),
-    ingredients: z.array(ingredientSelectionSchema).min(1).refine(
-        values => new Set(values.map(value => 'id' in value
-            ? `id:${value.id.toLowerCase()}`
-            : `name:${value.name.toLowerCase()}`)).size === values.length,
-        { message: 'Ingredients must be unique' }
-    ),
-    links: z.array(linkSchema),
-    // Absent or null leaves the caller's group memberships unchanged (ADR 0014).
-    group_ids: z.array(z.uuid()).refine(
-        values => new Set(values.map(value => value.toLowerCase())).size === values.length,
-        { message: 'Groups must be unique' }
-    ).nullable().optional()
-};
-
-export const recipeDraftSchema: z.ZodType<RecipeDraft, RecipeDraft> = z.object(recipeDraftShape);
-
-/** Units offered by the form. The database stores any trimmed non-empty text, so stored units outside this list stay valid. */
 const fullIngredientSchema = z.strictObject({
     name: lengthLimitedString(FULL_INGREDIENT_NAME_MAX_LENGTH).refine(value => value.length > 0, { message: 'Ingredient name is required' }),
     quantity: z.number().positive().nullable(),
@@ -111,11 +72,18 @@ const stepSchema = z.strictObject({
  * facts, that each ingredient's group exists, and that names are unique within a group (ungrouped ones forming one).
  */
 export const fullRecipeDraftSchema: z.ZodType<FullRecipeDraft, FullRecipeDraft> = z.object({
-    title: recipeDraftShape.title,
-    description: recipeDraftShape.description,
-    category_ids: recipeDraftShape.category_ids,
-    links: recipeDraftShape.links,
-    group_ids: recipeDraftShape.group_ids,
+    title: lengthLimitedString(RECIPE_TITLE_MAX_LENGTH).refine(value => value.length > 0, { message: 'Title is required' }),
+    description: lengthLimitedString(RECIPE_DESCRIPTION_MAX_LENGTH),
+    category_ids: z.array(z.enum(RECIPE_CATEGORY_IDS)).min(1).refine(
+        values => new Set(values).size === values.length,
+        { message: 'Categories must be unique' }
+    ),
+    links: z.array(linkSchema),
+    // Absent or null leaves the caller's group memberships unchanged (ADR 0014).
+    group_ids: z.array(z.uuid()).refine(
+        values => new Set(values.map(value => value.toLowerCase())).size === values.length,
+        { message: 'Groups must be unique' }
+    ).nullable().optional(),
     cooking_time_minutes: z.number().int().min(1).max(RECIPE_COOKING_TIME_MAX_MINUTES).nullable(),
     servings: z.number().int().min(1).max(RECIPE_SERVINGS_MAX),
     difficulty: z.enum(['easy', 'medium', 'hard']),
@@ -130,34 +98,14 @@ export const fullRecipeDraftSchema: z.ZodType<FullRecipeDraft, FullRecipeDraft> 
     message: 'Ingredients must be unique within a group', path: ['ingredients']
 });
 
-export const RECIPE_UNITS = ['шт', 'с/л', 'ч/л', 'гр', 'кг', 'щип', 'мл', 'л'] as const;
-export const DEFAULT_RECIPE_UNIT: (typeof RECIPE_UNITS)[number] = 'шт';
-
 /**
- * Parses an ingredient amount: ASCII digits with at most one decimal comma or dot, which may stand at either
- * end (".5" is 0.5, "5," is 5), surrounding whitespace ignored. Returns null for anything else and for values
- * that are not finite and > 0. No length cap, so stored quantities longer than the typing limit still parse.
+ * Parses a quantity typed by the user: at most `INGREDIENT_QUANTITY_MAX_LENGTH` characters after trimming, ASCII
+ * digits with at most one decimal comma or dot, which may stand at either end (".5" is 0.5, "5," is 5). Returns null
+ * for anything else and for values that are not finite and > 0.
  */
-export function parseIngredientAmount(input: string): number | null {
+export function parseIngredientQuantity(input: string): number | null {
     const value = input.trim();
-    if (!/^(?:\d+[.,]?\d*|[.,]\d+)$/.test(value)) return null;
+    if (value.length > INGREDIENT_QUANTITY_MAX_LENGTH || !/^(?:\d+[.,]?\d*|[.,]\d+)$/.test(value)) return null;
     const quantity = Number(value.replace(',', '.'));
     return Number.isFinite(quantity) && quantity > 0 ? quantity : null;
-}
-
-/** Parses a quantity typed by the user: `parseIngredientAmount` limited to `INGREDIENT_QUANTITY_MAX_LENGTH` characters after trimming. */
-export function parseIngredientQuantity(input: string): number | null {
-    return input.trim().length > INGREDIENT_QUANTITY_MAX_LENGTH ? null : parseIngredientAmount(input);
-}
-
-/**
- * Draft selection for a form row. A stored ingredient whose trimmed name is unchanged is sent by `id`; a new or
- * renamed row (including a change of letter case) is sent by `name`, because the save RPC keeps the stored name
- * for an `id` and gives a named row a new recipe-owned ingredient.
- */
-export function toIngredientSelection(
-    row: { name: string; quantity: number; unit: string }, stored?: Ingredient | null
-): RecipeIngredientSelection {
-    const { name, quantity, unit } = row;
-    return stored && name.trim() === stored.name ? { id: stored.id, quantity, unit } : { name, quantity, unit };
 }

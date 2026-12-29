@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { fullRecipeDraftSchema, recipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
+import { fullRecipeDraftSchema, RECIPE_CATEGORY_IDS } from '../lib/recipe-rules';
 import { DEFAULT_RECIPE_GROUP_COLOR, isRecipeGroupColor, isRecipeGroupId } from '../lib/recipe-group-rules';
 import { processRecipeImage, type ProcessedRecipeImage } from '../lib/recipe-image-processing';
 import {
@@ -7,7 +7,7 @@ import {
 } from './recipe-images';
 import { RECIPE_REACTIONS } from '../types/recipes';
 import type {
-    Category, FavoriteListEntry, FullRecipeDraft, FavoriteRecipeListItem, GroupRecipeEntry, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeDifficulty, RecipeDraft, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
+    Category, FavoriteListEntry, FullRecipeDraft, FavoriteRecipeListItem, GroupRecipeEntry, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeCreateOptions, RecipeUpdateOptions, RecipeDifficulty, RecipeFacts, RecipeGroup, RecipeGroupColor, RecipeGroupSummary, RecipeImagePaths, RecipeListItem, RecipePhotoChange,
     RecipeReaction, RecipeReactionSummary, RecipeSummary, UnavailableFavoriteRecipe, UnavailableGroupRecipe, UnavailableRecipe
 } from '../types/recipes';
 
@@ -492,7 +492,7 @@ async function replaceRecipeImage(recipeId: string, image: ProcessedRecipeImage)
 }
 
 /**
- * A selected group is gone: either save_recipe's own check (22023) or, when delete_recipe_group commits between that
+ * A selected group is gone: either save_recipe_v2's own check (22023) or, when delete_recipe_group commits between that
  * check and the membership insert, the group foreign key (23503). Other 23503 (ingredient unavailable) pass through.
  */
 function isGroupSelectionRejection(error: { code?: string; message?: string }): boolean {
@@ -501,7 +501,7 @@ function isGroupSelectionRejection(error: { code?: string; message?: string }): 
 }
 
 /**
- * The common end of both saves: maps a rejection to its typed error, then sets or removes the photo and re-reads the
+ * The common end of the save: maps a rejection to its typed error, then sets or removes the photo and re-reads the
  * canonical recipe. A committed save whose photo or re-read fails throws RecipePhotoSaveError or RecipeSavedReadError.
  */
 async function finishSave(
@@ -536,31 +536,10 @@ async function finishSave(
 }
 
 /**
- * publish: the status of a new recipe, set in the same save call. A create always sends it, because the column
- * default stays true for the previous frontend (ADR 0016, decision 7). null on update keeps the status.
- */
-async function saveRecipe(
-    id: string | null, draft: RecipeDraft, photo: RecipePhotoChange = { kind: 'keep' }, publish: boolean | null = null
-): Promise<Recipe> {
-    const normalized = recipeDraftSchema.parse(draft);
-    // An unusable file stops the save before anything is written (RecipeImageValidationError).
-    const image = photo.kind === 'replace' ? await processRecipeImage(photo.file) : null;
-    const { data: recipeId, error } = await supabase.rpc('save_recipe', {
-        p_recipe_id: id,
-        p_title: normalized.title,
-        p_description: normalized.description,
-        p_category_ids: normalized.category_ids,
-        p_ingredients: normalized.ingredients,
-        p_links: normalized.links,
-        p_group_ids: normalized.group_ids ?? null,
-        p_is_published: publish
-    });
-    return finishSave(id, recipeId, error, image, photo);
-}
-
-/**
- * The wizard save (issue #187): save_recipe_v2 writes the full draft in one transaction; the photo and the canonical
- * re-read follow as in `saveRecipe`, with the same typed errors. publish as in `saveRecipe`.
+ * The wizard save (issue #187): save_recipe_v2 writes the full draft in one transaction; then the photo and the
+ * canonical re-read follow (`finishSave`). publish: the status of a new recipe, set in the same save call. A create
+ * always sends it, because the column default stays true for the previous frontend (ADR 0016, decision 7). null on
+ * update keeps the status.
  */
 async function saveFullRecipe(
     id: string | null, draft: FullRecipeDraft, photo: RecipePhotoChange = { kind: 'keep' }, publish: boolean | null = null
@@ -926,13 +905,10 @@ export const recipeService = {
     removeUnavailableGroupRecipe,
     renameGroup,
     deleteGroup,
-    createRecipe: (draft: RecipeDraft, photo?: RecipePhotoChange, options?: RecipeCreateOptions): Promise<Recipe> =>
-        saveRecipe(null, draft, photo, options?.publish === true),
-    updateRecipe: (id: string, draft: RecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> => saveRecipe(id, draft, photo),
     createFullRecipe: (draft: FullRecipeDraft, photo?: RecipePhotoChange, options?: RecipeCreateOptions): Promise<Recipe> =>
         saveFullRecipe(null, draft, photo, options?.publish === true),
-    updateFullRecipe: (id: string, draft: FullRecipeDraft, photo?: RecipePhotoChange): Promise<Recipe> =>
-        saveFullRecipe(id, draft, photo),
+    updateFullRecipe: (id: string, draft: FullRecipeDraft, photo?: RecipePhotoChange, options?: RecipeUpdateOptions): Promise<Recipe> =>
+        saveFullRecipe(id, draft, photo, options?.publish ?? null),
     deleteRecipe,
     setRecipePublished,
     setRecipeReaction,

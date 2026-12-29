@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertTestContainer, sql, uid, asUser, helpers, literal, selections } from './support.mjs';
+import { assertTestContainer, sql, uid, asUser, helpers, literal, saveV2 } from './support.mjs';
 
 const container = process.env.RECIPE_DISH_TYPES_TEST_CONTAINER;
 const target = '20261211100000_recipe_dish_types.sql';
@@ -32,10 +32,8 @@ const expectState = (statement, state) => `SELECT pg_temp.expect_state(${literal
 const isolated = body => sql(container, `BEGIN; ${helpers} ${body} ROLLBACK;`);
 const membershipsOf = id => `(SELECT coalesce(string_agg(category_id, ',' ORDER BY category_id), '')
     FROM public.recipe_category_memberships WHERE recipe_id = '${id}')`;
-const saveWith = categoryIds => `public.save_recipe(p_recipe_id => NULL, p_title => 'Новый', p_description => '',
-    p_category_ids => ARRAY[${categoryIds.map(literal).join(',')}]::text[],
-    p_ingredients => ${selections([{ name: 'Мука', quantity: 1, unit: 'шт' }])}, p_links => '[]'::jsonb,
-    p_group_ids => NULL::uuid[], p_is_published => true)`;
+const saveWith = categoryIds => saveV2({ title: "'Новый'",
+    categories: `ARRAY[${categoryIds.map(literal).join(',')}]::text[]`, published: 'true' });
 
 before(() => {
     assertTestContainer(container);

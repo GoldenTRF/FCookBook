@@ -1,25 +1,31 @@
+import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useCreateRecipe } from '@/hooks/useCreateRecipe';
 import { useViewport } from '@/hooks/useViewport';
 import { cn } from '@/lib/utils';
 import { CreateRecipeProvider } from '@/components/recipes/CreateRecipeProvider';
 import { DesktopSidebar } from './DesktopSidebar';
+import { FullScreenViewContext } from './full-screen-view';
 import { MobileBottomBar } from './MobileBottomBar';
 import { MobileTopBar } from './MobileTopBar';
 import { showsBottomBar } from './navigation';
 
 export function AppShell({ admin = false }: { admin?: boolean }) {
-    return <CreateRecipeProvider><ShellFrame admin={admin} /></CreateRecipeProvider>;
+    // A full-screen view of a page (the edit wizard, create-recipe-wizard-edit UI-001) hides the whole shell while it is shown.
+    const [fullScreen, setFullScreen] = useState(false);
+    return <FullScreenViewContext value={setFullScreen}>
+        <CreateRecipeProvider><ShellFrame admin={admin} hidden={fullScreen} /></CreateRecipeProvider>
+    </FullScreenViewContext>;
 }
 
 // Desktop (from 1024 px) gets the side panel (sidebar-desktop.md); phones and tablets the top bar and ☰ sheet
 // (mobile-top-bar-sheet.md).
-function ShellFrame({ admin }: { admin: boolean }) {
+function ShellFrame({ admin, hidden }: { admin: boolean; hidden: boolean }) {
     const viewport = useViewport();
     const { openCreateRecipe } = useCreateRecipe();
     const { pathname } = useLocation();
     const bottomBar = viewport === 'phone' && showsBottomBar(pathname);
-    return <div className="min-h-svh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+    return <div hidden={hidden} className="min-h-svh lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)]">
         <a href="#main-content" className="sr-only z-50 rounded-md bg-primary p-3 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">К содержимому</a>
         {viewport === 'desktop' && <aside className="sticky top-0 hidden h-svh lg:block"><DesktopSidebar admin={admin} onAddRecipe={openCreateRecipe} /></aside>}
         <div className="min-w-0">

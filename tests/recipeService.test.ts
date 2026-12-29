@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RecipeDraft } from '../src/types/recipes';
-import { categories, ingredientId, makeDraft, makeIngredient, makeRecipe, recipeId } from './recipeFixtures';
-
-function draft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
-    return { ...makeDraft(), ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], ...overrides };
-}
+import { categories, ingredientId, makeFullDraft as draft, makeIngredient, makeRecipe, recipeId } from './recipeFixtures';
 
 const groupA = '40000000-0000-4000-8000-00000000000a';
 const groupB = '40000000-0000-4000-8000-00000000000b';
@@ -208,29 +203,6 @@ describe('recipe browser service', () => {
         expect(await recipeService.listCategories()).toEqual(categories);
         expect(sdk.from).toHaveBeenCalledWith('recipe_categories');
     });
-    it.each(['create', 'update'] as const)('saves %s through atomic RPC and reloads canonical detail', async mode => {
-        const value = draft({ ingredients: [
-            { name: '  Корица  ', quantity: 0.5, unit: ' ч/л ' },
-            mode === 'create' ? { name: 'Мука', quantity: 2, unit: 'гр' } : { id: ingredientId, quantity: 2, unit: 'ч\\л' }
-        ] });
-        const canonical = makeRecipe({ title: 'Канонический пирог', ingredients: [
-            makeIngredient({ id: recipeId, name: 'Корица', quantity: 1, unit: 'ч\\л' }), makeIngredient({ quantity: 2, unit: 'гр' })
-        ] });
-        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(canonical), error: null });
-        const result = mode === 'create' ? await recipeService.createRecipe(value) : await recipeService.updateRecipe(recipeId, value);
-        expect(result).toEqual(canonical);
-        expect(sdk.rpc.mock.calls).toEqual([
-            ['save_recipe', { p_recipe_id: mode === 'create' ? null : recipeId, p_title: value.title, p_description: value.description,
-                p_category_ids: value.category_ids,
-                p_ingredients: [
-                    { name: 'Корица', quantity: 0.5, unit: 'ч/л' },
-                    mode === 'create' ? { name: 'Мука', quantity: 2, unit: 'гр' } : { id: ingredientId, quantity: 2, unit: 'ч\\л' }
-                ],
-                p_links: value.links, p_group_ids: null, p_is_published: mode === 'create' ? false : null }],
-            ['get_recipe', { p_recipe_id: recipeId }]
-        ]);
-        expect(sdk.from).not.toHaveBeenCalled();
-    });
     it.each([
         ['create', 'absent', undefined, null], ['update', 'absent', undefined, null],
         ['create', 'null', null, null], ['update', 'null', null, null],
@@ -239,13 +211,13 @@ describe('recipe browser service', () => {
     ] as const)('on %s sends an %s group selection as p_group_ids', async (mode, _label, group_ids, expected) => {
         sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
         const value = draft({ group_ids: group_ids === undefined || group_ids === null ? group_ids : [...group_ids] });
-        await (mode === 'create' ? recipeService.createRecipe(value) : recipeService.updateRecipe(recipeId, value));
-        expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe', expect.objectContaining({
+        await (mode === 'create' ? recipeService.createFullRecipe(value) : recipeService.updateFullRecipe(recipeId, value));
+        expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe_v2', expect.objectContaining({
             p_recipe_id: mode === 'create' ? null : recipeId, p_group_ids: expected
         }));
     });
     it('rejects a duplicate group selection before calling the backend', async () => {
-        await expect(recipeService.createRecipe(draft({ group_ids: [groupA, groupA] }))).rejects.toThrow();
+        await expect(recipeService.createFullRecipe(draft({ group_ids: [groupA, groupA] }))).rejects.toThrow();
         expect(sdk.rpc).not.toHaveBeenCalled();
     });
     it('returns the caller groups of the recipe from the detail read', async () => {
@@ -260,30 +232,23 @@ describe('recipe browser service', () => {
         sdk.rpc.mockResolvedValue({ data: asDetail({ ...makeRecipe(), groups }), error: null });
         await expect(recipeService.getRecipe(recipeId)).rejects.toThrow('Recipe groups are malformed');
     });
-    it.each([
-        ['zero quantity', { name: 'Корица', quantity: 0, unit: 'шт' }],
-        ['blank unit', { id: ingredientId, quantity: 1, unit: ' ' }]
-    ])('rejects a draft with %s before calling the backend', async (_label, ingredient) => {
-        await expect(recipeService.createRecipe(draft({ ingredients: [ingredient] }))).rejects.toThrow();
-        expect(sdk.rpc).not.toHaveBeenCalled();
-    });
     it.each(['create', 'update'] as const)('does not reload or fabricate state after denied %s', async mode => {
         const error = new Error('denied'); sdk.rpc.mockResolvedValue({ data: null, error });
-        const value = draft({ ingredients: [{ name: 'Корица', quantity: 1, unit: 'шт' }] });
-        const result = mode === 'create' ? recipeService.createRecipe(value) : recipeService.updateRecipe(recipeId, value);
+        const value = draft();
+        const result = mode === 'create' ? recipeService.createFullRecipe(value) : recipeService.updateFullRecipe(recipeId, value);
         await expect(result).rejects.toBe(error);
         expect(sdk.rpc).toHaveBeenCalledTimes(1);
     });
     it.each(['create', 'update'] as const)('distinguishes confirmed %s from a failed detail reload', async mode => {
         const cause = new Error('detail unavailable');
         sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: null, error: cause });
-        const result = mode === 'create' ? recipeService.createRecipe(draft()) : recipeService.updateRecipe(recipeId, draft());
+        const result = mode === 'create' ? recipeService.createFullRecipe(draft()) : recipeService.updateFullRecipe(recipeId, draft());
         await expect(result).rejects.toMatchObject({ recipeId, cause });
         expect(sdk.rpc).toHaveBeenCalledTimes(2);
     });
     it('identifies a confirmed save with a missing canonical detail as a read error', async () => {
         sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: null, error: null });
-        const error = await recipeService.createRecipe(draft()).catch((cause: unknown) => cause);
+        const error = await recipeService.createFullRecipe(draft()).catch((cause: unknown) => cause);
         expect(error).toBeInstanceOf(RecipeSavedReadError);
         expect(error).toMatchObject({ recipeId });
     });

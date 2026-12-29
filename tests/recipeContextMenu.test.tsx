@@ -19,7 +19,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 
@@ -36,7 +36,8 @@ beforeEach(() => {
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
-    service.updateRecipe.mockResolvedValue(makeRecipe());
+    service.updateFullRecipe.mockResolvedValue(makeRecipe());
+    service.listGroupSummaries.mockResolvedValue([]);
     service.deleteRecipe.mockResolvedValue(undefined);
 });
 
@@ -66,9 +67,10 @@ describe('trigger presence and semantics (UI-001, UI-002, UI-004, UI-005)', () =
         await page('Не удалось загрузить данные');
         expect(screen.queryByRole('button', { name: recipeActionsLabel })).toBeNull();
     });
-    it('UI-004 keeps the trigger on the page behind the edit dialog', async () => {
+    // create-recipe-wizard-edit UI-001: the edit wizard replaces the page, which stays mounted and hidden.
+    it('UI-004 keeps the trigger on the page behind the edit wizard', async () => {
         open(`/my-recipes/${recipeId}/edit`);
-        await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
+        await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' });
         expect(screen.getByRole('button', { name: recipeActionsLabel, hidden: true })).toBeTruthy();
     });
     // recipe-page-0-5-0 UI-014 supersedes UI-001: the trigger ends the author row under the title.
@@ -132,14 +134,15 @@ describe('menu items (UI-007..UI-010, as superseded by recipe-page-0-5-0)', () =
 });
 
 describe('actions (UI-011, UI-012, UI-014, UI-015)', () => {
-    it('UI-011 UI-014 Изменить opens the edit route of the same scope and cancelling returns focus to the trigger', async () => {
+    it('UI-011 UI-014 Изменить opens the edit route of the same scope and closing returns focus to the trigger', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page('Пирог');
         await chooseRecipeAction(user, block, 'Изменить');
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
         expect(location()).toBe(`/my-recipes/${recipeId}/edit`);
         expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        // The wizard's back link «К рецепту» replaces the former dialog's Отмена (edit UI-020).
+        await user.click(screen.getByRole('button', { name: 'К рецепту' }));
         await waitFor(() => expect(location()).toBe(`/my-recipes/${recipeId}`));
         await waitFor(() => expect(document.activeElement).toBe(recipeActionsTrigger(block)));
     });
@@ -217,7 +220,7 @@ describe('keyboard (UI-013, UI-016)', () => {
         await user.keyboard('{ArrowDown}{ArrowDown}');
         expect(document.activeElement).toBe(within(menu).getByRole('menuitem', { name: 'Изменить' }));
         await user.keyboard('{Enter}');
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
         expect(location()).toBe(`/recipes/${recipeId}/edit`);
     });
     it('UI-013 closes the menu on Tab', async () => {

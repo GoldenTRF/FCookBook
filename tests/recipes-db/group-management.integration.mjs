@@ -5,7 +5,7 @@ import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, literal, selections } from './support.mjs';
+import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, literal, saveV2 } from './support.mjs';
 
 const container = process.env.RECIPE_GROUP_MANAGEMENT_TEST_CONTAINER;
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
@@ -173,9 +173,7 @@ test('rename: only the owner; trimmed, validated, case-only change allowed; fore
 test('delete: only the owner; memberships go, recipes stay; foreign and unknown fail alike', () => {
     isolated(`${groupIds(1, 2)}
         ${asUser(1)}
-        SELECT public.save_recipe(p_recipe_id => NULL, p_title => 'Пирог', p_description => '',
-            p_category_ids => ARRAY['dessert']::text[], p_ingredients => ${selections([{ name: 'Мука', quantity: 1, unit: 'шт' }])},
-            p_links => '[]'::jsonb, p_group_ids => ARRAY[:'g1_0', :'g1_1']::uuid[]) AS recipe_id \\gset
+        SELECT ${saveV2({ groups: "ARRAY[:'g1_0', :'g1_1']" })} AS recipe_id \\gset
         SELECT public.delete_recipe_group(:'g1_0');
         ${check(`${groupsOf(1)} = ARRAY['Попробую@1']`, 'the owner deletes a default group')}
         ${check(`(SELECT array_agg(group_id) FROM public.recipe_group_memberships WHERE recipe_id = :'recipe_id') = ARRAY[:'g1_1']::uuid[]`,

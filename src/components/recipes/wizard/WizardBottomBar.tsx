@@ -14,10 +14,12 @@ export interface WizardBottomBarProps {
     onNext(): void;
     /** «Сохранить рецепт» on stage 4 (UI-030). */
     onSave(): void;
+    /** The stage-4 label; edit mode «Сохранить изменения» (edit UI-017). */
+    saveLabel?: string;
 }
 
 /** Wizard Bottom Bar (create-recipe-wizard UI-021…UI-024): step label, «Назад» from stage 2 and the primary action. */
-export function WizardBottomBar({ stage, layout, saving = false, onBack, onNext, onSave }: WizardBottomBarProps) {
+export function WizardBottomBar({ stage, layout, saving = false, onBack, onNext, onSave, saveLabel = 'Сохранить рецепт' }: WizardBottomBarProps) {
     const index = WIZARD_STAGES.indexOf(stage);
     const last = index === WIZARD_STAGES.length - 1;
     const height = layout === 'desktop' ? 'h-10' : 'h-11';
@@ -27,7 +29,7 @@ export function WizardBottomBar({ stage, layout, saving = false, onBack, onNext,
     const primary = <Button type="button" className={cn(height, layout === 'mobile' && 'flex-1')} onClick={last ? onSave : onNext}
         disabled={saving} aria-busy={saving || undefined}>
         {saving ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" />Сохранение…</>
-            : last ? 'Сохранить рецепт' : <>Далее<ArrowRight aria-hidden="true" className="size-4" /></>}
+            : last ? saveLabel : <>Далее<ArrowRight aria-hidden="true" className="size-4" /></>}
     </Button>;
 
     if (layout === 'desktop') return <div data-slot="wizard-bottom-bar" className="sticky bottom-0 z-10 -mx-8 bg-background px-8 py-3 shadow-(--shadow-bar-up)">

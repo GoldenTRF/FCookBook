@@ -7,6 +7,7 @@ import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures
 import { makeProfile } from './authFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { recipeActionsTrigger } from './recipeActions';
+import { setViewport } from './viewport';
 
 // Spec: docs/ui-specs/recipe-card-0-5-0.md (frozen, issue #138): the card on «Все рецепты» and «Мои рецепты», through the
 // real application routes. jsdom has no layout, so the grid (UI-001) is a class contract.
@@ -17,7 +18,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn()
+    updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn().mockResolvedValue(null) }));
 const service = vi.mocked(recipeService);
@@ -46,6 +47,7 @@ beforeEach(() => {
     service.getRecipe.mockResolvedValue(makeRecipe());
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
+    service.listGroupSummaries.mockResolvedValue([]);
 });
 
 // recipe-card-0-5-0 UI-001 with app-shell-margins-v2 UI-008 (owner, 2026-12-24): at most 4 columns, the 4th from 1600px.
@@ -129,36 +131,41 @@ describe('publish/hide from the card (UI-032)', () => {
 });
 
 describe('«Изменить» from the card (UI-027)', () => {
+    // create-recipe-wizard-edit UI-001: the edit address shows the edit wizard; its «Название» field starts from the recipe.
     async function openEditor(user: User, list: string) {
         open(list);
         await cardLink();
         await chooseCardAction(user, 'Изменить');
         expect(location()).toBe(`${list}/${recipeId}/edit`);
-        const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название блюда' });
+        const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название' });
         await waitFor(() => expect(title.value).toBe('Пирог'));
         return title;
     }
-    it.each(scopes.flatMap(list => (['cancel', 'escape'] as const).map(method => [list, method] as const)))(
+    // The wizard's ways out replace the former dialog's Отмена and Escape (edit UI-003, UI-020): the desktop back link
+    // «К рецепту» and the phone (375 px) header ×.
+    it.each(scopes.flatMap(list => (['back link', '×'] as const).map(method => [list, method] as const)))(
         'UI-027 closes the %s editor by %s back to the list with focus on the card ⋯', async (list, method) => {
+            if (method === '×') setViewport(375);
             const user = userEvent.setup();
             await openEditor(user, list);
-            if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
-            else await user.keyboard('{Escape}');
+            await user.click(screen.getByRole('button', { name: method === '×' ? 'Закрыть редактирование рецепта' : 'К рецепту' }));
             await waitFor(() => expect(location()).toBe(list));
-            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(screen.queryByRole('textbox', { name: 'Название' })).toBeNull();
             expect(screen.queryByRole('article')).toBeNull();
             await waitFor(() => expect(document.activeElement).toBe(actionsOf()));
+            expect(service.updateFullRecipe).not.toHaveBeenCalled();
         });
+    // edit UI-022: the save notice «Изменения сохранены».
     it.each(scopes)('UI-027 saves the %s editor back to the list with the notice, the updated card and focus on its ⋯', async list => {
         const user = userEvent.setup();
         const title = await openEditor(user, list);
         const saved = makeMyRecipe({ title: 'Новый пирог' });
-        service.updateRecipe.mockResolvedValue(saved);
+        service.updateFullRecipe.mockResolvedValue(saved);
         listReads(list).mockResolvedValue([saved]);
         await user.clear(title);
         await user.type(title, 'Новый пирог');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await toast('Успешно сохранено');
+        await toast('Изменения сохранены');
         await waitFor(() => expect(location()).toBe(list));
         expect(await cardLink('Новый пирог')).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(actionsOf('Новый пирог')));

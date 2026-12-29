@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import type { WizardVisibility as Visibility } from '@/types/recipe-wizard';
 import { WizardLabel } from './wizard-field';
@@ -10,9 +10,10 @@ const options: readonly { value: Visibility; title: string; description: string;
 
 /**
  * «Видимость» (create-recipe-wizard UI-056): a radiogroup of two Radio Cards (UI-057). Each card is the label of a native
- * radio, so arrow keys move and select; the card draws the indicator and the keyboard ring.
+ * radio, so arrow keys move and select; the card draws the indicator and the keyboard ring. `children` show right below the
+ * cards (create-recipe-wizard-edit UI-015).
  */
-export function WizardVisibility({ value, onChange }: { value: Visibility; onChange(value: Visibility): void }) {
+export function WizardVisibility({ value, onChange, children }: { value: Visibility; onChange(value: Visibility): void; children?: ReactNode }) {
     const labelId = useId();
     return <div className="flex flex-col gap-2">
         <WizardLabel id={labelId}>Видимость: кто увидит рецепт после сохранения</WizardLabel>
@@ -31,5 +32,6 @@ export function WizardVisibility({ value, onChange }: { value: Visibility; onCha
                 </span>
             </label>)}
         </div>
+        {children}
     </div>;
 }

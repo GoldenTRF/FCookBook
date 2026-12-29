@@ -26,8 +26,8 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipeGroupNameInvalidError: (await import('./recipeFixtures')).MockRecipeGroupNameInvalidError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(),
-    createFullRecipe: vi.fn(), listGroupSummaries: vi.fn(), createGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn()
+    deleteRecipe: vi.fn(),
+    createFullRecipe: vi.fn(), updateFullRecipe: vi.fn(), listGroupSummaries: vi.fn(), createGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -66,8 +66,8 @@ beforeEach(() => {
     service.listCategories.mockResolvedValue(categories);
     service.listGroupSummaries.mockResolvedValue([]);
     service.listGroups.mockResolvedValue([]);
-    service.createRecipe.mockResolvedValue(mine);
-    service.updateRecipe.mockResolvedValue(mine);
+    service.createFullRecipe.mockResolvedValue(mine);
+    service.updateFullRecipe.mockResolvedValue(mine);
     service.deleteRecipe.mockResolvedValue(undefined);
 });
 
@@ -150,11 +150,12 @@ describe('My Recipes detail (issue #48)', () => {
         expect(screen.queryByRole('article')).toBeNull();
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('link', { name: /Пирог/ })));
     });
-    it('AC-5 opens the editor at /my-recipes/:id/edit', async () => {
+    // Issue #197: «Изменить» opens the edit wizard prefilled (create-recipe-wizard-edit UI-001, UI-005).
+    it('AC-5 opens the edit wizard at /my-recipes/:id/edit', async () => {
         open(`/my-recipes/${recipeId}`); const user = userEvent.setup();
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
         await chooseRecipeAction(user, dialog, 'Изменить');
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        expect((await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название' })).value).toBe('Пирог');
         expect(location()).toBe(`/my-recipes/${recipeId}/edit`);
     });
     it('AC-5 refreshes the list, shows "Успешно удалено" and returns to /my-recipes after deletion', async () => {
@@ -187,13 +188,16 @@ describe('My Recipes editor (issue #48)', () => {
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
         expect(service.listRecipes).not.toHaveBeenCalled();
     });
-    // recipe-page-v2 UI-019, recipe-page UI-010: a saved edit returns to the recipe page, not the list.
-    it('AC-6 saves an edit, shows "Успешно сохранено" and returns to /my-recipes/:id', async () => {
+    // recipe-page-v2 UI-019, create-recipe-wizard-edit UI-022: a saved edit returns to the recipe page, not the list.
+    it('AC-6 UI-022 saves an edit in the wizard, shows «Изменения сохранены» and returns to /my-recipes/:id', async () => {
+        service.updateFullRecipe.mockResolvedValue(mine);
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
-        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
-        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
+        const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название' });
+        await waitFor(() => expect(title.value).toBe('Пирог'));
+        await user.type(title, '!');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await toast('Успешно сохранено');
+        await toast('Изменения сохранены');
+        expect(service.updateFullRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ title: 'Пирог!' }), expect.anything(), expect.anything());
         expect(location()).toBe(`/my-recipes/${recipeId}`);
         await waitFor(() => expect(service.listRecipesByCreator).toHaveBeenCalledTimes(2));
     });
@@ -205,15 +209,6 @@ describe('My Recipes editor (issue #48)', () => {
         await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Новый рецепт' })).toBeNull());
         expect(location()).toBe('/my-recipes');
         expect(service.createFullRecipe).not.toHaveBeenCalled();
-    });
-    it.each(['cancel', 'escape'])('AC-6 closes the edit form via %s back to /my-recipes/:id', async method => {
-        open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
-        await screen.findByRole('textbox', { name: 'Название блюда' });
-        if (method === 'cancel') await user.click(screen.getByRole('button', { name: 'Отмена' }));
-        else await user.keyboard('{Escape}');
-        await waitFor(() => expect(location()).toBe(`/my-recipes/${recipeId}`));
-        expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
-        expect(service.updateRecipe).not.toHaveBeenCalled();
     });
     // The edit dialog opens only for a loaded recipe (owner, 2026-12-10); a missing one is the page's not-found state.
     it('AC-6 shows a missing recipe at /my-recipes/:id/edit as the page not-found state with Назад to My Recipes', async () => {
@@ -516,25 +511,28 @@ describe('My Recipes groups filter (issue #91)', () => {
         await user.tab();
         expect(document.activeElement).toBe(main().getByRole('link', { name: 'Бета' }));
     });
-    it('UI-010 drops a recipe from the filtered list after an edit removes it from the selected group', async () => {
+    // #197: the edit is the wizard (create-recipe-wizard-edit UI-001); the creator's groups field «Положить в группу»
+    // starts from the saved group, and updateFullRecipe returns the stored recipe without it (edit UI-022 notice).
+    it('UI-010 drops a recipe from the filtered My Recipes list after an edit removes it from the selected group', async () => {
         const edited = makeMyRecipe({ created_by: creatorId, group_ids: [favourite.id], groups: [favourite] });
         service.listRecipesByCreator.mockResolvedValue([edited]);
         service.listGroupSummaries.mockResolvedValue([{ ...favourite, recipe_count: 1, color: 7 }, { ...later, recipe_count: 0, color: 7 }]);
         service.getRecipe.mockResolvedValue(edited);
         store([favourite.id]);
         open(`/my-recipes/${recipeId}/edit`); const user = userEvent.setup();
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Группы, выбрано: 1' })).toBeTruthy());
-        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
+        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название' }).value).toBe('Пирог'));
+        const groupsField = await screen.findByRole('button', { name: /^Положить в группу: .*Любимые.*, выбрано: 1$/ });
         const ungrouped = makeMyRecipe({ created_by: creatorId, group_ids: [], groups: [] });
         service.listRecipesByCreator.mockResolvedValue([ungrouped]);
         service.getRecipe.mockResolvedValue(ungrouped);
-        await user.click(screen.getByRole('button', { name: 'Группы, выбрано: 1' }));
-        // recipe-groups-dialog UI-041: the form option carries the «N/50» counter in its name.
+        service.updateFullRecipe.mockResolvedValue(ungrouped);
+        await user.click(groupsField);
+        // recipe-groups-dialog UI-041: the option carries the «N/50» counter in its name.
         await user.click(await option('Любимые 1/50'));
-        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Положить в группу: Без группы' })).toBeTruthy());
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await toast('Успешно сохранено');
-        expect(service.updateRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [] }));
+        await toast('Изменения сохранены');
+        expect(service.updateFullRecipe).toHaveBeenCalledWith(recipeId, expect.objectContaining({ group_ids: [] }), expect.anything(), expect.anything());
         await user.click(within(await screen.findByRole('article', { name: 'Пирог' })).getByRole('link', { name: /^(Все рецепты|Мои рецепты)$/ }));
         await waitFor(() => expect(location()).toBe('/my-recipes'));
         // recipe-list-states UI-001: the list still has a recipe, so the filter leaves No results (issue #206).

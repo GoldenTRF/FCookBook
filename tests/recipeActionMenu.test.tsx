@@ -26,7 +26,7 @@ vi.mock('../src/services/recipes', async () => {
         RecipeGroupLimitError: fixtures.MockRecipeGroupLimitError,
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-            createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
+            updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
             getGroup: vi.fn(), listGroupEntries: vi.fn(), removeUnavailableGroupRecipe: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(),
             listGroupSummaries: vi.fn(), listRecipeGroupIds: vi.fn(), setRecipeGroups: vi.fn(), createGroup: vi.fn()
         }
@@ -285,12 +285,13 @@ describe('actions from another user\'s card (UI-007, UI-017, UI-018, v2 UI-026)'
         await chooseCardAction(user, 'Поставить реакцию');
         expect(await screen.findByRole('radiogroup', { name: 'Реакция' })).toBeTruthy();
     });
-    it('UI-017 an administrator edits another user\'s recipe from its card and Отмена returns focus to that ⋯', async () => {
+    it('UI-017 an administrator edits another user\'s recipe from its card and closing returns focus to that ⋯', async () => {
         open('/recipes', as('admin-1', 'admin')); const user = userEvent.setup();
         await chooseCardAction(user, 'Изменить');
         expect(location()).toBe(`/recipes/${recipeId}/edit`);
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        // create-recipe-wizard-edit UI-001, UI-020: the edit wizard; its back link «К рецепту» replaces Отмена.
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'К рецепту' }));
         await waitFor(() => expect(location()).toBe('/recipes'));
         await waitFor(() => expect(document.activeElement).toBe(cardActions()));
     });

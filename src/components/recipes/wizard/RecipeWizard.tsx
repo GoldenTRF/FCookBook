@@ -7,6 +7,7 @@ import { scrollBehavior } from '@/components/common/page-scroll';
 import { useViewport } from '@/hooks/useViewport';
 import { buildErrorSummary, checkWizard, checkWizardStage, createInitialWizardState } from '@/lib/recipe-wizard-validation';
 import { isRecipeGroupFull } from '@/lib/recipe-group-rules';
+import { isSameWizardState } from '@/lib/recipe-wizard-edit';
 import { cn } from '@/lib/utils';
 import { recipeService } from '@/services/recipes';
 import { WIZARD_STAGES, type WizardDraftStorage, type WizardFieldError, type WizardFieldId, type WizardStage, type WizardState } from '@/types/recipe-wizard';
@@ -18,8 +19,8 @@ import { useRecentUnits } from './useRecentUnits';
 import { hasWizardChanges, useWizardDraft } from './useWizardDraft';
 import { WizardAlertDialog } from './WizardAlertDialog';
 import { WizardBottomBar } from './WizardBottomBar';
-import type { WizardLists, WizardPhoto, WizardStageProps } from './wizard-stage-props';
-import { stageStatuses } from './wizard-stage-status';
+import type { WizardEditContext, WizardLists, WizardPhoto, WizardStageProps } from './wizard-stage-props';
+import { stageStatuses, type StageStatus } from './wizard-stage-status';
 import { ERROR_SUMMARY_ID, wizardFieldElementId, wizardFocusTarget } from './wizard-focus';
 import { wizardStages } from './wizard-stages';
 
@@ -31,7 +32,7 @@ export interface RecipeWizardProps {
     userId: string;
     /** × in the Wizard Header (UI-003), after the leave rule of UI-064. */
     onClose(): void;
-    /** «← Мои рецепты» on desktop (UI-009), after the leave rule of UI-064. */
+    /** The desktop back link after the leave rule of UI-064: «← Мои рецепты» (UI-009), in edit mode «← К рецепту» (edit UI-004). */
     onOpenMyRecipes(): void;
     /**
      * A full save that passed its check (UI-030): header «Сохранить» or «Сохранить рецепт». `photo` is the original chosen
@@ -51,6 +52,19 @@ export interface RecipeWizardProps {
     /** The clock of the draft time (UI-062, UI-063). For tests. */
     now?: () => Date;
     ref?: Ref<RecipeWizardHandle>;
+    /**
+     * Edit mode (docs/ui-specs/create-recipe-wizard-edit.md); omitted: create mode. Read when the wizard mounts: for another
+     * recipe the opener remounts the wizard (`key={recipeId}`). The opener derives the photo change on save from `photo`
+     * (a new file), `baseline.hasPhoto` and `state.hasPhoto` (false: the stored photo is removed).
+     */
+    edit?: RecipeWizardEdit;
+}
+
+/** The opened recipe of edit mode (#197); its context goes to every stage (`WizardStageProps.edit`). */
+export interface RecipeWizardEdit extends Omit<WizardEditContext, 'storedCookingTime'> {
+    recipeId: string;
+    /** The opened recipe as a wizard state (`recipeToWizardState`): the initial values and the measure of «changes». */
+    baseline: WizardState;
 }
 
 /**
@@ -73,11 +87,30 @@ const currentTime = () => new Date();
 
 const REQUIRED_NOTE = 'Поля, отмеченные *, обязательны';
 
+/** Copy that differs in edit mode (edit UI-002…UI-004, UI-017, UI-019, UI-021). */
+const COPY = {
+    create: { header: 'Новый рецепт', title: 'Новый рецепт', close: 'Закрыть создание рецепта', back: 'Мои рецепты', saveLast: 'Сохранить рецепт',
+        leave: 'Закрыть создание рецепта?', startOver: 'Начать заново', draftText: (time: string) => `Черновик от ${time} сохранён на этом устройстве.` },
+    edit: { header: 'Редактирование', title: 'Редактирование рецепта', close: 'Закрыть редактирование рецепта', back: 'К рецепту', saveLast: 'Сохранить изменения',
+        leave: 'Закрыть редактирование рецепта?', startOver: 'Открыть сохранённый',
+        draftText: (time: string) => `Несохранённые изменения этого рецепта от ${time} остались на этом устройстве.` }
+} as const;
+
+type WizardCopy = (typeof COPY)[keyof typeof COPY];
+
+// Edit UI-007: on open every tab shows Done until its own check runs.
+const ALL_DONE: Partial<Record<WizardStage, StageStatus>> = Object.fromEntries(WIZARD_STAGES.map(stage => [stage, 'done']));
+
 /**
  * The create-recipe wizard (docs/ui-specs/create-recipe-wizard.md): a full-screen view without a route (UI-001, UI-020).
  * Below lg the Wizard Header and a 640 column from md (UI-002…UI-007); on desktop the sidebar and an 800 column (UI-008…UI-011).
  */
-export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavigate, saving: savingProp = false, draftStorage, now = currentTime, ref }: RecipeWizardProps) {
+export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavigate, saving: savingProp = false, draftStorage, now = currentTime, ref, edit }: RecipeWizardProps) {
+    // Edit mode is fixed for the opening, like the account.
+    const [opened] = useState(() => edit && { recipeId: edit.recipeId, baseline: edit.baseline });
+    const copy: WizardCopy = edit ? COPY.edit : COPY.create;
+    const editContext = edit && opened && { storedPhotoUrl: edit.storedPhotoUrl, wasPublished: edit.wasPublished, isCreator: edit.isCreator,
+        storedCookingTime: opened.baseline.cookingTime };
     // UI-052: a running save; the ref also stops a second save within the same event loop turn.
     const [pending, setPending] = useState(false);
     const pendingRef = useRef(false);
@@ -89,7 +122,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
     const [groupsRevision, setGroupsRevision] = useState(0);
     const [dropUnusableGroups, setDropUnusableGroups] = useState(false);
     const layout: WizardLayout = useViewport() === 'desktop' ? 'desktop' : 'mobile';
-    const [state, setState] = useState(createInitialWizardState);
+    const [state, setState] = useState(() => opened?.baseline ?? createInitialWizardState());
     const [stage, setStage] = useState<WizardStage>('main');
     // UI-015: the stages whose check has run («Далее» or the full save).
     const [checkedStages, setCheckedStages] = useState<readonly WizardStage[]>([]);
@@ -120,8 +153,11 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
     // The preview URL of the chosen photo, revoked on replace, remove and unmount (UI-041).
     const previewUrl = useRef<string | null>(null);
     useEffect(() => () => { if (previewUrl.current) URL.revokeObjectURL(previewUrl.current); }, []);
-    const draft = useWizardDraft(state, stage, { userId, storage: draftStorage, now });
-    const changed = hasWizardChanges(state, draft.restored);
+    const draft = useWizardDraft(state, stage, { userId, storage: draftStorage, now, edit: opened });
+    // Edit UI-020: any value differs from the opened recipe, a new photo, or a restored draft.
+    const changed = opened
+        ? draft.restored || photo !== null || !isSameWizardState(state, opened.baseline)
+        : hasWizardChanges(state, draft.restored);
     // UI-065: the last way out asked for and the control that asked; kept after closing for the focus return.
     const [leave, setLeave] = useState<{ go(): void; stay?: () => void; opener: HTMLElement | null; open: boolean } | null>(null);
     const closeLeave = () => setLeave(current => current && { ...current, open: false });
@@ -146,7 +182,8 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
     function resumeDraft() {
         const restored = draft.resume();
         if (!restored) return;
-        setState(restored.state);
+        // A draft keeps no photo: in edit the opened recipe's photo stays (edit UI-019).
+        setState(opened ? { ...restored.state, hasPhoto: opened.baseline.hasPhoto } : restored.state);
         setStage(restored.stage);
     }
 
@@ -216,6 +253,8 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
             }
             if (failure?.kind === 'photo-rejected') {
                 changePhoto(null);
+                // Edit: the tile falls back to the stored photo, so the next save does not remove it.
+                if (opened) setState(current => ({ ...current, hasPhoto: opened.baseline.hasPhoto }));
                 setPhotoRejected(true);
                 openStage('main');
             } else if (failure) {
@@ -243,23 +282,23 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
         else openStage(item.stage, id);
     }
     const tabs = <nav ref={tabsRef} aria-label="Этапы" className="scroll-mt-14 lg:scroll-mt-0">
-        <StageTabs current={stage} statuses={stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} disabled={saving} />
+        <StageTabs current={stage} statuses={opened ? { ...ALL_DONE, ...stageStatuses(state, checkedStages) } : stageStatuses(state, checkedStages)} layout={layout} onSelect={openStage} disabled={saving} />
     </nav>;
-    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} photoRejected={photoRejected} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} headingRef={headingRef} animate={announcement !== ''}
+    const body = <StageBody key={stage} stage={stage} state={state} onStateChange={setState} errors={shownErrors} photo={photo} onPhotoChange={changePhoto} photoRejected={photoRejected} lists={lists} onFieldBlur={showFieldError} recentUnits={recentUnits} onUnitUsed={rememberUnit} hintGroupId={hintGroupId} onHintGroupChange={setHintGroupId} headingRef={headingRef} animate={announcement !== ''} edit={editContext}
         enterMovesFocus={layout === 'mobile'} disabled={saving} notice={saveNotice ? <SaveErrorNotice message={saveNotice} /> : summary && <ErrorSummary summary={summary} onSelect={selectSummaryItem} />} />;
-    const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={startSave}
+    const bar = !keyboardOpen && <WizardBottomBar stage={stage} layout={layout} saving={saving} onNext={next} onSave={startSave} saveLabel={copy.saveLast}
         onBack={() => openStage(WIZARD_STAGES[WIZARD_STAGES.indexOf(stage) - 1])} />;
     // UI-019: a polite announcement of the new stage.
     const status = <p role="status" className="sr-only">{announcement}</p>;
     const dialogs = <>
         {/* UI-063: Esc and the initial focus mean «Продолжить». */}
         <WizardAlertDialog open={draft.offer !== null} title="Продолжить черновик?"
-            description={`Черновик от ${draft.offer?.time ?? ''} сохранён на этом устройстве.`} actions={[
-                { label: 'Начать заново', variant: 'outline', onSelect: draft.startOver },
+            description={copy.draftText(draft.offer?.time ?? '')} actions={[
+                { label: copy.startOver, variant: 'outline', onSelect: draft.startOver },
                 { label: 'Продолжить', variant: 'default', onSelect: resumeDraft, dismiss: true }
             ]} />
         {/* UI-065: Esc and the initial focus mean «Остаться». */}
-        <WizardAlertDialog open={leave?.open ?? false} title="Закрыть создание рецепта?" description="Черновик останется на этом устройстве."
+        <WizardAlertDialog open={leave?.open ?? false} title={copy.leave} description="Черновик останется на этом устройстве."
             returnFocus={leave?.opener} actions={[
                 { label: 'Остаться', variant: 'outline', onSelect: stayInWizard, dismiss: true },
                 { label: 'Удалить черновик', variant: 'destructive-outline', onSelect: () => { draft.remove(); closeLeave(); leave?.go(); } },
@@ -274,10 +313,10 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
                 <header className="flex flex-col gap-2">
                     <button type="button" onClick={event => requestLeave(onOpenMyRecipes, event.currentTarget)} disabled={saving}
                         className="flex h-6 w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50">
-                        <ArrowLeft aria-hidden="true" className="size-4" />Мои рецепты
+                        <ArrowLeft aria-hidden="true" className="size-4" />{copy.back}
                     </button>
                     <div className="flex items-center gap-4">
-                        <h1 className="min-w-0 flex-1 font-serif text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground wrap-anywhere">Новый рецепт</h1>
+                        <h1 className="min-w-0 flex-1 font-serif text-[30px]/[37.5px] font-semibold tracking-[-0.75px] text-foreground wrap-anywhere">{copy.title}</h1>
                         <SaveButton className="h-10" onClick={startSave} disabled={saving} />
                     </div>
                     <p className="text-sm text-muted-foreground">{REQUIRED_NOTE}</p>
@@ -292,7 +331,7 @@ export function RecipeWizard({ userId, onClose, onOpenMyRecipes, onSave, onNavig
     </div>;
 
     return <div className="flex min-h-svh flex-col bg-background text-foreground">
-        <WizardHeader onClose={event => requestLeave(onClose, event.currentTarget)} onSave={startSave} disabled={saving} />
+        <WizardHeader copy={copy} onClose={event => requestLeave(onClose, event.currentTarget)} onSave={startSave} disabled={saving} />
         <main data-slot="wizard-column" className="mx-auto w-full flex-1 px-4 md:max-w-160 md:px-0">
             {tabs}
             <div className="flex flex-col gap-4 pt-4 pb-6">
@@ -314,11 +353,13 @@ function subscribeToScroll(onChange: () => void) {
 const isPageScrolled = () => window.scrollY > 0;
 
 // UI-002…UI-006: × · title · «Сохранить»; the bar shadow only when the page is scrolled.
-function WizardHeader({ onClose, onSave, disabled }: { onClose(event: MouseEvent<HTMLButtonElement>): void; onSave(): void; disabled: boolean }) {
+function WizardHeader({ copy, onClose, onSave, disabled }: {
+    copy: WizardCopy; onClose(event: MouseEvent<HTMLButtonElement>): void; onSave(): void; disabled: boolean;
+}) {
     const scrolled = useSyncExternalStore(subscribeToScroll, isPageScrolled);
     return <header className={cn('sticky top-0 z-10 flex h-14 w-full items-center gap-1 bg-background pr-4 pl-1', scrolled && 'shadow-(--shadow-bar)')}>
-        <Button variant="ghost" size="icon" aria-label="Закрыть создание рецепта" onClick={onClose} disabled={disabled}><X aria-hidden="true" className="size-5" /></Button>
-        <h1 className="min-w-0 flex-1 truncate text-[17px]/6 font-semibold text-foreground">Новый рецепт</h1>
+        <Button variant="ghost" size="icon" aria-label={copy.close} onClick={onClose} disabled={disabled}><X aria-hidden="true" className="size-5" /></Button>
+        <h1 className="min-w-0 flex-1 truncate text-[17px]/6 font-semibold text-foreground">{copy.header}</h1>
         <SaveButton onClick={onSave} disabled={disabled} />
     </header>;
 }

@@ -18,7 +18,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn()
+    createFullRecipe: vi.fn(), updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
@@ -157,11 +157,13 @@ describe('recipe list and detail', () => {
         await user.click(await screen.findByRole('button', { name: recipeActionsLabel }));
         await waitFor(async () => expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Поставить реакцию', 'Поделиться', 'Группы…']));
     });
-    it('opens a prefilled editor from the detail action', async () => {
+    // Issue #197: the detail action opens the edit wizard prefilled (create-recipe-wizard-edit UI-001, UI-005).
+    it('opens the prefilled edit wizard from the detail action', async () => {
+        service.listGroupSummaries.mockResolvedValue([]); // The wizard's groups field reads them.
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const dialog = await screen.findByRole('article', { name: 'Пирог' });
         await chooseRecipeAction(user, dialog, 'Изменить');
-        expect(await screen.findByRole('textbox', { name: 'Название блюда' })).toBeTruthy();
+        expect((await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название' })).value).toBe('Пирог');
         expect(screen.getByTestId('location').textContent).toBe(`/recipes/${recipeId}/edit`);
     });
     it('names deletion confirmation and cancelling preserves the dish', async () => {
@@ -392,8 +394,8 @@ describe('recipe detail M-15 checkable task list', () => {
     const box = (section: BoundFunctions<typeof queries>, name: string) => section.getByRole<HTMLInputElement>('checkbox', { name });
     const states = (section: BoundFunctions<typeof queries>, names: string[]) => names.map(name => box(section, name).checked);
     function expectNoRecipeWrites() {
-        expect(service.updateRecipe).not.toHaveBeenCalled();
-        expect(service.createRecipe).not.toHaveBeenCalled();
+        expect(service.updateFullRecipe).not.toHaveBeenCalled();
+        expect(service.createFullRecipe).not.toHaveBeenCalled();
         expect(service.deleteRecipe).not.toHaveBeenCalled();
     }
 

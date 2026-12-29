@@ -16,6 +16,18 @@ export interface WizardLists {
     groups: RecipeRead<RecipeGroupSummary[]>;
 }
 
+/** Edit mode (docs/ui-specs/create-recipe-wizard-edit.md): what the stages need to know about the opened recipe. */
+export interface WizardEditContext {
+    /** The opened recipe's stored photo, shown while `state.hasPhoto` is true and no new file is chosen (UI-009); null when it has none. */
+    storedPhotoUrl: string | null;
+    /** Whether the opened recipe is published (UI-014, UI-015, UI-016). */
+    wasPublished: boolean;
+    /** Whether the signed-in user created the recipe; «Положить в группу» shows only then (UI-008). */
+    isCreator: boolean;
+    /** The opened recipe's cooking time: one outside the presets stays offered until the wizard closes (UI-010). */
+    storedCookingTime: number | null;
+}
+
 /** Props of every stage content component in `wizard-stages.tsx`. */
 export interface WizardStageProps {
     state: WizardState;
@@ -39,4 +51,6 @@ export interface WizardStageProps {
     /** UI-003: the group that received the earlier ungrouped rows; its hint shows until it has a name. Held for the opening, not in the draft. */
     hintGroupId: string | null;
     onHintGroupChange(groupId: string | null): void;
+    /** Present only in edit mode. */
+    edit?: WizardEditContext;
 }

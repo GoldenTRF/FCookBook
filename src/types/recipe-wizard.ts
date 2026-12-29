@@ -12,7 +12,12 @@ export type WizardStage = typeof WIZARD_STAGES[number];
 
 /** Saved values of the time list (UI-047): null is «Не указано» / no time, 120 is «120+ мин». */
 export const WIZARD_COOKING_TIMES = [15, 30, 60, 90, 120] as const;
-export type WizardCookingTime = typeof WIZARD_COOKING_TIMES[number] | null;
+export type WizardPresetCookingTime = typeof WIZARD_COOKING_TIMES[number];
+/**
+ * A preset of the time list, null (no time), or, for a recipe opened for editing (#197), its stored whole number of minutes
+ * outside the list (1–10080, e.g. 45); such a value is kept and saved unchanged.
+ */
+export type WizardCookingTime = WizardPresetCookingTime | number | null;
 
 /** «Только я» (default) or «Все пользователи» (UI-056). */
 export type WizardVisibility = 'private' | 'public';
@@ -22,7 +27,10 @@ export interface WizardIngredientRow {
     name: string;
     /** Quantity as typed, e.g. «0,5»; '' when empty. Ignored when `isToTaste`. */
     quantity: string;
-    /** A unit of the wizard list, or null for «—». Ignored when `isToTaste`. */
+    /**
+     * A unit of the wizard list, or null for «—». A recipe opened for editing (#197) may hold a stored unit outside the list
+     * (e.g. «стакан»); it is kept and saved unchanged. Ignored when `isToTaste`.
+     */
     unit: string | null;
     /** «по вкусу»: no quantity and no unit are saved. */
     isToTaste: boolean;
@@ -30,6 +38,12 @@ export interface WizardIngredientRow {
     isOptional: boolean;
     /** Note text, or null when the note field is not shown. */
     note: string | null;
+    /**
+     * Only on a row of a recipe opened for editing (#197) whose stored quantity does not fit the typed rule (e.g. 1234.5,
+     * longer than 5 characters): the text it opened with and the exact stored number. While `quantity` equals `text`, the
+     * quantity passes by the "> 0" rule only and `value` is saved unchanged; once edited, the usual rule applies.
+     */
+    storedQuantity?: { text: string; value: number };
 }
 
 export interface WizardIngredientGroup {
@@ -115,4 +129,13 @@ export interface WizardDraftStorage {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
     removeItem(key: string): void;
+}
+
+/**
+ * The edit-mode target of a draft (#197): the recipe being edited and its state as opened. An edit draft is kept per user
+ * and recipe, and only while the state differs from `baseline` (the photo aside, which no draft holds).
+ */
+export interface WizardDraftEdit {
+    recipeId: string;
+    baseline: WizardState;
 }

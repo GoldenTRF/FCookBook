@@ -6,6 +6,7 @@ import { recipeService } from '../src/services/recipes';
 import { categories, makeMyRecipe, makeRecipe, recipeId } from './recipeFixtures';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 import { chooseRecipeAction } from './recipeActions';
+import { setViewport } from './viewport';
 import { saveWizardDraft } from '@/lib/recipe-wizard-draft';
 import { createInitialWizardState } from '@/lib/recipe-wizard-validation';
 import type { WizardState } from '@/types/recipe-wizard';
@@ -21,7 +22,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError,
     RecipeGroupFullError: (await import('./recipeFixtures')).MockRecipeGroupFullError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), createFullRecipe: vi.fn(), listGroupSummaries: vi.fn()
+    updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), createFullRecipe: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -35,7 +36,7 @@ function announcement(region: Element) {
 const location = () => screen.getByTestId('location').textContent;
 const classes = (element: Element | null | undefined) => element?.getAttribute('class')?.split(/\s+/) ?? [];
 // The list may show its own loading status while refreshing, so pick the toast region by its text.
-const regions = () => screen.queryAllByRole('status').filter(element => /^(Успешно|Рецепт создан)/.test(announcement(element)));
+const regions = () => screen.queryAllByRole('status').filter(element => /^(Успешно|Рецепт создан|Изменения сохранены)/.test(announcement(element)));
 // toasts.md UI-010: the page's success toasts, newest first.
 const toasts = () => Array.from(document.querySelectorAll('[data-slot="success-toast"]'));
 async function findToast(message: string) {
@@ -82,10 +83,17 @@ async function resumeValidDraft(user: User) {
     await waitFor(() => expect(screen.getByDisplayValue('Паста с томатами')).toBeTruthy());
 }
 const saveWizard = (user: User) => user.click(screen.getByRole('button', { name: 'Сохранить' }));
-async function saveEdit(user: User) {
+// #197: the edit address shows the edit wizard (create-recipe-wizard-edit UI-001); «Сохранить» saves through
+// updateFullRecipe and the notice is «Изменения сохранены» (edit UI-022).
+const editTitle = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Название' });
+const editedNotice = 'Изменения сохранены';
+async function openEdit() {
     renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
-    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
-    await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
+    await waitFor(() => expect(editTitle().value).toBe('Пирог'));
+}
+async function saveEdit(user: User) {
+    await openEdit();
+    await user.type(editTitle(), '!');
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 }
 async function confirmDelete(user: User) {
@@ -101,8 +109,7 @@ beforeEach(() => {
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.listRecipesByCreator.mockResolvedValue([makeMyRecipe()]);
     service.getRecipe.mockResolvedValue(makeRecipe());
-    service.createRecipe.mockResolvedValue(makeRecipe());
-    service.updateRecipe.mockResolvedValue(makeRecipe());
+    service.updateFullRecipe.mockResolvedValue(makeRecipe());
     service.deleteRecipe.mockResolvedValue(undefined);
     service.createFullRecipe.mockResolvedValue(created);
     service.listGroupSummaries.mockResolvedValue([]);
@@ -129,23 +136,23 @@ describe('recipe success toast flows (issue #53)', () => {
         expect(service.listRecipes).not.toHaveBeenCalled();
     });
     // recipe-page UI-009, UI-010: an edit returns to the recipe page and the notice shows over it.
-    it('T-01 T-12 returns to the recipe page after editing and shows "Успешно сохранено"', async () => {
+    it('T-01 T-12 returns to the recipe page after editing and shows «Изменения сохранены»', async () => {
         const user = userEvent.setup();
         await saveEdit(user);
-        await findToast('Успешно сохранено');
+        await findToast(editedNotice);
         expect(location()).toBe(`/recipes/${recipeId}`);
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
     });
     it('T-01 T-12 counts a stored edit whose re-read failed as a success', async () => {
         const { MockRecipeSavedReadError } = await import('./recipeFixtures');
-        service.updateRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private reload')));
+        service.updateFullRecipe.mockRejectedValue(new MockRecipeSavedReadError(recipeId, new Error('private reload')));
         const user = userEvent.setup();
         await saveEdit(user);
-        await findToast('Успешно сохранено');
+        await findToast(editedNotice);
         expect(location()).toBe(`/recipes/${recipeId}`);
         expect(document.body.textContent).not.toContain('private reload');
-        expect(service.updateRecipe).toHaveBeenCalledTimes(1);
+        expect(service.updateFullRecipe).toHaveBeenCalledTimes(1);
     });
     it('T-01 T-12 returns to the list after deleting and shows "Успешно удалено"', async () => {
         const user = userEvent.setup();
@@ -159,22 +166,20 @@ describe('recipe success toast flows (issue #53)', () => {
     it('T-10 toasts.md UI-010 shows the next success above the visible one', async () => {
         const user = userEvent.setup();
         await saveEdit(user);
-        await findToast('Успешно сохранено');
+        await findToast(editedNotice);
         await confirmDelete(user);
         await findToast('Успешно удалено');
         expect(location()).toBe('/recipes');
-        expect(toasts().map(toast => toast.textContent)).toEqual(['Успешно удалено', 'Успешно сохранено']);
+        expect(toasts().map(toast => toast.textContent)).toEqual(['Успешно удалено', editedNotice]);
     });
     it('T-07 T-09 toasts.md UI-014 removes the toast from the recipe page after 4 seconds and the exit', async () => {
         const user = userEvent.setup({ advanceTimers: ms => vi.advanceTimersByTime(ms) });
-        renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
-        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Название блюда' }).value).toBe('Пирог'));
-        // Fake timers start once the dialog is ready, so that only the toast timing is controlled by the test (the edit
-        // dialog now opens after the page has loaded the recipe, and Radix finishes its setup on a scheduled render).
+        await openEdit();
+        // Fake timers start once the wizard is ready, so that only the toast timing is controlled by the test.
         vi.useFakeTimers({ shouldAdvanceTime: true });
-        await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
+        await user.type(editTitle(), '!');
         await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-        await findToast('Успешно сохранено');
+        await findToast(editedNotice);
         // The toast appeared a few real milliseconds before it was found (the clock also advances with real time).
         act(() => { vi.advanceTimersByTime(3800); });
         expect(toasts().filter(toast => !classes(toast).includes('animate-out'))).toHaveLength(1);
@@ -228,10 +233,11 @@ describe('recipe success toast flows (issue #53)', () => {
         expect(probe.records.filter(record => record.obscured)).toEqual([]);
     });
     it('shows no toast and stays in the editor when saving fails', async () => {
-        service.updateRecipe.mockRejectedValue(new Error('private failure'));
+        service.updateFullRecipe.mockRejectedValue(new Error('private failure'));
         const user = userEvent.setup();
         await saveEdit(user);
-        expect((await screen.findByRole('alert')).textContent).toBe('Не удалось сохранить рецепт. Попробуйте ещё раз.');
+        expect(await screen.findByText('Не удалось сохранить рецепт. Попробуйте ещё раз.')).toBeTruthy();
+        expect(document.body.textContent).not.toContain('private failure');
         expect(location()).toBe(`/recipes/${recipeId}/edit`);
         expect(toasts()).toHaveLength(0);
     });
@@ -245,16 +251,19 @@ describe('recipe success toast flows (issue #53)', () => {
         expect(location()).toBe(`/recipes/${recipeId}`);
         expect(toasts()).toHaveLength(0);
     });
-    it('shows no toast when the editor is cancelled or closed with Escape', async () => {
+    // The wizard's ways out (edit UI-003, UI-020) replace the former dialog's Отмена and Escape: the desktop back link
+    // «К рецепту», then the phone (375 px) header ×.
+    it('shows no toast when the edit wizard is closed by the back link or ×', async () => {
         const user = userEvent.setup();
-        renderWithAuth(<AppRoutes />, memberAuth(), `/recipes/${recipeId}/edit`);
-        await screen.findByRole('textbox', { name: 'Название блюда' });
-        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        await openEdit();
+        await user.click(screen.getByRole('button', { name: 'К рецепту' }));
+        await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));
+        setViewport(375);
         await chooseRecipeAction(user, await screen.findByRole('article', { name: 'Пирог' }), 'Изменить');
-        await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
-        await user.keyboard('{Escape}');
+        await waitFor(() => expect(editTitle().value).toBe('Пирог'));
+        await user.click(screen.getByRole('button', { name: 'Закрыть редактирование рецепта' }));
         await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));
         expect(toasts()).toHaveLength(0);
-        expect(service.updateRecipe).not.toHaveBeenCalled();
+        expect(service.updateFullRecipe).not.toHaveBeenCalled();
     });
 });

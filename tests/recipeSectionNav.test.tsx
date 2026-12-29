@@ -21,7 +21,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn()
+    updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 vi.mock('../src/services/recipe-images', () => ({ getThumbUrl: vi.fn() }));
 const service = vi.mocked(recipeService);
@@ -78,6 +78,7 @@ beforeEach(() => {
     service.getRecipe.mockResolvedValue(recipe());
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
+    service.listGroupSummaries.mockResolvedValue([]);
     vi.mocked(getThumbUrl).mockResolvedValue(null);
     windowScroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
@@ -257,17 +258,19 @@ describe('overlays (UI-063)', () => {
             await screen.findByRole('alertdialog');
         }, async () => { await user.click(screen.getByRole('button', { name: 'Отмена' })); });
     });
-    it('UI-063 removes the bar while the edit dialog is open and shows it again after «Отмена»', async () => {
+    // create-recipe-wizard-edit UI-001, UI-020: the edit wizard replaces the page; its phone × closes it.
+    it('UI-063 removes the bar while the edit wizard is open and shows it again after ×', async () => {
         const user = userEvent.setup();
         setViewport(375);
         renderWithAuth(<AppRoutes />, memberAuth(), `/my-recipes/${recipeId}/edit`);
-        const dialog = await screen.findByRole('dialog');
-        await within(dialog).findByRole('button', { name: 'Отмена' });
-        // The recipe page is rendered behind the dialog, so the bar is absent because of the dialog, not a missing page.
+        const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название' });
+        await waitFor(() => expect(title.value).toBe('Пирог'));
+        // The recipe page stays mounted and hidden behind the wizard, so its bar is hidden with it, not missing.
         await screen.findByRole('article', { name: 'Пирог', hidden: true });
-        expect(document.querySelector('nav[aria-label="Разделы рецепта"]')).toBeNull();
-        await user.click(within(dialog).getByRole('button', { name: 'Отмена' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(screen.queryByRole('navigation', { name: 'Разделы рецепта' })).toBeNull();
+        expect(document.querySelector('nav[aria-label="Разделы рецепта"]')?.closest('[hidden]') ?? null).not.toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Закрыть редактирование рецепта' }));
+        await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Название' })).toBeNull());
         await waitFor(() => expect(sectionBar()).not.toBeNull());
     });
 });

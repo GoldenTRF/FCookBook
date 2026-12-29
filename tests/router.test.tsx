@@ -68,7 +68,8 @@ describe('complete application route structure', () => {
         expect(screen.queryByText('Страница не найдена')).toBeNull();
     });
     // Owner decision 2026-12-27 (issue #173): a group's recipe and its edit form open inside the group.
-    it.each([[`/groups/group-1/${recipeId}`, 'article', 'Пирог'], [`/groups/group-1/${recipeId}/edit`, 'dialog', 'Редактировать блюдо']] as const)(
+    // create-recipe-wizard-edit UI-001: the edit address shows the edit wizard (its «Название» field) instead of a dialog.
+    it.each([[`/groups/group-1/${recipeId}`, 'article', 'Пирог'], [`/groups/group-1/${recipeId}/edit`, 'textbox', 'Название']] as const)(
         'resolves %s inside the shell', async (path, role, name) => {
             renderWithAuth(<AppRoutes />, memberAuth(), path);
             expect(await screen.findByRole(role, { name })).toBeTruthy();
@@ -103,30 +104,36 @@ describe('complete application route structure', () => {
         expect(screen.getByText('Этот раздел пока в разработке.')).toBeTruthy();
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
-    // recipe-page UI-001, UI-004, UI-009: the recipe is a page that replaces the list, and edit is a dialog over the
-    // recipe page. The create dialog has no route of its own (owner decisions 2026-12-10), see below.
+    // recipe-page UI-001, UI-004, UI-009: the recipe is a page that replaces the list. On the edit address the edit
+    // wizard replaces the page and the shell, which stay mounted and hidden (create-recipe-wizard-edit UI-001). The
+    // create dialog has no route of its own (owner decisions 2026-12-10), see below.
     it.each([
         ['/recipes', 'heading', 'Все рецепты', 'list'],
-        ['/recipes/pie', 'article', 'Пирог', 'page'], ['/recipes/pie/edit', 'dialog', 'Редактировать блюдо', 'page']
+        ['/recipes/pie', 'article', 'Пирог', 'page'], ['/recipes/pie/edit', 'heading', 'Редактирование рецепта', 'wizard']
     ])('renders the approved recipe route %s', async (path, role, name, behind) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(await screen.findByRole(role, { name })).toBeTruthy();
         expect(screen.queryByText('Этот раздел пока в разработке.')).toBeNull();
-        expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
-        expect(screen.queryAllByRole('navigation')).toHaveLength(role === 'dialog' ? 0 : 1);
+        // One visible main navigation: the shell's, or on the edit address the wizard's desktop sidebar (wizard UI-008)
+        // while the shell stays hidden.
+        expect(screen.getAllByRole('navigation', { name: 'Основная навигация', hidden: true }).filter(nav => !nav.closest('[hidden]'))).toHaveLength(1);
+        expect(screen.queryAllByRole('navigation').map(nav => nav.getAttribute('aria-label')).sort())
+            .toEqual(behind === 'wizard' ? ['Основная навигация', 'Этапы'] : ['Основная навигация']);
         if (behind === 'list') {
             expect(screen.getByText('Все рецепты', { selector: 'h1' })).toBeTruthy();
         } else {
-            expect(await screen.findByText('Пирог', { selector: 'article h1' })).toBeTruthy();
+            const title = await screen.findByText('Пирог', { selector: 'article h1' });
+            expect(title.closest('[hidden]') !== null).toBe(behind === 'wizard');
             expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
         }
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     // Issue #48 AC-3: My Recipes has its own routes in the approved application shell.
-    // recipe-page UI-001, UI-004, UI-009: the recipe and its edit dialog replace the My Recipes list with the recipe page.
+    // recipe-page UI-001, UI-004, UI-009: the recipe replaces the My Recipes list; its edit address shows the edit wizard
+    // over the hidden recipe page (create-recipe-wizard-edit UI-001).
     it.each([
         ['/my-recipes', 'heading', 'Мои рецепты', 'list'],
-        ['/my-recipes/pie', 'article', 'Пирог', 'page'], ['/my-recipes/pie/edit', 'dialog', 'Редактировать блюдо', 'page']
+        ['/my-recipes/pie', 'article', 'Пирог', 'page'], ['/my-recipes/pie/edit', 'heading', 'Редактирование рецепта', 'wizard']
     ])('renders the approved My Recipes route %s in the My Recipes scope', async (path, role, name, behind) => {
         renderWithAuth(<AppRoutes />, memberAuth(), path);
         expect(await screen.findByRole(role, { name, level: role === 'heading' ? 1 : undefined })).toBeTruthy();
@@ -138,7 +145,7 @@ describe('complete application route structure', () => {
         }
         expect(screen.queryByText('Все рецепты', { selector: 'h1' })).toBeNull();
         expect(screen.queryByText('Страница не найдена')).toBeNull();
-        expect(screen.getAllByRole('navigation', { hidden: true })).toHaveLength(1);
+        expect(screen.getAllByRole('navigation', { name: 'Основная навигация', hidden: true }).filter(nav => !nav.closest('[hidden]'))).toHaveLength(1);
         expect(screen.getByTestId('location').textContent).toBe(path);
     });
     // Owner decisions 2026-12-10 AC-4: the old create URLs open the create dialog over My Recipes at /my-recipes.
@@ -181,7 +188,7 @@ describe('complete application route structure', () => {
         expect(screen.getByTestId('location').textContent).toBe('/login');
         rerenderAuth(memberAuth());
         expect(screen.getByTestId('location').textContent).toBe('/recipes/pie/edit?source=saved#ingredients');
-        expect(await screen.findByRole('textbox', { name: 'Название блюда' })).toBeTruthy();
+        expect(await screen.findByRole('textbox', { name: 'Название' })).toBeTruthy();
     });
     it('keeps pending users on status until they are approved without a redirect loop', () => {
         const pending = makeAuth({ session: makeSession(), profile: makeProfile({ status: 'pending' }), isAuthenticated: true });

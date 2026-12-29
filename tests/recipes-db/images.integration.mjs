@@ -7,6 +7,7 @@ import { assertTestContainer, sql, uid, asUser, helpers, literal, saveMixed } fr
 
 const container = process.env.RECIPE_IMAGES_TEST_CONTAINER;
 const target = '20261210120000_recipe_images.sql';
+const dropSaveRecipe = '20261229130000_drop_save_recipe.sql'; // #197: the previous-client check below needs save_recipe.
 // legacy.sql stands in for the Auth/profile baseline and the Storage schema; every other migration replays in order.
 const authBaseline = '20261204000000_auth_profiles_baseline.sql';
 // legacy.sql accounts: 1, 2 approved members; 3 approved admin; 4 pending; 5 rejected; 6 blocked member;
@@ -57,7 +58,7 @@ before(() => {
     // A recipe that exists before the photo release.
     sql(container, `BEGIN; ${asUser(1)} SELECT ${saveMixed(literal(preMigrationTitle))}; COMMIT;`);
     // A missing target migration is an observable capability failure, never a missing file/import failure.
-    for (const name of migrations.filter(name => name >= target)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
+    for (const name of migrations.filter(name => name >= target && name < dropSaveRecipe)) sql(container, readFileSync(`${dir}/${name}`, 'utf8'));
     sql(container, `BEGIN;
         INSERT INTO public.recipes(id, title, description, created_by) VALUES
             ('${R1}', 'Пирог', '', '${uid(1)}'), ('${R2}', 'Суп', '', '${uid(2)}'), ('${R6}', 'Каша', '', '${uid(6)}');

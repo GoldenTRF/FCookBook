@@ -338,3 +338,14 @@ docker stop fcookbook-recipes-test-units
 ```
 
 Expect 4 passing checks: every legacy unit and spelling variant mapped (the migration applied twice); `кг`, `мл`, `л`, wizard and unknown units unchanged; a «по вкусу» ingredient keeping `NULL` with every unit still trimmed and non-empty; the new column default. `tests/recipes-db/run-all.mjs` runs it after the save-v2 suite.
+
+Migration `20261229130000_drop_save_recipe` (issue #197, owner decision 2026-12-29) drops all four old `save_recipe` overloads; the client saves only through `save_recipe_v2`, whose internal helpers stay. It repeats the unit rewrite of `20261229120000_wizard_units` for `ч\л` rows the old function stored in between; a re-run changes nothing. Compatibility: not compatible with the previous frontend. Its recipe create and edit form fails to save between this migration and the publication of the new frontend in the same release (#195 and #197 ship together). Suites that test `save_recipe` signatures at their own migration (`groups`, `publication`, `images`) stop before this migration; the others save through `saveV2` in `tests/recipes-db/support.mjs`. Isolated check:
+
+```sh
+docker run --detach --rm --name fcookbook-recipes-test-drop-save --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-drop-save pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-drop-save-recipe.mjs --container fcookbook-recipes-test-drop-save
+docker stop fcookbook-recipes-test-drop-save
+```
+
+Expect 5 passing checks: no `save_recipe` overload remains; `save_recipe_v2` keeps its `authenticated`-only grant and its helpers stay internal; an approved member saves through it; a `ч\л` unit stored by the old function after `20261229120000` becomes `ч. л.`; other legacy units are mapped again while `мл`, unknown units, wizard units and `NULL` stay (the migration applied twice). `tests/recipes-db/run-all.mjs` runs it after the wizard units suite.
