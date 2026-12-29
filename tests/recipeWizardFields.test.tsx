@@ -203,7 +203,7 @@ describe('RecipeWizard: option reads (#95)', () => {
 
     it('UI-044, UI-045: dish types and groups are read once per opening; opening a list issues no request', async () => {
         setViewport(1280);
-        renderWithAuth(<RecipeWizard onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
+        renderWithAuth(<RecipeWizard userId="user-1" draftStorage={null} onClose={vi.fn()} onOpenMyRecipes={vi.fn()} onSave={vi.fn()} />, memberAuth());
         await userEvent.click(categoryTrigger());
         await screen.findByRole('option', { name: 'Суп' });
         await userEvent.keyboard('{Escape}');
