@@ -8,3 +8,9 @@ export const wizardFieldElementId = (field: WizardFieldId) => `wizard-${field}`;
 
 /** The message of a field's error, if the last check found one (UI-040). */
 export const fieldErrorMessage = (errors: readonly WizardFieldError[], field: WizardFieldId) => errors.find(error => error.field === field)?.message;
+
+export type StepMove = 'up' | 'down';
+
+/** Focus targets of a step (create-recipe-steps UI-014, UI-020): its description (the summary target) and its arrows. */
+export const stepBodyId = (stepId: string) => wizardFieldElementId(`step:${stepId}:body`);
+export const stepMoveButtonId = (stepId: string, move: StepMove) => `wizard-step-${stepId}-${move}`;

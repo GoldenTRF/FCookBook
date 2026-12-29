@@ -2,14 +2,13 @@ import { ExternalLink } from 'lucide-react';
 import { RECIPE_DESCRIPTION_MAX_LENGTH } from '@/lib/recipe-rules';
 import { cn } from '@/lib/utils';
 import { MARKDOWN_GUIDE_URL } from '../markdown-guide';
-import { WizardFieldMessage, WizardLabel } from './wizard-field';
+import { WizardFieldMessage, WizardLabel, wizardAreaClass } from './wizard-field';
 
 const id = 'wizard-description';
 const errorId = 'wizard-description-error';
 const counterId = 'wizard-description-counter';
-// UI-051: 132 / 120 high, padding 10 12, with the UI-036 looks.
-const areaClass = 'h-33 w-full resize-none rounded-(--radius-control) border border-input bg-card px-3 py-2.5 text-base text-foreground outline-none transition-colors lg:h-30 md:text-sm '
-    + 'placeholder:text-muted-foreground hover:border-muted-foreground dark:hover:border-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
+// UI-051: 132 / 120 high, with the UI-036 looks.
+const areaClass = cn(wizardAreaClass, 'h-33 lg:h-30');
 
 /** «Описание» (UI-051): an optional text area cut at 1000 characters as typed or pasted (UI-038), the Markdown link and the counter. */
 export function WizardDescriptionField({ value, onChange, error }: { value: string; onChange(value: string): void; error?: string }) {
