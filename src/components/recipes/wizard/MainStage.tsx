@@ -5,17 +5,14 @@ import { RECIPE_GROUP_RECIPE_LIMIT, isRecipeGroupFull } from '@/lib/recipe-group
 import { RECIPE_TITLE_MAX_LENGTH } from '@/lib/recipe-rules';
 import { capitalizeFirstLetter } from '@/lib/recipe-wizard-validation';
 import { FieldGroup, WizardFieldMessage, WizardLabel, wizardInputClass } from './wizard-field';
+import { fieldErrorMessage } from './wizard-focus';
 import { WizardDescriptionField } from './WizardDescriptionField';
 import { WizardDifficulty } from './WizardDifficulty';
 import { WizardMultiSelect } from './WizardMultiSelect';
 import { WizardPhotoField } from './WizardPhotoField';
 import { WizardServingsStepper } from './WizardServingsStepper';
 import { WizardTimeSelect } from './WizardTimeSelect';
-import type { WizardFieldError, WizardFieldId } from '@/types/recipe-wizard';
 import type { WizardStageProps } from './wizard-stage-props';
-
-/** The message of a field's error, if the last check found one (UI-040). */
-const fieldErrorMessage = (errors: readonly WizardFieldError[], field: WizardFieldId) => errors.find(error => error.field === field)?.message;
 
 const titleId = 'wizard-title';
 const titleErrorId = 'wizard-title-error';
