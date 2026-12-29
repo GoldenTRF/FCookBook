@@ -14,11 +14,12 @@ export type NavItemSize = 'desktop' | 'mobile';
 const itemClass = 'relative flex w-full min-w-0 items-center gap-2.5 rounded-(--radius-control) px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 const heightClass = { desktop: 'h-9', mobile: 'h-11' } as const;
 
-export function NavItemLink({ item: { to, label, icon: Icon }, unread = false, size = 'desktop', onNavigate }: {
-    item: NavLinkItem; unread?: boolean; size?: NavItemSize; onNavigate?: () => void;
+/** `showActive={false}` never marks the item as current (create-recipe-wizard UI-008). */
+export function NavItemLink({ item: { to, label, icon: Icon }, unread = false, size = 'desktop', onNavigate, showActive = true }: {
+    item: NavLinkItem; unread?: boolean; size?: NavItemSize; onNavigate?: () => void; showActive?: boolean;
 }) {
     const { pathname } = useLocation();
-    const active = isCurrentNavPath(pathname, to);
+    const active = showActive && isCurrentNavPath(pathname, to);
     return <Link to={to} onClick={onNavigate} aria-current={active ? 'page' : undefined} aria-label={unread ? withNewsIndicator(label) : undefined}
         className={cn(itemClass, heightClass[size], active ? 'bg-sidebar-active-item font-medium text-foreground' : 'text-sidebar-foreground hover:bg-sidebar-hover active:bg-accent-pressed')}>
         {active && <span data-slot="nav-indicator" aria-hidden="true" className="absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-[1px] bg-primary" />}

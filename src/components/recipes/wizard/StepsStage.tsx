@@ -1,0 +1,4 @@
+/** Placeholder of the Steps stage content (create-recipe-wizard); its issue replaces it with a component taking `WizardStageProps`. */
+export function StepsStage(): null {
+    return null;
+}

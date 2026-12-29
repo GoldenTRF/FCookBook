@@ -1,4 +1,5 @@
 import { canModifyRecipe } from './recipe-state';
+import { MARKDOWN_GUIDE_URL } from './markdown-guide';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { flushSync } from 'react-dom';
@@ -24,7 +25,6 @@ import { RecipeLinkFields } from './RecipeLinkFields';
 import { RecipePhotoField } from './RecipePhotoField';
 
 // Issue #112: the Markdown helper under the description links to this cheat sheet.
-const MARKDOWN_GUIDE_URL = 'https://www.markdownguide.org/cheat-sheet/';
 /** Info notice when the recipe was saved but its photo change was not (ADR 0015 "Flows", toasts.md UI-026). */
 const photoNotSavedNotice: ToastMessage = { message: 'Рецепт сохранён, но фото не загружено', tone: 'info' };
 

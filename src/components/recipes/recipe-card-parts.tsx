@@ -43,16 +43,21 @@ const difficultyLevels: Record<RecipeDifficulty, { word: string; filled: number;
     medium: { word: 'средне', filled: 2, colour: 'bg-warning' },
     hard: { word: 'сложно', filled: 3, colour: 'bg-destructive' }
 };
+/** The three difficulty dots, 1–3 filled; decorative, the caller names the level. Also the wizard's «Сложность» (UI-050). */
+export function DifficultyDots({ value }: { value: RecipeDifficulty }) {
+    const { filled, colour } = difficultyLevels[value];
+    return <span data-slot="recipe-card-difficulty-dots" aria-hidden="true" className="flex gap-[3px]">
+        {[0, 1, 2].map(index => <span key={index} className={cn('size-1.5 rounded-full', index < filled ? colour : 'bg-accent-pressed')} />)}
+    </span>;
+}
 /**
  * Flame and three dots; the dots are read as «Сложность: …» (v2 UI-039). On the recipe page the word is visible after the
  * dots (recipe-page-0-5-0 UI-013).
  */
 function Difficulty({ value, size = 'card' }: { value: RecipeDifficulty; size?: MetaSize }) {
-    const { word, filled, colour } = difficultyLevels[value];
+    const { word } = difficultyLevels[value];
     return <MetaItem icon={Flame} size={size}>
-        <span data-slot="recipe-card-difficulty-dots" aria-hidden="true" className="flex gap-[3px]">
-            {[0, 1, 2].map(index => <span key={index} className={cn('size-1.5 rounded-full', index < filled ? colour : 'bg-accent-pressed')} />)}
-        </span>
+        <DifficultyDots value={value} />
         {size === 'card' ? <span className="sr-only">Сложность: {word}</span>
             : <><span className="sr-only">Сложность: </span><span className="ml-1">{word.charAt(0).toUpperCase() + word.slice(1)}</span></>}
     </MetaItem>;
