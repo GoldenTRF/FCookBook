@@ -13,6 +13,9 @@ const alertVariants = cva(
         // login-register UI-018..UI-020: tonal form alerts with no border.
         "destructive-soft":
           "rounded-[8px] border-0 bg-destructive-soft px-4 py-3 text-destructive *:data-[slot=alert-description]:text-destructive",
+        // create-recipe-steps UI-024: Inline Notice, Info tone; callers size the icon and set the role.
+        info:
+          "gap-x-3 rounded-[calc(var(--radius)-2px)] border-0 bg-muted p-4 text-foreground has-[>svg]:gap-x-3 *:[svg]:text-icon *:data-[slot=alert-description]:text-foreground",
         success:
           "rounded-[8px] border-0 bg-sidebar-active-item px-4 py-3 text-foreground *:data-[slot=alert-description]:text-foreground",
       },
