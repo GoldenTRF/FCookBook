@@ -43,10 +43,10 @@ const tagClass = 'self-start rounded-(--radius-control) bg-muted px-2 py-0.5 tex
 // UI-005, UI-006, UI-017: Ghost Icon buttons 44 below lg, 40 on desktop.
 const iconButtonClass = 'size-11 shrink-0 text-icon lg:size-10';
 
-/** The unit shown in the trigger and checked in the list (UI-012, UI-013). */
-function rowUnit(row: WizardIngredientRow): WizardUnit {
+/** The unit shown in the trigger and checked in the list (UI-012, UI-013); a stored unit outside the list as is (edit UI-011). */
+function rowUnit(row: WizardIngredientRow): string {
     if (row.isToTaste) return WIZARD_UNIT_TO_TASTE;
-    return (row.unit ?? WIZARD_UNIT_NONE) as WizardUnit;
+    return row.unit ?? WIZARD_UNIT_NONE;
 }
 
 /** UI-012, UI-013: «по вкусу» clears the quantity; «—» is unit null; another unit re-enables the quantity. */

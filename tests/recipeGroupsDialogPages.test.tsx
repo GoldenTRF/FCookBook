@@ -25,7 +25,7 @@ vi.mock('../src/services/recipes', async () => {
         RecipeGroupLimitError: fixtures.MockRecipeGroupLimitError,
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-            createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
+            updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
             getGroup: vi.fn(), listGroupEntries: vi.fn(), removeUnavailableGroupRecipe: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(),
             listGroupSummaries: vi.fn(), listRecipeGroupIds: vi.fn(), setRecipeGroups: vi.fn(), createGroup: vi.fn()
         }
@@ -78,8 +78,9 @@ describe('recipe page (UI-035)', () => {
         expect(service.getRecipe).toHaveBeenCalledTimes(1);
         await user.click(screen.getByRole('button', { name: 'Действия с рецептом' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Изменить' }));
-        await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
-        expect(screen.getByRole('button', { name: 'Группы, выбрано: 1' })).toBeTruthy();
+        // create-recipe-wizard-edit UI-001: the edit wizard's groups field «Положить в группу» starts from the saved group.
+        await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' });
+        expect(await screen.findByRole('button', { name: /^Положить в группу: .*Дачное.*, выбрано: 1$/ })).toBeTruthy();
     });
     it('UI-035 removing the last group removes the chips', async () => {
         service.getRecipe.mockResolvedValue(makeRecipe({ groups: [{ id: dacha.id, name: dacha.name }] }));

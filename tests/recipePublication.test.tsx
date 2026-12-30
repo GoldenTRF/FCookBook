@@ -18,7 +18,7 @@ vi.mock('../src/services/recipes', async () => ({ RecipeSavedReadError: (await i
     RecipePhotoSaveError: (await import('./recipeFixtures')).MockRecipePhotoSaveError,
     RecipeGroupUnavailableError: (await import('./recipeFixtures')).MockRecipeGroupUnavailableError, recipeService: {
     listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-    createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn()
+    updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), listGroupSummaries: vi.fn()
 } }));
 const service = vi.mocked(recipeService);
 type User = ReturnType<typeof userEvent.setup>;
@@ -55,6 +55,7 @@ beforeEach(() => {
     service.getRecipe.mockResolvedValue(makeRecipe({ is_published: false }));
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
+    service.listGroupSummaries.mockResolvedValue([]);
     service.setRecipePublished.mockImplementation(async (_id, published) => published);
 });
 
@@ -187,18 +188,20 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
             const publish = deferred<boolean>();
             const save = deferred<ReturnType<typeof makeRecipe>>();
             service.setRecipePublished.mockReturnValue(publish.promise);
-            service.updateRecipe.mockReturnValue(save.promise);
+            service.updateFullRecipe.mockReturnValue(save.promise);
             const block = await page();
             await choose(user, block, 'Опубликовать');
             await user.click(within(await openMenu(user, block)).getByRole('menuitem', { name: 'Изменить' }));
-            await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
-            await user.type(screen.getByRole('textbox', { name: 'Название блюда' }), '!'); // Issue #57: saving needs a change.
+            // create-recipe-wizard-edit UI-001: the edit wizard, its «Название» field prefilled from the recipe.
+            const title = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Название' });
+            await waitFor(() => expect(title.value).toBe('Пирог'));
+            await user.type(title, '!');
             await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-            await waitFor(() => expect(service.updateRecipe).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(service.updateFullRecipe).toHaveBeenCalledTimes(1));
             return { block, publish, save };
         }
         async function expectItem(user: User, block: HTMLElement, name: 'Опубликовать' | 'Скрыть') {
-            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+            await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Название' })).toBeNull());
             const menu = await openMenu(user, block);
             expect(within(menu).getByRole('menuitem', { name })).toBeTruthy();
         }
@@ -215,7 +218,7 @@ describe('selecting, success and late results (UI-022, UI-024, UI-026, UI-028)',
             const { block, publish, save } = await publishThenSave(user);
             await act(async () => publish.resolve(true));
             await act(async () => save.resolve(makeRecipe({ is_published: false })));
-            await waitFor(() => expect(statusTexts()).toContain('Успешно сохранено'));
+            await waitFor(() => expect(statusTexts()).toContain('Изменения сохранены'));
             await expectItem(user, block, 'Скрыть');
         });
     });
@@ -289,7 +292,8 @@ describe('pending and failure (UI-023, UI-025, UI-029)', () => {
         const menu = await openMenu(user, block);
         expect(within(menu).getByRole('menuitem', { name: 'Скрыть' }).getAttribute('aria-disabled')).toBeNull();
     });
-    it('UI-025 keeps the failure message when the edit dialog is opened', async () => {
+    // The edit wizard hides the page (create-recipe-wizard-edit UI-001); the message is still there when it closes.
+    it('UI-025 keeps the failure message when the edit wizard is opened and closed', async () => {
         service.setRecipePublished.mockRejectedValue(new Error('x'));
         open(`/recipes/${recipeId}`); const user = userEvent.setup();
         const block = await page();
@@ -297,7 +301,10 @@ describe('pending and failure (UI-023, UI-025, UI-029)', () => {
         await within(block).findByRole('alert');
         const menu = await openMenu(user, block);
         await user.click(within(menu).getByRole('menuitem', { name: 'Изменить' }));
-        await screen.findByRole('dialog', { name: 'Редактировать блюдо' });
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
         expect(screen.getByText(publishFailed)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'К рецепту' }));
+        await waitFor(() => expect(location()).toBe(`/recipes/${recipeId}`));
+        expect((await within(await page()).findByRole('alert')).textContent).toBe(publishFailed);
     });
 });

@@ -1,5 +1,5 @@
 import type {
-    AvailableGroupRecipe, Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, RecipeDraft, RecipeIngredient,
+    AvailableGroupRecipe, Category, FavoriteRecipeListItem, MyRecipeListItem, Recipe, RecipeCardFacts, FullRecipeDraft, RecipeIngredient,
     RecipeListItem, UnavailableGroupRecipe
 } from '../src/types/recipes';
 
@@ -9,9 +9,12 @@ export const categories: Category[] = [
     ['main-course', 'Основное блюдо'], ['first-course', 'Суп'], ['salad', 'Салат'], ['side-dish', 'Гарнир'],
     ['appetizer', 'Закуска'], ['dessert', 'Десерт'], ['baking', 'Выпечка'], ['drink', 'Напиток']
 ].map(([id, name]) => ({ id, name }));
-export function makeDraft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
-    return { title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'],
-        ingredients: [{ id: ingredientId, quantity: 250, unit: 'гр' }], links: [], ...overrides };
+/** A valid wizard save draft: one ungrouped ingredient, no steps, links or group selection. */
+export function makeFullDraft(overrides: Partial<FullRecipeDraft> = {}): FullRecipeDraft {
+    return { title: 'Пирог', description: 'Семейный рецепт', category_ids: ['dessert'], links: [],
+        cooking_time_minutes: null, servings: 1, difficulty: 'medium', ingredient_groups: [], steps: [],
+        ingredients: [{ name: 'Мука', quantity: 250, unit: 'г', note: '', is_optional: false, is_to_taste: false, group: null }],
+        ...overrides };
 }
 /** A stored recipe ingredient (issue #147): ungrouped, no note, not optional, not «по вкусу» unless overridden. */
 export function makeIngredient(overrides: Partial<RecipeIngredient> = {}): RecipeIngredient {

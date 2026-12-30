@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, literal, selections } from './support.mjs';
+import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, literal, saveV2 } from './support.mjs';
 
 const container = process.env.GHOSTS_TEST_CONTAINER;
 const target = '20261228120000_favourite_ghosts.sql';
@@ -53,9 +53,8 @@ const hide = (user, id) => as(user, `SELECT public.set_recipe_published('${id}',
 const publish = (user, id) => as(user, `SELECT public.set_recipe_published('${id}', true);`);
 const remove = (user, id) => as(user, `SELECT public.remove_unavailable_favourite('${id}');`);
 const deleteRecipe = (user, id) => as(user, `SELECT public.delete_recipe('${id}');`);
-const savePublished = (id, title, published) => `public.save_recipe(p_recipe_id => '${id}', p_title => ${literal(title)},
-    p_description => '', p_category_ids => ARRAY['salad']::text[], p_ingredients => ${selections([{ name: 'Мука', quantity: 1, unit: 'шт' }])},
-    p_links => '[]'::jsonb, p_group_ids => NULL::uuid[], p_is_published => ${published})`;
+const savePublished = (id, title, published) => saveV2({ id: `'${id}'`, title: literal(title),
+    categories: "ARRAY['salad']::text[]", published: String(published) });
 // Storage rows as the Storage API writes and reads them, under the caller's policies.
 const insertObject = name => `INSERT INTO storage.objects(bucket_id, name) VALUES ('${bucket}', ${literal(name)})`;
 const seedObject = name => `INSERT INTO storage.objects(bucket_id, name) VALUES ('${bucket}', ${literal(name)});`;
@@ -169,7 +168,7 @@ test('hiding keeps every like, snapshots the card, and shows a ghost only to lik
         ${anonymous} ${expectState(`SELECT ${ghosts}`, '42501')}`);
 });
 
-test('hiding through save_recipe snapshots too; a recipe liked only by its creator gets no snapshot', () => {
+test('hiding through save_recipe_v2 snapshots too; a recipe liked only by its creator gets no snapshot', () => {
     isolated(`
         ${seedLikes([[2, OWN2, null], [1, OWN2, null]])}
         ${as(2, `SELECT ${savePublished(OWN2, 'Каша 2', false)};`)}

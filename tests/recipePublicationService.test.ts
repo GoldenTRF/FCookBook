@@ -1,6 +1,6 @@
 // ADR 0016 / issue #75: the publication status in the recipe service contract.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeDraft, makeRecipe, recipeId } from './recipeFixtures';
+import { makeFullDraft, makeRecipe, recipeId } from './recipeFixtures';
 
 const sdk = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('../src/lib/supabase', () => ({ supabase: sdk }));
@@ -70,19 +70,19 @@ describe('saving with a publication status', () => {
     const sentStatus = () => (sdk.rpc.mock.calls[0] as [string, Record<string, unknown>])[1].p_is_published;
 
     it('"Создать и опубликовать" publishes in the same save call', async () => {
-        await recipeService.createRecipe(makeDraft(), undefined, { publish: true });
-        expect(sdk.rpc.mock.calls[0][0]).toBe('save_recipe');
+        await recipeService.createFullRecipe(makeFullDraft(), undefined, { publish: true });
+        expect(sdk.rpc.mock.calls[0][0]).toBe('save_recipe_v2');
         expect(sentStatus()).toBe(true);
     });
     it.each([
         ['no options', undefined], ['no publish flag', {}], ['publish false', { publish: false }]
     ])('"Создать" with %s sends an explicit false, so the recipe is hidden despite the column default', async (_label, options) => {
-        await recipeService.createRecipe(makeDraft(), undefined, options);
-        expect(sdk.rpc.mock.calls[0][0]).toBe('save_recipe');
+        await recipeService.createFullRecipe(makeFullDraft(), undefined, options);
+        expect(sdk.rpc.mock.calls[0][0]).toBe('save_recipe_v2');
         expect(sentStatus()).toBe(false);
     });
     it('an update never sends a status', async () => {
-        await recipeService.updateRecipe(recipeId, makeDraft());
+        await recipeService.updateFullRecipe(recipeId, makeFullDraft());
         expect(sdk.rpc.mock.calls[0][1]).toHaveProperty('p_is_published', null);
     });
 });

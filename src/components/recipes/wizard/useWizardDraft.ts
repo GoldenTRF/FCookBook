@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteWizardDraft, formatDraftTime, loadWizardDraft, saveWizardDraft } from '@/lib/recipe-wizard-draft';
 import { createInitialWizardState } from '@/lib/recipe-wizard-validation';
-import type { WizardDraft, WizardDraftStorage, WizardStage, WizardState } from '@/types/recipe-wizard';
+import type { WizardDraft, WizardDraftEdit, WizardDraftStorage, WizardStage, WizardState } from '@/types/recipe-wizard';
 
 /** UI-062: the draft is written at most about this long after typing stops. */
 export const WIZARD_DRAFT_DELAY_MS = 500;
@@ -11,6 +11,8 @@ export interface WizardDraftOptions {
     /** Omitted: the browser's localStorage; null: no draft is kept. */
     storage?: WizardDraftStorage | null;
     now(): Date;
+    /** Edit mode (#197, edit UI-018): the draft of this recipe only, removed while the state equals the opened recipe. */
+    edit?: WizardDraftEdit;
 }
 
 interface Snapshot { state: WizardState; stage: WizardStage }
@@ -20,9 +22,10 @@ interface Snapshot { state: WizardState; stage: WizardStage }
  * after each change (debounced; the offer itself and a restore are not changes), and immediate write or delete for the
  * leave dialog and the save.
  */
-export function useWizardDraft(state: WizardState, stage: WizardStage, { userId, storage, now }: WizardDraftOptions) {
+export function useWizardDraft(state: WizardState, stage: WizardStage, { userId, storage, now, edit }: WizardDraftOptions) {
+    const recipeId = edit?.recipeId;
     const [offer, setOffer] = useState<{ draft: WizardDraft; time: string } | null>(() => {
-        const draft = loadWizardDraft(userId, storage);
+        const draft = loadWizardDraft(userId, storage, recipeId);
         return draft && { draft, time: formatDraftTime(draft.savedAt, now()) };
     });
     const [restored, setRestored] = useState(false);
@@ -58,13 +61,13 @@ export function useWizardDraft(state: WizardState, stage: WizardStage, { userId,
             timer.current = null;
             pending.current = null;
             written.current = { state, stage };
-            saveWizardDraft(userId, state, stage, now(), storage);
+            saveWizardDraft(userId, state, stage, now(), storage, edit);
         };
         pending.current = write;
         timer.current = setTimeout(write, WIZARD_DRAFT_DELAY_MS);
         // A newer change replaces the pending write; an unmount still finds it.
         return stopTimer;
-    }, [offer, state, stage, userId, storage, now]);
+    }, [offer, state, stage, userId, storage, now, edit]);
 
     return {
         offer,
@@ -78,9 +81,9 @@ export function useWizardDraft(state: WizardState, stage: WizardStage, { userId,
             setRestored(true);
             return offer.draft;
         },
-        /** «Начать заново». */
+        /** «Начать заново» (create) or «Открыть сохранённый» (edit). */
         startOver() {
-            deleteWizardDraft(userId, storage);
+            deleteWizardDraft(userId, storage, recipeId);
             setOffer(null);
         },
         /** Writes a pending change now (leaving with «Закрыть», a save that starts). */
@@ -91,7 +94,7 @@ export function useWizardDraft(state: WizardState, stage: WizardStage, { userId,
         remove() {
             cancelWrite();
             written.current = { state, stage };
-            deleteWizardDraft(userId, storage);
+            deleteWizardDraft(userId, storage, recipeId);
         }
     };
 }

@@ -30,7 +30,7 @@ vi.mock('../src/services/recipes', async () => {
         RecipeGroupUnavailableError: fixtures.MockRecipeGroupUnavailableError, RecipeGroupColorInvalidError: class extends Error {},
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-            createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(),
+            updateFullRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(),
             listGroupSummaries: vi.fn(), createGroup: vi.fn(), setGroupColor: vi.fn(), getGroup: vi.fn(), listGroupEntries: vi.fn(), removeUnavailableGroupRecipe: vi.fn(),
             renameGroup: vi.fn(), deleteGroup: vi.fn(), setRecipeReaction: vi.fn()
         }
@@ -102,7 +102,7 @@ beforeEach(() => {
     service.renameGroup.mockResolvedValue(undefined);
     service.deleteGroup.mockResolvedValue(undefined);
     service.deleteRecipe.mockResolvedValue(undefined);
-    service.updateRecipe.mockImplementation(async id => id === pie.id ? pie : borscht);
+    service.updateFullRecipe.mockImplementation(async id => id === pie.id ? pie : borscht);
 });
 
 describe('group page header (groups-page UI-039..UI-043, UI-058)', () => {
@@ -310,9 +310,10 @@ describe('recipes opened inside the group (owner decision 1, 2026-12-27)', () =>
         await title();
         await user.click(main().getByRole('button', { name: 'Действия: Борщ' }));
         await user.click(await screen.findByRole('menuitem', { name: 'Изменить' }));
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        // create-recipe-wizard-edit UI-001, UI-020: the edit wizard; its back link «К рецепту» replaces Отмена.
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
         expect(location()).toBe(`${groupPagePath}/${borscht.id}/edit`);
-        await user.click(screen.getByRole('button', { name: 'Отмена' }));
+        await user.click(screen.getByRole('button', { name: 'К рецепту' }));
         await waitFor(() => expect(location()).toBe(groupPagePath));
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('button', { name: 'Действия: Борщ' })));
     });

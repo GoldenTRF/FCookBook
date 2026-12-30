@@ -80,6 +80,19 @@ export const saveMixed = (title = "'Пирог'", extra = {}) => `public.save_re
         p_recipe_id => ${extra.id ?? 'NULL'}, p_title => ${title}, p_description => ${extra.description ?? "''"},
         p_category_ids => ${extra.categories ?? "ARRAY['dessert']::text[]"},
         p_ingredients => ${extra.ingredients ?? selections([{ name: 'Корица' }])}, p_links => ${extra.links ?? "'[]'::jsonb"})`;
+// Issue #197: the old save_recipe is gone; suites save through the wizard RPC. Arguments are SQL fragments, like save();
+// ingredients are plain objects whose missing keys get the wizard defaults.
+export const v2Ingredients = rows => selections(rows.map(row => ({
+    quantity: 1, unit: 'г', note: '', is_optional: false, is_to_taste: false, group: null, ...row
+})));
+export const saveV2 = ({
+    id = 'NULL', title = "'Пирог'", description = "''", categories = "ARRAY['dessert']::text[]",
+    ingredients = v2Ingredients([{ name: 'Мука' }]), links = "'[]'::jsonb", groups = 'NULL', published = 'NULL'
+} = {}) => `public.save_recipe_v2(
+        p_recipe_id => ${id}::uuid, p_title => ${title}, p_description => ${description}, p_category_ids => ${categories},
+        p_cooking_time_minutes => NULL::integer, p_servings => 1, p_difficulty => 'medium', p_ingredient_groups => '[]'::jsonb,
+        p_ingredients => ${ingredients}, p_steps => '[]'::jsonb, p_links => ${links},
+        p_group_ids => ${groups}::uuid[], p_is_published => ${published}::boolean)`;
 export const seedFlour = `INSERT INTO public.ingredients(id, name) VALUES ('${flourId}', 'Мука');`;
 export function caseSql(container, body) {
     return sql(container, `BEGIN; ${capabilities} ${helpers} ${seedFlour} ${body} ROLLBACK;`);

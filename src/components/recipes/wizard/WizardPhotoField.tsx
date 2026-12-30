@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
-import { Camera, ImagePlus, Images, LoaderCircle, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
+import { Camera, ImageIcon, ImagePlus, Images, LoaderCircle, RefreshCw, Trash2, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RECIPE_IMAGE_ACCEPT, processRecipeImage } from '@/lib/recipe-image-processing';
 import { cn } from '@/lib/utils';
 import { WizardFieldMessage, WizardLabel } from './wizard-field';
 import type { WizardPhoto } from './wizard-stage-props';
+import type { WizardStoredPhoto } from './wizard-stored-photo';
 
 export interface WizardPhotoFieldProps {
     photo: WizardPhoto | null;
@@ -12,6 +13,11 @@ export interface WizardPhotoFieldProps {
     desktop: boolean;
     /** The save rejected the photo (UI-055): the file error shows as for a rejected choice. */
     rejectedBySave?: boolean;
+    /**
+     * Edit mode: the recipe's kept stored photo, shown Filled while no file is chosen (create-recipe-wizard-edit UI-009);
+     * a placeholder stands in while its image cannot be shown.
+     */
+    storedPhoto?: WizardStoredPhoto | null;
 }
 
 const labelId = 'wizard-photo-label';
@@ -21,7 +27,9 @@ const errorId = 'wizard-photo-error';
  * The optional «Фото» field of «Основное» (UI-041, UI-042): a 96 tile and its actions. A chosen file is checked and
  * prepared by `processRecipeImage` first (Processing); a rejected file leaves no photo and shows the file error.
  */
-export function WizardPhotoField({ photo, onPhotoChange, desktop, rejectedBySave = false }: WizardPhotoFieldProps) {
+export function WizardPhotoField({ photo, onPhotoChange, desktop, rejectedBySave = false, storedPhoto = null }: WizardPhotoFieldProps) {
+    const filled = photo !== null || storedPhoto !== null;
+    const shownUrl = photo?.previewUrl ?? storedPhoto?.url ?? null;
     const camera = useRef<HTMLInputElement>(null);
     const picker = useRef<HTMLInputElement>(null);
     const [processing, setProcessing] = useState(false);
@@ -53,7 +61,7 @@ export function WizardPhotoField({ photo, onPhotoChange, desktop, rejectedBySave
         void select(file);
     }
     // UI-041: on desktop an empty tile takes a dropped file; UI-052: not inside a disabled fieldset (saving).
-    const dropTarget = desktop && photo === null && !processing;
+    const dropTarget = desktop && !filled && !processing;
     function drop(event: DragEvent<HTMLDivElement>) {
         event.preventDefault();
         void select(event.dataTransfer.files[0]);
@@ -65,7 +73,7 @@ export function WizardPhotoField({ photo, onPhotoChange, desktop, rejectedBySave
             <Icon aria-hidden="true" />{text}
         </Button>;
     let actions: ReactNode;
-    if (photo) actions = <>
+    if (filled) actions = <>
         {action(RefreshCw, 'Заменить', picker, 'h-11 w-full lg:h-10 lg:w-fit')}
         <Button type="button" variant="outline" className="h-11 w-full lg:h-10 lg:w-fit" onClick={() => { setRejected(false); onPhotoChange(null); }}>
             <Trash2 aria-hidden="true" />Удалить
@@ -85,7 +93,11 @@ export function WizardPhotoField({ photo, onPhotoChange, desktop, rejectedBySave
         <div className="flex items-start gap-4">
             <div data-slot="photo-tile" onDragOver={dropTarget ? event => event.preventDefault() : undefined} onDrop={dropTarget ? drop : undefined}
                 className={cn('relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-control) border border-input bg-card [fieldset:disabled_&]:pointer-events-none [fieldset:disabled_&]:opacity-50', rejected && 'border-destructive')}>
-                {photo ? <img src={photo.previewUrl} alt="" className="size-full object-cover" /> : <ImagePlus aria-hidden="true" className="size-6 text-icon" />}
+                {shownUrl !== null ? <img src={shownUrl} alt="" className="size-full object-cover" />
+                    : filled ? <div data-slot="photo-placeholder" className="flex size-full items-center justify-center bg-muted">
+                        <ImageIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+                    </div>
+                    : <ImagePlus aria-hidden="true" className="size-6 text-icon" />}
                 {processing && <div className="absolute inset-0 bg-overlay" />}
             </div>
             <div ref={actionsRef} className="flex min-w-0 flex-1 flex-col gap-2">

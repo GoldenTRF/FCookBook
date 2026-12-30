@@ -59,6 +59,16 @@ export function pluralizeFields(count: number): string {
     return pluralizeRu(count, { one: 'поле', few: 'поля', many: 'полей' });
 }
 
+/**
+ * The number of a row's quantity text, or null when invalid. An edited recipe's stored quantity (#197) counts while its
+ * text is unchanged, by the "> 0" rule only; otherwise the typed rule of `parseIngredientQuantity` applies.
+ */
+function rowQuantity(row: WizardIngredientRow): number | null {
+    const stored = row.storedQuantity;
+    if (stored !== undefined && row.quantity.trim() === stored.text) return stored.value > 0 ? stored.value : null;
+    return parseIngredientQuantity(row.quantity);
+}
+
 function fieldError(stage: WizardStage, field: WizardFieldId, message: string, summary: string): WizardFieldError {
     return { stage, field, message, summary };
 }
@@ -105,7 +115,7 @@ function checkRows(
             }
             seen.add(key);
         }
-        if (!row.isToTaste && row.quantity.trim() !== '' && parseIngredientQuantity(row.quantity) === null) {
+        if (!row.isToTaste && row.quantity.trim() !== '' && rowQuantity(row) === null) {
             errors.push(fieldError('ingredients', `ingredient:${row.id}:quantity`,
                 'Количество — число больше 0, до 5 символов', `${label} — количество: число больше 0, до 5 символов`));
         }
@@ -221,7 +231,7 @@ export function buildErrorSummary(errors: readonly WizardFieldError[]): WizardEr
 function toDraftIngredient(row: WizardIngredientRow, group: number | null): RecipeDraftIngredient {
     return {
         name: row.name.trim(),
-        quantity: row.isToTaste || row.quantity.trim() === '' ? null : parseIngredientQuantity(row.quantity),
+        quantity: row.isToTaste || row.quantity.trim() === '' ? null : rowQuantity(row),
         unit: row.isToTaste ? null : row.unit,
         note: row.note?.trim() ?? '',
         is_optional: row.isOptional,

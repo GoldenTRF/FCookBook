@@ -23,7 +23,7 @@ vi.mock('../src/services/recipes', async () => {
         RecipeGroupUnavailableError: fixtures.MockRecipeGroupUnavailableError, RecipeGroupNameTakenError: fixtures.MockRecipeGroupNameTakenError,
         recipeService: {
             listRecipes: vi.fn(), listRecipesByCreator: vi.fn(), getRecipe: vi.fn(), listCategories: vi.fn(), listGroups: vi.fn(),
-            createRecipe: vi.fn(), updateRecipe: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
+            updateFullRecipe: vi.fn(), listGroupSummaries: vi.fn(), deleteRecipe: vi.fn(), setRecipePublished: vi.fn(), setRecipeReaction: vi.fn(),
             listFavoriteEntries: vi.fn(), setRecipeFavorite: vi.fn(), removeUnavailableFavorite: vi.fn()
         }
     };
@@ -81,6 +81,7 @@ beforeEach(() => {
     service.listFavoriteEntries.mockResolvedValue(entries(favourites));
     service.listCategories.mockResolvedValue(categories);
     service.listGroups.mockResolvedValue([]);
+    service.listGroupSummaries.mockResolvedValue([]);
     service.listRecipes.mockResolvedValue([makeRecipe()]);
     service.listRecipesByCreator.mockResolvedValue([]);
     service.getRecipe.mockImplementation(async id => favourites.find(recipe => recipe.id === id) ?? null);
@@ -102,8 +103,9 @@ describe('routes and header (UI-001, UI-007..UI-010)', () => {
         const { unmount } = open('/favourites/recipe-pie');
         expect(await screen.findByRole('article', { name: 'Пирог' })).toBeTruthy();
         unmount();
-        open('/favourites/recipe-pie/edit');
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        // The edit wizard opens for the creator's own recipe (Борщ); someone else's Пирог gets the no-permission notice.
+        open('/favourites/recipe-borscht/edit');
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
     });
     it('UI-009 UI-010 shows «N рецептов» under the H1 with the header and section rhythm', async () => {
         open();
@@ -274,7 +276,7 @@ describe('recipe page opened from «Избранное» (UI-031, UI-032)', () =
         expect(back.getAttribute('href')).toBe('/favourites');
         await chooseRecipeAction(user, page, 'Изменить');
         expect(location()).toBe('/favourites/recipe-borscht/edit');
-        expect(await screen.findByRole('dialog', { name: 'Редактировать блюдо' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Редактирование рецепта' })).toBeTruthy();
     });
     it('UI-032 v2 UI-004 unliking on the recipe page shows the removed toast and the card is gone on return', async () => {
         service.setRecipeFavorite.mockResolvedValue(false);

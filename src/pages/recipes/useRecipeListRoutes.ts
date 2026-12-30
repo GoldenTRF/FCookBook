@@ -30,7 +30,7 @@ interface RecipeListRoutesOptions<T extends RecipeListItem> {
 }
 
 /**
- * The list, recipe page and edit form of one list (`<path>`, `<path>/:id`, `<path>/:id/edit`; All Recipes, My Recipes and a
+ * The list, recipe page and edit wizard of one list (`<path>`, `<path>/:id`, `<path>/:id/edit`; All Recipes, My Recipes and a
  * group page, issue #48 and #173): history-aware ways out, success notices, card focus on return and card publication
  * patches, the viewer's reaction changes (recipe-reactions UI-029..UI-033) and the list's toast stack (toasts.md). The component that uses it renders all three routes, so its state survives the navigation that follows a success.
  */
@@ -80,7 +80,7 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
     });
     const container = useRef<HTMLDivElement | null>(null);
     const heading = useRef<HTMLHeadingElement | null>(null);
-    // The card that opened the recipe page (its link) or the edit form (its ⋯), and whether that page was shown
+    // The card that opened the recipe page (its link) or the edit wizard (its ⋯), and whether that page was shown
     // (recipe-page UI-012, recipe-card-0-5-0 UI-027).
     const openedFrom = useRef<{ id: string; target: 'link' | 'actions' } | null>(null);
     const pageShown = useRef(false);
@@ -117,21 +117,7 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
             .find(element => element);
         (card ?? heading.current)?.focus();
     }, [grouped]);
-    // The edit dialog sizes itself to the list block (recipe-dialog.ts).
-    useEffect(() => {
-        const element = container.current;
-        if (!element) return;
-        const measure = () => {
-            const width = element.getBoundingClientRect().width;
-            if (width > 0) element.style.setProperty('--recipe-content-width', `${width}px`);
-        };
-        measure();
-        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-        observer?.observe(element);
-        window.addEventListener('resize', measure);
-        return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
-    }, []);
-    // The edit form opened from a card returns to the list, otherwise to the recipe page (recipe-card-0-5-0 UI-027).
+    // The edit wizard opened from a card returns to the list, otherwise to the recipe page (recipe-card-0-5-0 UI-027).
     const editorOrigin = isOpenedFrom(location.state, 'list') ? 'list' : 'page';
     const editorExit = (recipeId: string) => editorOrigin === 'list' ? list.path : `${list.path}/${recipeId}`;
     // Shared by the card and the recipe page, so a change on either one shows on the card (UI-032).
@@ -181,7 +167,7 @@ export function useRecipeListRoutes<T extends RecipeListItem>({ list, id, editor
         onBack: () => { leave('list', list.path); },
         onCloseEditor: () => { leave(editorOrigin, editorExit(recipeId)); },
         onPersisted: onListChanged,
-        onSaved: (notice?: ToastMessage) => succeed(notice ?? { message: 'Успешно сохранено', tone: 'success' }, editorOrigin, editorExit(recipeId)),
+        onSaved: (notice: ToastMessage) => succeed(notice, editorOrigin, editorExit(recipeId)),
         // The page stays where it is: only the notice, no navigation (recipe-context-menu-v2 UI-024).
         onPublished: (value: boolean) => { patchPublished(recipeId, value); publishedNotice(value); },
         // UI-035: the page stays; the list it returns to shows the change.

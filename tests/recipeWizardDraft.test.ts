@@ -3,7 +3,9 @@ import {
     WIZARD_DRAFT_VERSION, deleteWizardDraft, formatDraftTime, isWizardStateEmpty, loadWizardDraft, saveWizardDraft,
     wizardDraftKey
 } from '../src/lib/recipe-wizard-draft';
-import { createInitialWizardState } from '../src/lib/recipe-wizard-validation';
+import { recipeToWizardState } from '../src/lib/recipe-wizard-edit';
+import { createInitialWizardState, toFullRecipeDraft } from '../src/lib/recipe-wizard-validation';
+import { makeIngredient, makeRecipe } from './recipeFixtures';
 import type { WizardDraftStorage, WizardState } from '../src/types/recipe-wizard';
 
 class MemoryStorage implements WizardDraftStorage {
@@ -19,6 +21,7 @@ const throwing: WizardDraftStorage = {
 };
 
 const USER = 'user-1';
+const storage0 = () => new MemoryStorage();
 const NOW = new Date(2026, 11, 29, 14, 32, 10);
 
 function filledState(): WizardState {
@@ -77,7 +80,8 @@ describe('wizard draft storage (UI-062)', () => {
         ['an unknown stage', 'STAGE'],
         ['an invalid time', 'TIME'],
         ['servings out of range', 'SERVINGS'],
-        ['a time outside the list', 'COOKING'],
+        ['a time outside the stored range', 'COOKING'],
+        ['a fractional time', 'COOKING_FRACTION'],
         ['a row without an id', 'ROW']
     ])('treats %s as no draft and removes it', (_name, raw) => {
         const storage = new MemoryStorage();
@@ -89,7 +93,8 @@ describe('wizard draft storage (UI-062)', () => {
             STAGE: { ...valid, stage: 'photo' },
             TIME: { ...valid, savedAt: 'yesterday' },
             SERVINGS: { ...valid, state: { ...state, servings: 101 } },
-            COOKING: { ...valid, state: { ...state, cookingTime: 45 } },
+            COOKING: { ...valid, state: { ...state, cookingTime: 10081 } },
+            COOKING_FRACTION: { ...valid, state: { ...state, cookingTime: 45.5 } },
             ROW: { ...valid, state: { ...state, ingredients: { kind: 'ungrouped', rows: [{ name: 'Мука' }] } } }
         };
         storage.setItem(wizardDraftKey(USER), raw in variants ? JSON.stringify(variants[raw]) : raw);
@@ -101,6 +106,55 @@ describe('wizard draft storage (UI-062)', () => {
         expect(loadWizardDraft(USER, throwing)).toBeNull();
         expect(() => deleteWizardDraft(USER, throwing)).not.toThrow();
         expect(loadWizardDraft(USER, null)).toBeNull();
+    });
+});
+
+describe('edit drafts (#197)', () => {
+    const RECIPE = 'recipe-1';
+    const opened = () => recipeToWizardState(makeRecipe({
+        cooking_time_minutes: 45, image_thumb_path: 't', image_full_path: 'f',
+        ingredients: [makeIngredient({ name: 'Молоко', quantity: 1, unit: 'стакан' })]
+    }), { isCreator: true });
+    const edit = (baseline: WizardState) => ({ recipeId: RECIPE, baseline });
+    it('restores a stored long quantity so it still saves unchanged (#197)', () => {
+        const baseline = recipeToWizardState(makeRecipe({ ingredients: [makeIngredient({ name: 'Мука', quantity: 1234.56, unit: 'г' })] }),
+            { isCreator: true });
+        const storage = storage0();
+        saveWizardDraft(USER, { ...baseline, title: 'Пирог 2' }, 'main', NOW, storage, edit(baseline));
+        const restored = loadWizardDraft(USER, storage, RECIPE)?.state;
+        expect(restored).toEqual({ ...baseline, title: 'Пирог 2', hasPhoto: false });
+        expect(restored && toFullRecipeDraft(restored).ingredients[0].quantity).toBe(1234.56);
+    });
+    it('keeps an edit draft per user and recipe, apart from the create draft', () => {
+        const baseline = opened();
+        const storage = storage0();
+        saveWizardDraft(USER, filledState(), 'ingredients', NOW, storage);
+        saveWizardDraft(USER, { ...baseline, title: 'Пирог 2' }, 'steps', NOW, storage, edit(baseline));
+        expect(wizardDraftKey(USER, RECIPE)).not.toBe(wizardDraftKey(USER));
+        expect(wizardDraftKey(USER, RECIPE)).not.toBe(wizardDraftKey(USER, 'recipe-2'));
+        expect(wizardDraftKey(USER)).toBe(`fcookbook:recipe-wizard-draft:${USER}`);
+        expect(loadWizardDraft(USER, storage)?.stage).toBe('ingredients');
+        const restored = loadWizardDraft(USER, storage, RECIPE);
+        expect(restored?.stage).toBe('steps');
+        expect(restored?.state).toEqual({ ...baseline, title: 'Пирог 2', hasPhoto: false });
+        expect(loadWizardDraft(USER, storage, 'recipe-2')).toBeNull();
+        expect(loadWizardDraft('user-2', storage, RECIPE)).toBeNull();
+        deleteWizardDraft(USER, storage, RECIPE);
+        expect(loadWizardDraft(USER, storage, RECIPE)).toBeNull();
+        expect(loadWizardDraft(USER, storage)?.stage).toBe('ingredients');
+    });
+    it('removes the edit draft once the state equals the opened recipe again, the photo aside', () => {
+        const baseline = opened();
+        const storage = storage0();
+        saveWizardDraft(USER, { ...baseline, title: 'Пирог 2' }, 'main', NOW, storage, edit(baseline));
+        saveWizardDraft(USER, { ...opened(), hasPhoto: false }, 'main', NOW, storage, edit(baseline));
+        expect(storage.getItem(wizardDraftKey(USER, RECIPE))).toBeNull();
+    });
+    it('keeps an edit state that looks empty to a create draft', () => {
+        const baseline = opened();
+        const storage = storage0();
+        saveWizardDraft(USER, createInitialWizardState(), 'main', NOW, storage, edit(baseline));
+        expect(loadWizardDraft(USER, storage, RECIPE)?.state.title).toBe('');
     });
 });
 

@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, literal, selections } from './support.mjs';
+import { assertTestContainer, sql, session, waitForLock, uid, asUser, helpers, literal, saveV2 } from './support.mjs';
 
 const container = process.env.GROUPS_DIALOG_TEST_CONTAINER;
 const target = '20261228140000_recipe_groups_dialog.sql';
@@ -59,9 +59,8 @@ const groupNotFound = 'P0002:Recipe group not found';
 const ids = list => list === null ? 'NULL::uuid[]' : `ARRAY[${list.map(id => id === null ? 'NULL' : `'${id}'`).join(', ')}]::uuid[]`;
 const as = (user, body) => `${asUser(user)} ${body} RESET ROLE;`;
 const setGroups = (recipeId, groups) => `SELECT public.set_recipe_group_memberships(${recipeId ? `'${recipeId}'` : 'NULL'}, ${ids(groups)})`;
-const saveWithGroups = (recipeId, groups, title = 'Пирог') => `SELECT public.save_recipe(p_recipe_id => ${recipeId ? `'${recipeId}'` : 'NULL'},
-    p_title => ${literal(title)}, p_description => '', p_category_ids => ARRAY['salad']::text[],
-    p_ingredients => ${selections([{ name: 'Мука', quantity: 1, unit: 'шт' }])}, p_links => '[]'::jsonb, p_group_ids => ${ids(groups)})`;
+const saveWithGroups = (recipeId, groups, title = 'Пирог') => `SELECT ${saveV2({ id: recipeId ? `'${recipeId}'` : 'NULL',
+    title: literal(title), categories: "ARRAY['salad']::text[]", groups: ids(groups) })}`;
 const hide = (user, id) => as(user, `SELECT public.set_recipe_published('${id}', false);`);
 const publish = (user, id) => as(user, `SELECT public.set_recipe_published('${id}', true);`);
 // As the superuser: every membership, readable or not.
@@ -273,7 +272,7 @@ test('the limit counts recipes the owner can read: ghosts are not counted and a 
         ${check(`${size(G1A)} = 50`, 'the owner\'s own hidden recipe counts')}`);
 });
 
-test('parallel adds to one group serialize: never more than 50 recipes, on save_recipe and the RPC alike', async () => {
+test('parallel adds to one group serialize: never more than 50 recipes, on save_recipe_v2 and the RPC alike', async () => {
     const cleanup = `DELETE FROM public.recipe_group_memberships WHERE group_id = '${G1A}';
         DELETE FROM public.recipes WHERE title = 'Параллельный';`;
     sql(container, `BEGIN; ${fill(G1A, 49)} COMMIT;`);

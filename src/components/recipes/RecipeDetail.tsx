@@ -10,7 +10,7 @@ import type { ToastMessage } from '@/components/common/useToasts';
 import type { Recipe, RecipeGroup, RecipeReaction, RecipeReactionSummary } from '@/types/recipes';
 import { RecipeLinks, TagGroup } from './recipe-ui';
 import { CheckableRecipeMarkdown } from './CheckableRecipeMarkdown';
-import { RecipeEditor } from './RecipeEditor';
+import { RecipeEditHost } from './RecipeEditHost';
 import { recipeScopes } from './recipe-scope';
 import type { RecipeListPlace } from './recipe-scope';
 import { recipeEntryState } from './recipe-history';
@@ -31,17 +31,17 @@ import { RecipeActionMenu } from './RecipeActionMenu';
 
 interface RecipeDetailProps {
     id: string;
-    /** Shows the edit dialog over the page (<path>/:id/edit, recipe-page-v2 UI-019) once the recipe is loaded. */
+    /** Shows the edit wizard instead of the page (<path>/:id/edit, recipe-page-v2 UI-019) once the recipe is loaded. */
     editing: boolean;
     /** The back link and «К списку рецептов»: back to the same-scope list (recipe-page-v2 UI-017). */
     onBack: () => void;
-    /** Отмена, Escape or the no-permission close of the edit dialog: back to the recipe page (recipe-page-v2 UI-019). */
+    /** ×, «← К рецепту» or the no-permission close of the edit wizard: back to the recipe page (recipe-page-v2 UI-019). */
     onCloseEditor: () => void;
     onDeleted: () => void;
     /** A save was stored (also when the form was closed meanwhile). */
     onPersisted: () => void;
-    /** A save succeeded while the dialog was open; `notice` replaces the usual success text (photo not saved). */
-    onSaved: (notice?: ToastMessage) => void;
+    /** A save succeeded while the edit wizard was open; `notice` is its toast (create-recipe-wizard-edit UI-022). */
+    onSaved: (notice: ToastMessage) => void;
     /** A publication change succeeded while the page was shown; `published` is the stored status (recipe-context-menu-v2 UI-024). */
     onPublished: (published: boolean) => void;
     /** The shown reactions for the read summary and the way to change them; owned by the list, so the card shows changes too. */
@@ -100,7 +100,9 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
         onPersisted();
     }
     const stateProps = { headingRef: heading, headingId: titleId };
-    return <><article aria-labelledby={titleId} className={`mx-auto w-full max-w-[720px] xl:max-w-[1040px] ${recipe ? pagePaddingClass : ''}`}>
+    return <RecipeEditHost editing={editing} recipe={recipe ?? null} storedPhotoUrl={photo?.url ?? null} onClose={onCloseEditor}
+        onPersisted={persisted} onSaved={onSaved} returnFocus={actionsTrigger} fallbackFocus={heading}>
+    <article aria-labelledby={titleId} className={`mx-auto w-full max-w-[720px] xl:max-w-[1040px] ${recipe ? pagePaddingClass : ''}`}>
         <div id="about" className="flex flex-col">
             <BackLink to={list.path} label={list.title} onBack={onBack} />
             {publication.failure && <PublicationNotice>{publicationFailureText[publication.failure]}</PublicationNotice>}
@@ -130,8 +132,7 @@ export function RecipeDetail({ id, editing, onBack, onCloseEditor, onDeleted, on
         {recipe && <RecipeSections recipe={recipe} />}
     </article>
     {recipe && <><RecipeSectionBar links={displayableLinks(recipe.links).length > 0} /><ScrollTopButton /></>}
-    {editing && recipe && <RecipeEditor recipe={recipe} onClose={onCloseEditor} returnFocus={actionsTrigger} fallbackFocus={heading}
-        onPersisted={persisted} onSaved={(_id, notice) => onSaved(notice)} />}</>;
+    </RecipeEditHost>;
 }
 // Below 1280px the content ends above the fixed «Разделы рецепта» bar (56px and the safe area, UI-058); from 1280px it
 // ends 64px below the last content together with the `main` padding (UI-006).

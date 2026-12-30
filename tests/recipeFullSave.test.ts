@@ -64,6 +64,21 @@ describe('full recipe save (issue #187)', () => {
         await recipeService.createFullRecipe(draft(), undefined, { publish: true });
         expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe_v2', expect.objectContaining({ p_is_published: true, p_group_ids: null }));
     });
+    it.each([[false, false], [true, true], [null, null], [undefined, null]] as const)(
+        'update sends the publication change %s as p_is_published %s (#197)', async (publish, sent) => {
+            sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
+            await recipeService.updateFullRecipe(recipeId, draft({ group_ids: null }), undefined, { publish });
+            expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe_v2', expect.objectContaining({
+                p_recipe_id: recipeId, p_is_published: sent, p_group_ids: null
+            }));
+        });
+    it('update keeps a legacy unit and a cooking time outside the wizard list (#197)', async () => {
+        sdk.rpc.mockResolvedValueOnce({ data: recipeId, error: null }).mockResolvedValueOnce({ data: asDetail(makeRecipe()), error: null });
+        await recipeService.updateFullRecipe(recipeId, draft({ cooking_time_minutes: 45, ingredients: [ingredient('Молоко', { unit: 'стакан' })] }));
+        expect(sdk.rpc).toHaveBeenNthCalledWith(1, 'save_recipe_v2', expect.objectContaining({
+            p_cooking_time_minutes: 45, p_ingredients: [ingredient('Молоко', { unit: 'стакан' })]
+        }));
+    });
     it.each([
         ['a 50-character name, note and group name', draft({
             ingredient_groups: [{ name: at(50) }], ingredients: [ingredient(at(50), { note: at(50), group: 0 })]
