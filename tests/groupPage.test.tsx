@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { filterChips, filtersButton, queryFiltersButton, toggleFilters } from './listFiltersTestUtils';
 import userEvent from '@testing-library/user-event';
 import { useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +60,7 @@ const pageActions = () => main().getByRole('button', { name: 'Действия �
 const field = () => main().getByRole<HTMLInputElement>('textbox', { name: 'Название группы' });
 const saveButton = () => main().getByRole<HTMLButtonElement>('button', { name: 'Сохранить название' });
 const cancelButton = () => main().getByRole<HTMLButtonElement>('button', { name: 'Отменить переименование' });
-const categoryFilter = () => main().getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ });
+const categoryFilter = filtersButton;
 const describedText = (element: Element) => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
     .map(id => document.getElementById(id)?.textContent);
 
@@ -74,10 +75,7 @@ function open(entry: string | { pathname: string; state: unknown } = groupPagePa
     return { user, ...rendered };
 }
 async function chooseCategory(user: User, name: string) {
-    await user.click(categoryFilter());
-    await user.click(await screen.findByRole('option', { name }));
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    await toggleFilters(user, 'Тип блюда', name);
 }
 async function choosePageAction(user: User, item: 'Переименовать' | 'Удалить') {
     await user.click(pageActions());
@@ -106,6 +104,11 @@ beforeEach(() => {
 });
 
 describe('group page header (groups-page UI-039..UI-043, UI-058)', () => {
+    it('recipe-filters-panel UI-002 stacks the page blocks 16 px apart, 24 px from 1024 px', async () => {
+        open();
+        const section = (await title()).closest('section');
+        expect(classes(section)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-4', 'lg:gap-6']));
+    });
     it('UI-001 UI-039 renders the page in the shell with the back link «Группы» to /groups', async () => {
         open();
         await title();
@@ -156,8 +159,11 @@ describe('group page content and states (groups-page UI-051..UI-057, v2 UI-055)'
     it('UI-051 shows the «Тип блюда» filter without a «Группы» filter and narrows the group recipes', async () => {
         const { user } = open();
         await title();
-        expect(main().queryByRole('button', { name: /^Группы, выбрано/ })).toBeNull();
-        expect(classes(categoryFilter().parentElement)).toEqual(expect.arrayContaining(['w-full', 'sm:w-1/4']));
+        // recipe-filters-panel UI-001, UI-016: one «Фильтры» button; its panel has only «Тип блюда».
+        expect(categoryFilter().textContent).toBe('Фильтры');
+        await user.click(categoryFilter());
+        expect(within(screen.getByRole('dialog', { name: 'Фильтры' })).queryByRole('button', { name: /^Группы/ })).toBeNull();
+        await user.keyboard('{Escape}');
         await chooseCategory(user, 'Суп');
         expect(cardTitles()).toEqual(['Борщ']);
         expect(service.listGroupEntries).toHaveBeenCalledTimes(1);
@@ -172,7 +178,7 @@ describe('group page content and states (groups-page UI-051..UI-057, v2 UI-055)'
         open();
         await title();
         expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
-        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(filterChips('Тип блюда')).toHaveLength(0);
     });
     it('UI-052 shows the recipe cards in the «Мои рецепты» grid, linked inside the group', async () => {
         open();
@@ -205,7 +211,7 @@ describe('group page content and states (groups-page UI-051..UI-057, v2 UI-055)'
         expect(pageActions()).toBeTruthy();
         expect(main().getByRole('heading', { level: 2, name: 'В группе пока нет рецептов' })).toBeTruthy();
         expect(main().getByText('Откройте рецепт, нажмите ⋯ и выберите «Группы…», чтобы добавить его сюда.')).toBeTruthy();
-        expect(main().queryByRole('button', { name: /^Тип блюда/ })).toBeNull();
+        expect(queryFiltersButton()).toBeNull();
         const link = main().getByRole('link', { name: 'Перейти в Мои рецепты' });
         expect(link.querySelector('svg.lucide-arrow-right')).not.toBeNull();
         await user.click(link);
@@ -224,12 +230,12 @@ describe('group page content and states (groups-page UI-051..UI-057, v2 UI-055)'
         expect(block?.textContent).not.toContain('Дачное');
         expect(main().queryByText('В группе пока нет рецептов')).toBeNull();
         expect(main().getByText('2 рецепта')).toBeTruthy();
-        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
+        expect(filterChips('Тип блюда')).toHaveLength(1);
         const reset = main().getByRole('button', { name: 'Сбросить фильтры' });
         expect(block?.contains(reset)).toBe(true);
         await user.click(reset);
         expect(cardTitles()).toEqual(['Борщ', 'Пирог']);
-        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(filterChips('Тип блюда')).toHaveLength(0);
         expect(main().getByText('2 рецепта')).toBeTruthy();
     });
     it('UI-056 shows «Группа не найдена» without the back link and header, with a button to /groups', async () => {
@@ -574,6 +580,12 @@ describe('ghosts and other users\' recipes on the group page (group-ghost-card U
         await title();
         expect(main().getByText('2 рецепта')).toBeTruthy();
     });
+    it('recipe-filters-panel UI-018 «Показать N рецептов» counts only the readable recipes, like the header (UI-003, decision 2026-12-30)', async () => {
+        openWith([...availableGroupEntries([borscht]), ghost, ...availableGroupEntries([pie])]);
+        await title();
+        await userEvent.setup().click(filtersButton());
+        expect(within(screen.getByRole('dialog', { name: 'Фильтры' })).getByRole('button', { name: 'Показать 2 рецепта' })).toBeTruthy();
+    });
     it('UI-004 a group with only ghosts shows «0 рецептов», the toolbar and the ghosts, not the empty state', async () => {
         openWith([ghost]);
         await title();
@@ -587,10 +599,7 @@ describe('ghosts and other users\' recipes on the group page (group-ghost-card U
         await title();
         await chooseCategory(user, 'Выпечка');
         expect(cardTitles()).toEqual(['Блины на молоке']);
-        await user.click(categoryFilter());
-        await user.click(await screen.findByRole('option', { name: 'Выпечка' }));
-        await user.click(await screen.findByRole('option', { name: 'Салат' }));
-        await user.keyboard('{Escape}');
+        await toggleFilters(user, 'Тип блюда', 'Выпечка', 'Салат');
         // recipe-list-states UI-006 replaces the group page's own no-results text (v2 UI-055).
         expect(main().getByRole('heading', { level: 2, name: 'Ничего не найдено' })).toBeTruthy();
     });

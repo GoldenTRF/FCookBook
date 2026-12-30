@@ -1,4 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { filterChips, filtersButton, queryFiltersButton, toggleFilters } from './listFiltersTestUtils';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
@@ -53,7 +54,7 @@ const cardTitles = () => main().queryAllByRole('heading', { level: 2 }).filter(h
     .map(heading => heading.textContent);
 const heart = (name: string) => main().getByRole('button', { name: `Убрать из избранного: ${name}` });
 const count = () => main().queryByText(/^\d+ рецепт(а|ов)?$/)?.textContent ?? null;
-const categoryFilter = () => main().getByRole('button', { name: /^Тип блюда, выбрано: \d+$/ });
+const categoryFilter = filtersButton;
 const successToast = () => document.querySelector('[data-slot="success-toast"]')?.textContent ?? null;
 const errorToast = () => document.querySelector('[data-slot="error-toast"]')?.textContent ?? null;
 const iconOf = (element: Element | null | undefined) => classes(element?.querySelector('svg'))
@@ -65,10 +66,7 @@ function open(path = '/favourites') {
     return { user, ...rendered };
 }
 async function chooseCategory(user: User, name: string) {
-    await user.click(categoryFilter());
-    await user.click(await screen.findByRole('option', { name }));
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    await toggleFilters(user, 'Тип блюда', name);
 }
 async function listed() {
     await main().findByRole('link', { name: 'Борщ' });
@@ -134,8 +132,11 @@ describe('toolbar (UI-011..UI-013)', () => {
     it('UI-011 offers «Тип блюда» at the list widths and no «Группы» filter; a type narrows the favourites', async () => {
         const { user } = open();
         await listed();
-        expect(classes(categoryFilter().closest('.sm\\:w-1\\/4'))).toContain('w-full');
-        expect(main().queryByRole('button', { name: /^Группы/ })).toBeNull();
+        // recipe-filters-panel UI-001, UI-016: one «Фильтры» button; its panel has only «Тип блюда».
+        expect(categoryFilter().textContent).toBe('Фильтры');
+        await user.click(categoryFilter());
+        expect(within(screen.getByRole('dialog', { name: 'Фильтры' })).queryByRole('button', { name: /^Группы/ })).toBeNull();
+        await user.keyboard('{Escape}');
         await chooseCategory(user, 'Десерт');
         expect(cardTitles()).toEqual(['Пирог', 'Торт']);
     });
@@ -146,10 +147,10 @@ describe('toolbar (UI-011..UI-013)', () => {
         expect(localStorage.getItem('fcookbook:favourites-categories:member-1')).toBe(JSON.stringify(['first-course']));
         await user.click(screen.getByRole('link', { name: 'Все рецепты' }));
         await main().findByRole('heading', { level: 1, name: 'Все рецепты' });
-        await waitFor(() => expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0'));
+        await waitFor(() => expect(filterChips('Тип блюда')).toHaveLength(0));
         await user.click(screen.getByRole('link', { name: 'Избранное' }));
         await listed();
-        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 1');
+        expect(filterChips('Тип блюда')).toHaveLength(1);
         expect(cardTitles()).toEqual(['Борщ']);
     });
     it('UI-013 UI-034 shows the H1, a count skeleton, the toolbar and card skeletons while loading, and no card link', async () => {
@@ -322,7 +323,7 @@ describe('states (UI-033..UI-037)', () => {
         expect(iconOf(block)).toBe('lucide-heart');
         expect(classes(block?.querySelector('svg'))).toEqual(expect.arrayContaining(['size-6', 'text-icon']));
         expect(block?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        expect(main().queryByRole('button', { name: /^Тип блюда/ })).toBeNull();
+        expect(queryFiltersButton()).toBeNull();
         expect(count()).toBeNull();
         const link = main().getByRole('link', { name: 'Все рецепты' });
         expect(iconOf(link)).toBe('lucide-compass');
@@ -344,7 +345,7 @@ describe('states (UI-033..UI-037)', () => {
         expect(classes(reset)).toEqual(expect.arrayContaining(['h-11', 'md:h-10']));
         await user.click(reset);
         expect(cardTitles()).toEqual(['Борщ', 'Пирог', 'Торт']);
-        expect(categoryFilter().getAttribute('aria-label')).toBe('Тип блюда, выбрано: 0');
+        expect(filterChips('Тип блюда')).toHaveLength(0);
     });
     it('UI-037 shows the error block with the toolbar and no count; «Повторить» reads once more', async () => {
         service.listFavoriteEntries.mockRejectedValueOnce(new Error('offline'));
@@ -406,11 +407,7 @@ describe('unavailable favourites (favourites-ghost-card)', () => {
         await listed();
         await chooseCategory(user, 'Суп');
         expect(cardTitles()).toEqual(['Борщ']);
-        await user.click(categoryFilter());
-        await user.click(await screen.findByRole('option', { name: 'Суп' }));
-        await user.click(await screen.findByRole('option', { name: 'Завтраки' }));
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        await toggleFilters(user, 'Тип блюда', 'Суп', 'Завтраки');
         expect(cardTitles()).toEqual(['Блины']);
         await confirmRemoval(user);
         expect(await main().findByRole('heading', { level: 2, name: 'Ничего не найдено' })).toBeTruthy();

@@ -1,5 +1,5 @@
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
-import { CategoryFilterSelect, GroupFilterSelect } from '@/components/recipes/RecipePickers';
+import { RecipeListFilters } from '@/components/recipes/filters';
 import { useEffect, useState } from 'react';
 import { BookOpen, Plus } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router';
@@ -22,6 +22,7 @@ import type { MyRecipeListItem, RecipeListItem } from '@/types/recipes';
 import { useListFilter } from './useListFilter';
 import { useRecipeListRoutes } from './useRecipeListRoutes';
 import { countRecipesByGroup } from './groupRecipeCounts';
+import { categoryFilterSection, groupFilterSection } from './listFilterSections';
 
 // `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the edit form
 // (<path>/:id/edit) over the recipe page; the create dialog belongs to the app shell (CreateRecipeProvider). `scope`
@@ -85,19 +86,12 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     }, [created, location, navigate]);
     return <><div ref={container}>
         {id ? <RecipeDetail key={id} id={id} {...detailProps(id)} />
-        : <section className={showFilter ? 'space-y-8' : 'space-y-6'}>
+        : <section className="flex flex-col gap-4 lg:gap-6">
             <h1 ref={heading} tabIndex={-1} className="font-serif outline-none text-3xl font-semibold">{list.title}</h1>
-            {/* my-recipes-groups-filter UI-001, UI-002, issue #93 AC-3: each field full width and stacked below sm, a quarter
-                of the list block in one row from sm; Тип блюда first. */}
-            {showFilter && <div className="flex flex-col gap-4 sm:flex-row">
-                <div className="w-full sm:w-1/4">
-                    <CategoryFilterSelect categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />
-                </div>
-                {/* groups-page UI-060: as wide as «Тип блюда»; groups are managed on the «Группы» pages (UI-059). */}
-                {scope === 'mine' && <div className="w-full sm:w-1/4">
-                    <GroupFilterSelect groups={groupFilter.options} recipeCounts={groupRecipeCounts} selected={groupFilter.selected} onToggle={groupFilter.toggle} />
-                </div>}
-            </div>}
+            {/* recipe-filters-panel UI-001, UI-016: «Группы» then «Тип блюда» on «Мои рецепты», only «Тип блюда» on «Все рецепты». */}
+            {showFilter && <RecipeListFilters sections={scope === 'mine'
+                ? [groupFilterSection(groupFilter, groupRecipeCounts), categoryFilterSection(categoryFilter)] : [categoryFilterSection(categoryFilter)]}
+                resultCount={recipes.length} onReset={resetFilters} />}
             {/* recipe-list-states UI-001: loading and the read error first, then Empty, No results or the cards. */}
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} />
             : listed.length === 0 ? <EmptyRecipeList {...list.empty} />

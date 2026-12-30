@@ -13,7 +13,7 @@ import { formatRecipeCount } from '@/components/recipes/formatRecipeCount';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { recipeCardFirstControl } from '@/components/recipes/recipe-card-ids';
 import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
-import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolbar';
+import { RecipeListFilters } from '@/components/recipes/filters';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { RecipeListNoResults } from '@/components/recipes/RecipeListStates';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import { recipeService, RecipeGroupNameTakenError } from '@/services/recipes';
+import { categoryFilterSection } from '@/pages/recipes/listFilterSections';
 import { useListFilter } from '@/pages/recipes/useListFilter';
 import { useGhostRemoval } from '@/pages/recipes/useGhostRemoval';
 import { useRecipeListRoutes } from '@/pages/recipes/useRecipeListRoutes';
@@ -134,9 +135,11 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
     // A recipe of the group (owner decision 2026-12-27) opens only once the group is known; until then, and when the group
     // is missing or its read failed, the group's own state shows. The recipe page does not wait for the group recipes.
     const listShown = !id;
+    // recipe-filters-panel UI-003, UI-016: only «Тип блюда»; shown while the group loads and with entries (groups-page UI-051).
+    const filters = <RecipeListFilters sections={[categoryFilterSection(categoryFilter)]} resultCount={shownReadable.length} onReset={categoryFilter.clear} />;
     let content: ReactNode;
     if (group.loading || (listShown && group.value && recipesRead.loading)) {
-        content = <GroupSection><BackLink /><HeaderSkeleton /><CategoryFilterToolbar categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} /><RecipeCardGridSkeleton /></GroupSection>;
+        content = <GroupSection><BackLink /><HeaderSkeleton />{filters}<RecipeCardGridSkeleton /></GroupSection>;
     } else if (group.error || (listShown && recipesRead.error)) {
         content = <GroupSection><BackLink /><GroupLoadError heading="h1" title="Не удалось загрузить группу" onRetry={retry} /></GroupSection>;
     } else if (!group.value || name === undefined) content = <NotFound />;
@@ -163,7 +166,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
                 {/* UI-043: the count of the recipes listed below, so both follow each re-read together; ghosts never count (ghost UI-003). */}
                 <p className="text-sm text-muted-foreground">{formatRecipeCount(recipes.length)}</p>
             </header>
-            {entries.length > 0 && <CategoryFilterToolbar categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />}
+            {entries.length > 0 && filters}
             {body}
         </GroupSection>;
     }
@@ -177,7 +180,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
 }
 
 function GroupSection({ children }: { children: ReactNode }) {
-    return <section className="flex flex-col gap-6">{children}</section>;
+    return <section className="flex flex-col gap-4 lg:gap-6">{children}</section>;
 }
 
 // UI-039: 24px high from 1024px, a 44px target below.

@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { closeFilters, filterChips, filterOptionName, openFilterSection } from './listFiltersTestUtils';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
@@ -161,15 +162,12 @@ describe('group page (UI-034, UI-035)', () => {
 });
 
 describe('«Мои рецепты» (UI-036)', () => {
-    const groupFilter = () => screen.getByRole('button', { name: /^Группы, выбрано: \d+$/ });
     const filterOptions = async (user: User) => {
-        await user.click(groupFilter());
-        const listbox = await screen.findByRole('listbox', { name: 'Группы' });
-        const options = within(listbox).getAllByRole('option').map(option => ({
-            name: [...option.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(''), count: document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent
+        const dialog = await openFilterSection(user, 'Группы');
+        const options = within(dialog).getAllByRole('checkbox').map(option => ({
+            name: filterOptionName(option), count: document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent
         }));
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        await closeFilters(user);
         return options;
     };
     it('UI-036 a recipe removed from the selected filter group leaves the filtered list; the counts follow, without a re-read', async () => {
@@ -180,7 +178,7 @@ describe('«Мои рецепты» (UI-036)', () => {
         service.listRecipeGroupIds.mockResolvedValue([dacha.id]);
         open('/my-recipes'); const user = userEvent.setup();
         await main().findByRole('link', { name: 'Пирог' });
-        expect(groupFilter().getAttribute('aria-label')).toBe('Группы, выбрано: 1');
+        expect(filterChips('Группы')).toHaveLength(1);
         await saveGroups(user, screen.getByRole('button', { name: 'Действия: Пирог' }), ['Дачное 3/50', 'На праздник 1/50']);
         expect(main().queryByRole('link', { name: 'Пирог' })).toBeNull();
         expect(main().getByRole('link', { name: 'Суп' })).toBeTruthy();
@@ -202,5 +200,29 @@ describe('«Мои рецепты» (UI-036)', () => {
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Группы рецепта' })).toBeNull());
         await waitFor(() => expect(service.listGroups).toHaveBeenCalledTimes(2));
         await waitFor(async () => expect(await filterOptions(user)).toContainEqual({ name: 'Супы', count: '1 рецепт' }));
+    });
+    it('recipe-filters-panel UI-008 the selected group chip stays while the groups re-read after a new group is pending', async () => {
+        localStorage.setItem(listFilterKey('my-recipes-groups', 'member-1'), JSON.stringify([dacha.id]));
+        service.listRecipesByCreator.mockResolvedValue([makeMyRecipe({ group_ids: [dacha.id] })]);
+        service.listRecipeGroupIds.mockResolvedValue([dacha.id]);
+        service.createGroup.mockResolvedValue({ id: 'group-soups', name: 'Супы', recipe_count: 0, color: 7 });
+        open('/my-recipes'); const user = userEvent.setup();
+        await main().findByRole('link', { name: 'Пирог' });
+        expect(filterChips('Группы').map(chip => chip.getAttribute('aria-label') ?? chip.textContent)).toHaveLength(1);
+        let settle: (groups: { id: string; name: string }[]) => void = () => undefined;
+        service.listGroups.mockReturnValue(new Promise(resolve => { settle = resolve; }));
+        await user.click(screen.getByRole('button', { name: 'Действия: Пирог' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Группы…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Группы рецепта' });
+        await user.click(await within(dialog).findByRole('button', { name: 'Новая группа' }));
+        await user.type(await screen.findByRole('textbox', { name: 'Название группы' }), 'Супы{Enter}');
+        await within(dialog).findByRole('checkbox', { name: 'Супы 0/50' });
+        await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Группы рецепта' })).toBeNull());
+        await waitFor(() => expect(service.listGroups).toHaveBeenCalledTimes(2));
+        expect(main().getByRole('button', { name: 'Убрать фильтр «Дачное»', hidden: true })).toBeTruthy();
+        expect(main().getByRole('link', { name: 'Пирог' })).toBeTruthy();
+        settle([dacha, holiday, { id: 'group-soups', name: 'Супы' }].map(({ id, name }) => ({ id, name })));
+        expect(await main().findByRole('button', { name: 'Убрать фильтр «Дачное»', hidden: true })).toBeTruthy();
     });
 });
