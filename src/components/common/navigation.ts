@@ -20,13 +20,12 @@ export interface NavLinkItem { to: string; label: string; icon: LucideIcon }
 export const groupsLink: NavLinkItem = { to: '/groups', label: 'Группы', icon: Folder };
 /** favourites-page UI-002, UI-004, UI-005. */
 export const favouritesLink: NavLinkItem = { to: '/favourites', label: 'Избранное', icon: Heart };
+const myRecipesLink: NavLinkItem = { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen };
+const allRecipesLink: NavLinkItem = { to: '/recipes', label: 'Все рецепты', icon: Compass };
 // favourites-page UI-002, UI-005: the order of the primary group in the sidebar and the tablet sheet.
-export const recipeLinks: NavLinkItem[] = [
-    favouritesLink,
-    { to: '/my-recipes', label: 'Мои рецепты', icon: BookOpen },
-    groupsLink,
-    { to: '/recipes', label: 'Все рецепты', icon: Compass }
-];
+export const recipeLinks: NavLinkItem[] = [favouritesLink, myRecipesLink, groupsLink, allRecipesLink];
+/** #237: the phone bottom bar tabs left and right of the centre «Добавить рецепт» button. */
+export const bottomBarLinks = { start: [favouritesLink, myRecipesLink], end: [groupsLink, allRecipesLink] } as const;
 export const newsLink: NavLinkItem = { to: '/news', label: 'Новости', icon: Newspaper };
 export const adminLink: NavLinkItem = { to: '/admin', label: 'Администрирование', icon: ShieldCheck };
 export const adminAreaLinks: NavLinkItem[] = [

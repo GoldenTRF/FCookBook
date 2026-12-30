@@ -59,23 +59,21 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
             renderShell(path);
             expect(queryBottomBar()).toBeNull();
         });
-    // groups-page UI-006 with the owner decision of 2026-12-27 (issue #173): the bar also shows on /groups and on a group
-    // page, without a «Группы» tab and with none of its tabs current; a recipe opened inside a group has no bar.
-    it.each(['/groups', '/groups/abc'])('groups-page UI-006 shows the bar on %s with no current tab and reserves its clearance', path => {
+    // groups-page UI-006 (issue #173) with #237: the bar shows on /groups and on a group page with «Группы» current; a recipe
+    // opened inside a group has no bar.
+    it.each(['/groups', '/groups/abc'])('groups-page UI-006 #237 shows the bar on %s with «Группы» current and reserves its clearance', path => {
         renderShell(path);
-        expect(inBottomBar().queryAllByRole('link', { current: 'page' })).toEqual([]);
-        expect(inBottomBar().queryByRole('link', { name: 'Группы' })).toBeNull();
+        expect(inBottomBar().queryAllByRole('link', { current: 'page' }).map(link => link.getAttribute('aria-label'))).toEqual(['Группы']);
         expect(classes(screen.getByRole('main'))).toContain('pb-[calc(82px+env(safe-area-inset-bottom))]');
     });
     it.each(['/groups/abc/def', '/groups/abc/def/edit'])('groups-page UI-006 hides the bar on %s', path => {
         renderShell(path);
         expect(queryBottomBar()).toBeNull();
     });
-    // favourites-page UI-006: the unchanged bar shows on /favourites with no current tab, not on a recipe opened from it.
-    it('favourites-page UI-006 shows the unchanged bar on /favourites with no current tab and reserves its clearance', () => {
+    // favourites-page UI-006 with #237: the bar shows on /favourites with «Избранное» current, not on a recipe opened from it.
+    it('favourites-page UI-006 #237 shows the bar on /favourites with «Избранное» current and reserves its clearance', () => {
         renderShell('/favourites');
-        expect(inBottomBar().queryAllByRole('link', { current: 'page' })).toEqual([]);
-        expect(inBottomBar().queryByRole('link', { name: 'Избранное' })).toBeNull();
+        expect(inBottomBar().queryAllByRole('link', { current: 'page' }).map(link => link.getAttribute('aria-label'))).toEqual(['Избранное']);
         expect(classes(screen.getByRole('main'))).toContain('pb-[calc(82px+env(safe-area-inset-bottom))]');
     });
     it.each(['/favourites/abc', '/favourites/abc/edit'])('favourites-page UI-006 hides the bar on %s', path => {
@@ -90,21 +88,23 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
         expect(classes(bar).some(name => /^border/.test(name))).toBe(false);
         expect(classes(bar.firstElementChild)).toEqual(expect.arrayContaining(['flex', 'h-14', 'items-center', 'gap-3', 'p-1']));
     });
-    it('UI-006 UI-016 orders «Все рецепты», the centre button and «Мои рецепты» with equal-width tabs, and tabs them in order', async () => {
+    // #237 supersedes the order of UI-006: «Избранное», «Мои рецепты», the centre button, «Группы», «Все рецепты».
+    it('UI-016 #237 orders «Избранное», «Мои рецепты», the centre button, «Группы» and «Все рецепты» with equal-width tabs, and tabs them in order', async () => {
         const user = userEvent.setup();
         renderShell('/recipes');
         const controls = [...bottomBar().querySelectorAll('a, button')];
-        const expected = [inBottomBar().getByRole('link', { name: 'Все рецепты' }), inBottomBar().getByRole('button', { name: 'Добавить рецепт' }),
-            inBottomBar().getByRole('link', { name: 'Мои рецепты' })];
+        const link = (name: string) => inBottomBar().getByRole('link', { name });
+        const add = inBottomBar().getByRole('button', { name: 'Добавить рецепт' });
+        const expected = [link('Избранное'), link('Мои рецепты'), add, link('Группы'), link('Все рецепты')];
         expect(controls).toEqual(expected);
-        for (const tab of [expected[0], expected[2]]) expect(classes(tab)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
+        for (const tab of expected.filter(control => control !== add)) expect(classes(tab)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1']));
         expected[0].focus();
-        await user.tab();
-        expect(document.activeElement).toBe(expected[1]);
-        await user.tab();
-        expect(document.activeElement).toBe(expected[2]);
+        for (const next of expected.slice(1)) {
+            await user.tab();
+            expect(document.activeElement).toBe(next);
+        }
     });
-    it.each([['Все рецепты', '/recipes', 'compass'], ['Мои рецепты', '/my-recipes', 'book-open']])(
+    it.each([['Избранное', '/favourites', 'heart'], ['Мои рецепты', '/my-recipes', 'book-open'], ['Группы', '/groups', 'folder'], ['Все рецепты', '/recipes', 'compass']])(
         'UI-007 UI-008 UI-012 UI-020 makes «%s» an icon-only 48px link to %s with an inner focus ring', (name, href, icon) => {
             renderShell('/news');
             const tab = inBottomBar().getByRole('link', { name });
@@ -124,8 +124,9 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
         expect(classes(tab)).toContain('text-sidebar-foreground');
         expect(classes(tab).some(name => name.startsWith('bg-') || name.startsWith('hover:') || name.startsWith('active:'))).toBe(false);
     });
-    it.each([['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои рецепты'], ['/news', null], ['/account', null]])(
-        'UI-010 UI-011 marks the active tab on %s', (path, expected) => {
+    it.each([['/recipes', 'Все рецепты'], ['/my-recipes', 'Мои рецепты'], ['/news', null], ['/account', null], ['/groups', 'Группы'],
+        ['/groups/abc', 'Группы'], ['/favourites', 'Избранное']])(
+        'UI-010 UI-011 #237 marks the active tab on %s', (path, expected) => {
             renderShell(path);
             const current = inBottomBar().queryAllByRole('link', { current: 'page' });
             expect(current.map(link => link.getAttribute('aria-label'))).toEqual(expected ? [expected] : []);
