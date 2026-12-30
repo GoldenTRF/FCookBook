@@ -9,7 +9,7 @@ import { FavouriteGhostCard } from '@/components/recipes/FavouriteGhostCard';
 import { RecipeCard } from '@/components/recipes/RecipeCard';
 import { recipeCardFavouriteId, recipeCardFirstControl } from '@/components/recipes/recipe-card-ids';
 import { RecipeCardGrid, RecipeCardGridSkeleton } from '@/components/recipes/RecipeCardGrid';
-import { CategoryFilterToolbar } from '@/components/recipes/CategoryFilterToolbar';
+import { RecipeListFilters } from '@/components/recipes/filters';
 import { RecipeDetail } from '@/components/recipes/RecipeDetail';
 import { RecipeListNoResults, recipeStateButtonClass } from '@/components/recipes/RecipeListStates';
 import { recipeAccessKey, useRecipeRead } from '@/components/recipes/recipe-state';
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import { recipeService } from '@/services/recipes';
+import { categoryFilterSection } from '@/pages/recipes/listFilterSections';
 import { useListFilter } from '@/pages/recipes/useListFilter';
 import { useGhostRemoval } from '@/pages/recipes/useGhostRemoval';
 import { useRecipeListRoutes } from '@/pages/recipes/useRecipeListRoutes';
@@ -125,8 +126,8 @@ function FavouritesView({ editor }: { editor: boolean }) {
                 </h1>
                 {description}
             </header>
-            {/* UI-011, UI-013: the «Все рецепты» toolbar of today, without it only in the empty state. */}
-            {toolbar && <CategoryFilterToolbar categories={categoryFilter.options} selected={categoryFilter.selected} onToggle={categoryFilter.toggle} />}
+            {/* UI-011, UI-013, recipe-filters-panel UI-003: the filters in every state but Empty. */}
+            {toolbar && <RecipeListFilters sections={[categoryFilterSection(categoryFilter)]} resultCount={shown.length} onReset={categoryFilter.clear} />}
             {body}
         </section>;
     }
