@@ -100,7 +100,7 @@ interface EditWizardProps {
 
 // The wizard over the whole screen, outside the hidden shell; the recipe it opened is read once on mount.
 function EditWizard({ ref, recipe, storedPhotoUrl, onClose, onNavigate, onPersisted, onSaved }: EditWizardProps) {
-    useFullScreenView();
+    const slot = useFullScreenView();
     const { profile, session } = useAuth();
     const userId = session?.user.id ?? '';
     const [opened] = useState(() => {
@@ -127,6 +127,6 @@ function EditWizard({ ref, recipe, storedPhotoUrl, onClose, onNavigate, onPersis
         }
         return undefined;
     };
-    return createPortal(<RecipeWizard ref={ref} userId={userId} onClose={onClose} onOpenMyRecipes={onClose} onNavigate={onNavigate}
-        onSave={save} edit={{ ...opened, storedPhotoUrl }} />, document.body);
+    return slot ? createPortal(<RecipeWizard ref={ref} userId={userId} onClose={onClose} onOpenMyRecipes={onClose} onNavigate={onNavigate}
+        onSave={save} edit={{ ...opened, storedPhotoUrl }} />, slot) : null;
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useCreateRecipe } from '@/hooks/useCreateRecipe';
 import { useViewport } from '@/hooks/useViewport';
@@ -12,9 +12,13 @@ import { showsBottomBar } from './navigation';
 
 export function AppShell({ admin = false }: { admin?: boolean }) {
     // A full-screen view of a page (the edit wizard, create-recipe-wizard-edit UI-001) hides the whole shell while it is shown.
+    // The view renders into a slot next to the shell, inside the app root (see useFullScreenView).
     const [fullScreen, setFullScreen] = useState(false);
-    return <FullScreenViewContext value={setFullScreen}>
+    const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+    const view = useMemo(() => ({ setShown: setFullScreen, slot }), [slot]);
+    return <FullScreenViewContext value={view}>
         <CreateRecipeProvider><ShellFrame admin={admin} hidden={fullScreen} /></CreateRecipeProvider>
+        <div ref={setSlot} className="contents" />
     </FullScreenViewContext>;
 }
 

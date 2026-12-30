@@ -229,4 +229,15 @@ describe('App shell while the edit wizard is shown (UI-001)', () => {
         expect(document.getElementById('main-content')?.closest('[hidden]')).not.toBeNull();
         expect(screen.getAllByRole('main')).toHaveLength(1);
     });
+
+    // Owner browser test: portaled after the app root (#root keeps min-height: 100svh), the wizard began one screen down.
+    it('renders the wizard inside the app root, next to the hidden shell, not after it', async () => {
+        const { container } = renderWithAuth(<Routes><Route element={<AppShell />}>
+            <Route path="/my-recipes/:id/edit" element={<RecipesPage scope="mine" editor />} />
+        </Route></Routes>, memberAuth(), editPath);
+        await titleField();
+        const column = document.querySelector('[data-slot="wizard-column"]');
+        expect(container.contains(column)).toBe(true);
+        expect(column?.closest('[hidden]')).toBeNull();
+    });
 });
