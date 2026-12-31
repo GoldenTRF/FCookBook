@@ -15,7 +15,7 @@ Cross-cutting replacements that apply to every spec written before them:
 - **Colour tokens and field borders.** [ADR 0020](../decisions/0020-redesign-color-tokens-and-field-borders.md) (issue #128): the 0.5.0 tokens replace the colour values of older specs. Field borders are on `--input`, and the colour parts of create-dish-v2-v2 UI-031…036 are replaced.
 - **Dish types.** Issue #78 ([requirements.md](../requirements.md), Recipes): «Категории» reads «Тип блюда» everywhere, with the `Utensils` icon.
 
-Updated 2026-12-30.
+Updated 2026-12-31.
 
 ## Navigation and app shell
 
@@ -44,7 +44,8 @@ Updated 2026-12-30.
 | [recipe-action-menu](recipe-action-menu.md) | #203 | Partly superseded | UI-011 label weight; UI-018 Acceptance for an administrator on another user's card → [recipe-action-menu-v2](recipe-action-menu-v2.md) UI-025, UI-026. One ⋯ menu for the card, the list row and the recipe page; UI-022 (list row) applies with the «Список» view, #204. Reading of UI-008, UI-009 (architect, 2026-12-28): «no highlight» means no hover or pressed highlight, as in recipe-card-0-5-0 UI-025; a disabled item reached with the arrows (UI-014) keeps the `--accent` keyboard highlight as its focus indicator. UI-009 (all), its resolved-question row «Группы… in #203» and the first «Not covered» bullet → [recipe-groups-dialog](recipe-groups-dialog.md) UI-001…003 (#155). |
 | [recipe-action-menu-v2](recipe-action-menu-v2.md) | #203 | In force | |
 | [my-recipes-groups-filter](my-recipes-groups-filter.md) | #91 | Partly superseded | <ul><li>UI-011 (create route) → [requirements.md](../requirements.md), «Create a recipe from any page»</li><li>UI-011 empty-result clause and empty block, the «Empty result» resolved-question row; UI-012 «including when the list is empty»; UI-001 «or empty block» → [recipe-list-states](recipe-list-states.md) UI-001, UI-003…UI-005, UI-008, UI-009</li><li>UI-001…UI-006, UI-008, UI-014, UI-015 (all); UI-016 «keeps its current layout and spacing» → [recipe-filters-panel](recipe-filters-panel.md) (#225)</li><li>UI-007 obsolete: the recipe form was removed in #197</li></ul> |
-| [recipe-filters-panel](recipe-filters-panel.md) | #225 | In force | Architect decision 2026-12-30, not in the frozen file: on the group page N in UI-018 «Показать N рецептов» excludes ghost cards, like the header ([group-ghost-card](group-ghost-card.md) UI-003); on «Избранное» ghosts count, as in [favourites-ghost-card](favourites-ghost-card.md). |
+| [recipe-filters-difficulty-time](recipe-filters-difficulty-time.md) | #229 | In force | Architect-written delta without Figma frames (owner decision 2026-12-31); inherits recipe-filters-panel. Architect reading 2026-12-31: UI-005 «counts their selections at once» means the fixed sections never load themselves; the panel rule (recipe-filters-panel UI-005) still hides the badge while another section's options are pending. |
+| [recipe-filters-panel](recipe-filters-panel.md) | #225 | Partly superseded | UI-016 section-list clause, UI-023 icon/title clause and UI-026 options-order sentence extended by [recipe-filters-difficulty-time](recipe-filters-difficulty-time.md) UI-001…004 (#229). Architect decision 2026-12-30, not in the frozen file: on the group page N in UI-018 «Показать N рецептов» excludes ghost cards, like the header ([group-ghost-card](group-ghost-card.md) UI-003); on «Избранное» ghosts count, as in [favourites-ghost-card](favourites-ghost-card.md). |
 | [recipe-list-states](recipe-list-states.md) | #206 | In force | |
 
 ## Recipe groups

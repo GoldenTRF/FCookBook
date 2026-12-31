@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { closeFilters, filterChips, filterOption, filtersButton, filtersDialog, findFiltersButton, filterOptionCount, filterOptionDescription, filterOptionName, openFilterSection, queryFiltersButton, tickFilters, toggleFilters } from './listFiltersTestUtils';
+import { closeFilters, filterChipLabels, filterChips, filterSectionHeaders, filterOption, filtersButton, filtersDialog, findFiltersButton, filterOptionCount, filterOptionDescription, filterOptionName, openFilterSection, queryFiltersButton, tickFilters, toggleFilters } from './listFiltersTestUtils';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
@@ -309,7 +309,8 @@ describe('My Recipes groups filter (issue #91)', () => {
         await user.click(await findTrigger());
         const dialog = filtersDialog();
         const headers = within(dialog).getAllByRole('button', { expanded: true }).concat(within(dialog).getAllByRole('button', { expanded: false }));
-        expect(headers.map(header => header.textContent)).toEqual(['Группы', 'Тип блюда']);
+        // recipe-filters-difficulty-time UI-001 supersedes the UI-016 section list.
+        expect(headers.map(header => header.textContent)).toEqual(['Группы', 'Тип блюда', 'Сложность', 'Время приготовления']);
         // Issue #89 GC-04: the counts cover the whole listing.
         expect((await filterOption('Любимые')).getAttribute('aria-describedby')).toBeTruthy();
         expect(document.getElementById((await filterOption('Любимые')).getAttribute('aria-describedby') ?? '')?.textContent).toBe('2 рецепта');
@@ -983,5 +984,112 @@ describe('No results and Empty states on All Recipes and My Recipes (issue #206)
         expect(iconOf(add)).toBe('lucide-plus');
         await user.click(add);
         expect(await wizardHeading()).toBeTruthy();
+    });
+});
+
+// Spec: docs/ui-specs/recipe-filters-difficulty-time.md (frozen, issue #229) on «Все рецепты» and «Мои рецепты».
+describe('Difficulty and cooking time filters on All Recipes and My Recipes (issue #229)', () => {
+    const [salad, baking] = [categories[2], categories[6]];
+    const quick = makeRecipe({ id: 'quick', title: 'Салат', categories: [salad], difficulty: 'easy', cooking_time_minutes: 15 });
+    const omelette = makeRecipe({ id: 'omelette', title: 'Омлет', categories: [baking], difficulty: 'easy', cooking_time_minutes: 16 });
+    const borscht = makeRecipe({ id: 'borscht', title: 'Борщ', categories: [salad], difficulty: 'hard', cooking_time_minutes: 120 });
+    const aspic = makeRecipe({ id: 'aspic', title: 'Холодец', categories: [salad], difficulty: 'medium', cooking_time_minutes: 121 });
+    const porridge = makeRecipe({ id: 'porridge', title: 'Каша', categories: [salad], difficulty: 'medium', cooking_time_minutes: null });
+    const all = [quick, omelette, borscht, aspic, porridge];
+    const titles = () => main().queryAllByRole('heading', { level: 2, hidden: true }).map(heading => heading.textContent);
+    const store = (filter: ListFilterName, ids: string[]) => localStorage.setItem(listFilterKey(filter, creatorId), JSON.stringify(ids));
+    const stored = (filter: ListFilterName): unknown => JSON.parse(localStorage.getItem(listFilterKey(filter, creatorId)) ?? 'null');
+    const labels = (dialog: HTMLElement) => within(dialog).getAllByRole('checkbox').map(filterOptionName);
+    beforeEach(() => {
+        service.listRecipes.mockResolvedValue(all);
+        service.listRecipesByCreator.mockResolvedValue(all.map(recipe => makeMyRecipe({ ...recipe, created_by: creatorId, group_ids: [] })));
+    });
+
+    it('UI-001 UI-002 «Мои рецепты» lists «Группы», «Тип блюда», «Сложность», «Время приготовления», only the first expanded', async () => {
+        open('/my-recipes'); const user = userEvent.setup();
+        await user.click(await findFiltersButton());
+        expect(filterSectionHeaders()).toEqual([
+            { title: 'Группы', expanded: 'true', icon: 'lucide-folder' }, { title: 'Тип блюда', expanded: 'false', icon: 'lucide-utensils' },
+            { title: 'Сложность', expanded: 'false', icon: 'lucide-flame' }, { title: 'Время приготовления', expanded: 'false', icon: 'lucide-clock' }]);
+    });
+    it('UI-001 «Все рецепты» lists «Тип блюда», «Сложность», «Время приготовления»', async () => {
+        open('/recipes'); const user = userEvent.setup();
+        await user.click(await findFiltersButton());
+        expect(filterSectionHeaders().map(({ title, expanded }) => `${title}:${expanded}`)).toEqual(['Тип блюда:true', 'Сложность:false', 'Время приготовления:false']);
+    });
+    it('UI-003 UI-006 filters by difficulty, two levels match either (OR)', async () => {
+        open('/recipes'); const user = userEvent.setup();
+        await findFiltersButton();
+        const dialog = await tickFilters(user, 'Сложность', 'Легко');
+        expect(labels(dialog).slice(-3)).toEqual(['Легко', 'Средне', 'Сложно']);
+        expect(titles()).toEqual(['Салат', 'Омлет']);
+        await tickFilters(user, 'Сложность', 'Сложно');
+        expect(titles()).toEqual(['Салат', 'Омлет', 'Борщ']);
+    });
+    it('UI-004 time ranges include their upper bound and hide recipes without a time', async () => {
+        open('/recipes'); const user = userEvent.setup();
+        await findFiltersButton();
+        const dialog = await tickFilters(user, 'Время приготовления', 'До 15 мин');
+        expect(labels(dialog).slice(-5)).toEqual(['До 15 мин', '15–30 мин', '30–60 мин', '1–2 ч', 'Больше 2 ч']);
+        expect(titles()).toEqual(['Салат']);
+        await tickFilters(user, 'Время приготовления', 'До 15 мин', '15–30 мин');
+        expect(titles()).toEqual(['Омлет']);
+        await tickFilters(user, 'Время приготовления', '15–30 мин', '1–2 ч');
+        expect(titles()).toEqual(['Борщ']);
+        await tickFilters(user, 'Время приготовления', '1–2 ч', 'Больше 2 ч');
+        expect(titles()).toEqual(['Холодец']);
+        await tickFilters(user, 'Время приготовления', '30–60 мин');
+        expect(titles()).toEqual(['Холодец']);
+    });
+    it('UI-005 UI-006 UI-007 combines sections (AND) with chips in section and option order, badge, «Показать N» and both resets', async () => {
+        open('/recipes'); const user = userEvent.setup();
+        await findFiltersButton();
+        await tickFilters(user, 'Тип блюда', 'Салат');
+        await tickFilters(user, 'Сложность', 'Сложно', 'Средне');
+        expect(titles()).toEqual(['Борщ', 'Холодец', 'Каша']);
+        const dialog = await tickFilters(user, 'Время приготовления', 'Больше 2 ч');
+        expect(titles()).toEqual(['Холодец']);
+        expect(within(dialog).getByRole('button', { name: 'Показать 1 рецепт' })).toBeTruthy();
+        await closeFilters(user);
+        expect(filtersButton().getAttribute('aria-label')).toBe('Фильтры, выбрано: 4');
+        expect(filterChipLabels()).toEqual(['Салат', 'Средне', 'Сложно', 'Больше 2 ч']);
+        expect(filterChips('Сложность')).toHaveLength(2);
+        expect(filterChips('Время приготовления')).toHaveLength(1);
+        await user.click(main().getByRole('button', { name: 'Убрать фильтр «Больше 2 ч»' }));
+        expect(titles()).toEqual(['Борщ', 'Холодец', 'Каша']);
+        await user.click(main().getByRole('button', { name: 'Сбросить' }));
+        expect(titles()).toEqual(['Салат', 'Омлет', 'Борщ', 'Холодец', 'Каша']);
+        expect(filterChipLabels()).toEqual([]);
+        await toggleFilters(user, 'Сложность', 'Сложно');
+        await toggleFilters(user, 'Время приготовления', 'До 15 мин');
+        expect(titles()).toEqual(['Ничего не найдено']);
+        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        expect(titles()).toEqual(['Салат', 'Омлет', 'Борщ', 'Холодец', 'Каша']);
+        expect(filtersButton().getAttribute('aria-label')).toBeNull();
+    });
+    it('UI-008 stores each page\'s selection per profile, restores it on return and drops unknown ids', async () => {
+        const user = userEvent.setup();
+        const first = open('/recipes');
+        await findFiltersButton();
+        await toggleFilters(user, 'Сложность', 'Легко');
+        await toggleFilters(user, 'Время приготовления', 'До 15 мин');
+        expect(stored('all-recipes-difficulty')).toEqual(['easy']);
+        first.unmount();
+        const mineView = open('/my-recipes');
+        await findFiltersButton();
+        expect(titles()).toEqual(['Салат', 'Омлет', 'Борщ', 'Холодец', 'Каша']);
+        mineView.unmount();
+        open('/recipes');
+        await findFiltersButton();
+        expect(titles()).toEqual(['Салат']);
+        expect(filterChipLabels()).toEqual(['Легко', 'До 15 мин']);
+    });
+    it('UI-008 drops a stored id that is not a fixed option', async () => {
+        store('my-recipes-difficulty', ['bogus', 'hard']);
+        store('my-recipes-time', ['bogus']);
+        open('/my-recipes');
+        await findFiltersButton();
+        expect(titles()).toEqual(['Борщ']);
+        expect(filtersButton().getAttribute('aria-label')).toBe('Фильтры, выбрано: 1');
     });
 });

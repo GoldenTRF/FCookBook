@@ -23,6 +23,7 @@ import { useListFilter } from './useListFilter';
 import { useRecipeListRoutes } from './useRecipeListRoutes';
 import { countRecipesByGroup } from './groupRecipeCounts';
 import { categoryFilterSection, groupFilterSection } from './listFilterSections';
+import { useCardFactFilters } from './useCardFactFilters';
 
 // `<path>/:id` shows the recipe page instead of the list (docs/ui-specs/recipe-page.md). `editor` opens the edit form
 // (<path>/:id/edit) over the recipe page; the create dialog belongs to the app shell (CreateRecipeProvider). `scope`
@@ -49,6 +50,8 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // Categories filter both scopes, each page with its own stored selection; groups filter My Recipes only (issue #93).
     const categoryFilter = useListFilter(recipeService.listCategories, scope === 'mine' ? 'my-recipes-categories' : 'all-recipes-categories', creatorId);
     const groupFilter = useListFilter(recipeService.listGroups, 'my-recipes-groups', creatorId, scope === 'mine');
+    // Issue #229: «Сложность» and «Время приготовления», stored per page too.
+    const factFilters = useCardFactFilters(scope === 'mine' ? 'my-recipes' : 'all-recipes', creatorId);
     // The list waits for the first category and group reads too, so a stored filter never flashes unfiltered results; a
     // retry of either keeps the list as it is (my-recipes-groups-filter UI-009, UI-012; issue #93 AC-4).
     const loading = data.loading || !categoryFilter.options.settled || (scope === 'mine' && !groupFilter.options.settled);
@@ -61,7 +64,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
         }
     });
     // Within one filter OR, between the filters AND (issue #93 AC-2).
-    const byCategory = filterBySelectedIds<RecipeListItem>(listed, categoryFilter.selectedIds, recipe => recipe.categories.map(({ id }) => id));
+    const byCategory = filterBySelectedIds<RecipeListItem>(factFilters.apply<RecipeListItem>(listed), categoryFilter.selectedIds, recipe => recipe.categories.map(({ id }) => id));
     const recipes = isMyRecipeList(byCategory) ? filterBySelectedIds(byCategory, groupFilter.selectedIds, recipe => recipe.group_ids) : byCategory;
     // Issue #89 GC-04: the group options count the whole listing, regardless of either filter, and follow each re-read.
     const groupRecipeCounts = countRecipesByGroup(isMyRecipeList(listed) ? listed : []);
@@ -70,6 +73,7 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
     // UI-004: «Сбросить фильтры» empties every filter of this page and nothing else.
     const resetFilters = () => {
         categoryFilter.clear();
+        factFilters.clear();
         if (scope === 'mine') groupFilter.clear();
     };
     // A create from the shell's dialog arrives here in that dialog's navigation transition (create-recipe-navigation.ts).
@@ -88,9 +92,9 @@ function RecipeList({ editor, scope }: { editor: boolean; scope: RecipeScope }) 
         {id ? <RecipeDetail key={id} id={id} {...detailProps(id)} />
         : <section className="flex flex-col gap-4 lg:gap-6">
             <h1 ref={heading} tabIndex={-1} className="font-serif outline-none text-3xl font-semibold">{list.title}</h1>
-            {/* recipe-filters-panel UI-001, UI-016: «Группы» then «Тип блюда» on «Мои рецепты», only «Тип блюда» on «Все рецепты». */}
-            {showFilter && <RecipeListFilters sections={scope === 'mine'
-                ? [groupFilterSection(groupFilter, groupRecipeCounts), categoryFilterSection(categoryFilter)] : [categoryFilterSection(categoryFilter)]}
+            {/* recipe-filters-difficulty-time UI-001: «Группы» on «Мои рецепты» only, then «Тип блюда», «Сложность», «Время приготовления». */}
+            {showFilter && <RecipeListFilters sections={[...scope === 'mine' ? [groupFilterSection(groupFilter, groupRecipeCounts)] : [],
+                categoryFilterSection(categoryFilter), ...factFilters.sections]}
                 resultCount={recipes.length} onReset={resetFilters} />}
             {/* recipe-list-states UI-001: loading and the read error first, then Empty, No results or the cards. */}
             {loading ? <p role="status">Загрузка рецептов…</p> : data.error ? <ReadError retry={data.retry} />
