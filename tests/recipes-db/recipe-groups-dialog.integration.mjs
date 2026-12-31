@@ -210,6 +210,8 @@ test('set_recipe_group_memberships puts own and published recipes into the calle
             'the creator sees only their own group\'s membership'))}`);
 });
 
+// Since #199 (20261231100000_admin_hidden_recipe_groups) an administrator adds other users' hidden recipes too; that
+// suite covers it, so the administrator is refused only a missing recipe here.
 test('set_recipe_group_memberships refuses hidden, missing and malformed input alike and unapproved callers', () => {
     isolated(`
         ${as(1, `
@@ -223,7 +225,7 @@ test('set_recipe_group_memberships refuses hidden, missing and malformed input a
             ${expectError(setGroups(R1PUB, [G1A, G1A]), invalidGroups)}
             ${expectError(setGroups(R1PUB, [null]), invalidGroups)}
             ${expectError(`SELECT public.set_recipe_group_memberships('${R1PUB}', ARRAY[ARRAY['${G1A}']]::uuid[])`, invalidGroups)}`)}
-        ${as(3, expectError(setGroups(R2HID, [G3A]), recipeNotFound))}
+        ${as(3, expectError(setGroups(MISSING, [G3A]), recipeNotFound))}
         ${unapproved.map(user => as(user, expectError(setGroups(R1PUB, [G1A]), groupDenied))).join('\n')}
         ${check(`${groupsOf(R1PUB)} = ARRAY[]::text[] AND ${groupsOf(R2HID)} = ARRAY[]::text[]`, 'nothing changed')}
         ${anonymous} ${expectState(setGroups(R1PUB, [G1A]), '42501')}`);
