@@ -57,5 +57,5 @@ Database tests: the role matrix of ADR 0023 plus hide → ghost for non-readers 
 - Deleting a recipe no longer removes every trace at once: the snapshot and the thumbnail copy live as long as a ghost does.
 - Hiding and deleting gain a step for the client (copy the thumbnail). An older client during a release skips it; ghosts then have no photo.
 - «Избранное» costs one extra request (the ghosts), run in parallel with the existing read.
-- A save that changes the content and hides the recipe in one `save_recipe` call snapshots the new content. The current client never does this (it hides only through `set_recipe_published`), and only an editor can do it on their own recipe through the API.
+- A save that changes the content and hides the recipe in one call snapshots the published content: since 2026-12-31 (0.5.0 release check) `save_recipe_v2` sets `is_published = false` before it writes the new content, so the snapshot trigger reads the recipe as it was published. Before that fix it snapshotted the new content, which the 0.5.0 edit wizard (it hides in the same call as the edits) would have exposed to likers and group owners. The wizard hide does not yet copy the thumbnail (#249).
 - Thumbnail copies whose snapshot is deleted without a client to remove the file are technical debt TD-18.

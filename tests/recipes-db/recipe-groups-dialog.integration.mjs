@@ -324,6 +324,27 @@ test('hiding a recipe in another user\'s group snapshots it; only that group\'s 
         ${anonymous} ${expectState(`SELECT ${ghosts(G1A)}`, '42501')}`);
 });
 
+test('hiding and editing in one save_recipe_v2 call leaves a group ghost with the published card', () => {
+    isolated(`
+        ${member(G1A, R2PUB)}
+        ${as(2, `SELECT ${saveV2({ id: `'${R2PUB}'`, title: literal('Каша 2'), published: 'false' })};`)}
+        ${check(`${snapshotValue(R2PUB, 'source_thumb_path')} = '${R2PUB}/u2/thumb.webp'`, 'the snapshot keeps the photo source')}
+        ${as(1, check(`${ghostOf(G1A, R2PUB)} - 'created_at' - 'added_at' = jsonb_build_object('id', '${R2PUB}',
+            'title', 'Каша', 'cooking_time_minutes', 20, 'servings', 2, 'difficulty', 'easy', 'ingredient_count', 1,
+            'categories', jsonb_build_array(jsonb_build_object('id', 'salad', 'name', 'Салат')),
+            'creator_name', 'test_2', 'image_thumb_path', NULL::text, 'is_unavailable', true)`,
+            'the group ghost shows the published card, not the edits'))}`);
+});
+
+test('a save_recipe_v2 hide-and-edit refused by a full own group rolls the early hide back: published, old title, no snapshot', () => {
+    isolated(`
+        ${member(G1A, R2PUB)} ${fill(G2A, 50)}
+        ${as(2, expectError(`SELECT ${saveV2({ id: `'${R2PUB}'`, title: literal('Каша 2'), groups: ids([G2A]), published: 'false' })}`, full))}
+        ${check(`(SELECT is_published AND title = 'Каша' FROM public.recipes WHERE id = '${R2PUB}')`,
+            'the refused save leaves the recipe published with its old title')}
+        ${check(`${snapshots(R2PUB)} = 0`, 'the refused save writes no snapshot')}`);
+});
+
 test('a recipe only in its creator\'s groups gets no snapshot; republishing deletes the snapshot and restores the card', () => {
     isolated(`
         ${member(G2A, R2PUB)}
