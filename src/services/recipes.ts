@@ -787,7 +787,8 @@ async function listRecipeGroupIds(recipeId: string): Promise<string[]> {
 
 /**
  * Replaces, atomically, the recipe's memberships in the current user's groups with `groupIds` (issue #155): the caller's
- * own recipe or a published one of any creator; an empty list removes it from all of them; a repeated id is sent once;
+ * own recipe or a published one of any creator, and for an approved administrator also another user's hidden one
+ * (issue #199); an empty list removes it from all of them; a repeated id is sent once;
  * other users' groups are untouched. Errors: RecipeGroupFullError (FC001: a selected group without the recipe holds 50
  * readable recipes; nothing changed), RecipeUnavailableError (P0002: the recipe is gone or hidden from the caller),
  * RecipeGroupUnavailableError (a selected group is unknown, foreign or was deleted; a malformed id fails without a

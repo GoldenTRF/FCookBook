@@ -51,9 +51,6 @@ export function RecipeActionMenu({ variant, label, recipe, role, triggerRef, tri
     const [deleting, setDeleting] = useState(false);
     const [picking, setPicking] = useState(false);
     const [grouping, setGrouping] = useState(false);
-    // recipe-groups-dialog UI-001: the own recipe in any state and another user's published one; presentation only (UI-037).
-    // TODO(#199): an administrator on another user's unpublished recipe stays disabled until issue #199.
-    const groupsDisabled = role === 'administrator' && !recipe.is_published;
     const manager = role !== 'viewer';
     const hint = role !== 'viewer' && !recipe.is_published ? hiddenHint[role] : undefined;
     return <>
@@ -62,7 +59,9 @@ export function RecipeActionMenu({ variant, label, recipe, role, triggerRef, tri
             {/* UI-008: disabled for every role until issue #154; the behaviour is ready in recipe-share.ts. */}
             <ActionMenuItem icon={Link} disabled description={hint}>Поделиться</ActionMenuItem>
             {manager && <ActionMenuItem icon={Pencil} onSelect={onEdit}>Изменить</ActionMenuItem>}
-            <ActionMenuItem icon={Folder} disabled={groupsDisabled} onSelect={() => setGrouping(true)}>Группы…</ActionMenuItem>
+            {/* recipe-groups-dialog UI-001: enabled for every role, an administrator on another user's hidden recipe included
+                (owner decision 2026-12-27, #199); presentation only (UI-037). */}
+            <ActionMenuItem icon={Folder} onSelect={() => setGrouping(true)}>Группы…</ActionMenuItem>
             {manager && <>
                 {/* Publishing needs the edit right (ADR 0016 decision 3); the item names the opposite of the current status. */}
                 <ActionMenuItem icon={recipe.is_published ? EyeOff : Eye} disabled={publishing} onSelect={onPublication}>

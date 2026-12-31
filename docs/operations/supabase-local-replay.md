@@ -349,3 +349,14 @@ docker stop fcookbook-recipes-test-drop-save
 ```
 
 Expect 5 passing checks: no `save_recipe` overload remains; `save_recipe_v2` keeps its `authenticated`-only grant and its helpers stay internal; an approved member saves through it; a `ч\л` unit stored by the old function after `20261229120000` becomes `ч. л.`; other legacy units are mapped again while `мл`, unknown units, wizard units and `NULL` stay (the migration applied twice). `tests/recipes-db/run-all.mjs` runs it after the wizard units suite.
+
+Migration `20261231100000_admin_hidden_recipe_groups` (issue #199, owner decisions 2026-12-27 and 2026-12-31) lets an approved administrator put into and remove from their own groups any recipe they can read, other users' hidden recipes included (`set_recipe_group_memberships` now checks `can_read_recipe`; signature, errors and grants unchanged). The new `AFTER INSERT` trigger `recipe_group_memberships_snapshot_hidden_recipe` writes the snapshot of a hidden recipe that enters a group of a user other than its creator, without a photo source, so the recipe becomes a normal group ghost when the administrator loses the role. Compatible with the previous frontend: it only refuses fewer calls. Isolated check:
+
+```sh
+docker run --detach --rm --name fcookbook-recipes-test-admin-hidden --label fcookbook.recipe-tests=true --network none --env POSTGRES_DB=recipes_test --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+docker exec fcookbook-recipes-test-admin-hidden pg_isready -U postgres -d recipes_test
+node tests/recipes-db/run-admin-hidden-recipe-groups.mjs --container fcookbook-recipes-test-admin-hidden
+docker stop fcookbook-recipes-test-admin-hidden
+```
+
+Expect 11 passing checks: the setter keeps its grants and the trigger function is internal; adding and removing for member, administrator, pending, rejected, blocked member, blocked administrator and anonymous callers on own, other users' published and hidden recipes; a readable hidden recipe counting toward the 50 and no longer after the role loss; the snapshot written on such an add (none for own or published recipes, an existing one kept); after demotion or blocking the recipe a ghost, removable, the snapshot dropped with the last reference; republishing, hiding again and the author's deletion; no other object changed. `tests/recipes-db/run-all.mjs` runs it after the drop-save suite.

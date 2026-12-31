@@ -125,11 +125,10 @@ describe('menu content by role and state (UI-001..UI-006, UI-008, UI-009, UI-016
             const user = userEvent.setup();
             const menu = await openMenuAt(user, place, roleCase.published, as(roleCase.profile[0], roleCase.profile[1]));
             expect(menuContent(menu)).toEqual(roleCase.expected);
-            // UI-008: «Поделиться» disabled for every role (#154). recipe-groups-dialog UI-001: «Группы…» disabled only for an
-            // administrator on another user's unpublished recipe (#199).
+            // UI-008: «Поделиться» disabled for every role (#154). recipe-groups-dialog UI-001: «Группы…» enabled for every role
+            // that sees it, including an administrator on another user's unpublished recipe (owner decision 2026-12-27, #199).
             expect(within(menu).getByRole('menuitem', { name: 'Поделиться' }).getAttribute('aria-disabled')).toBe('true');
-            const groupsDisabled = roleCase.name === 'an administrator on another user\'s hidden recipe';
-            expect(within(menu).getByRole('menuitem', { name: 'Группы…' }).getAttribute('aria-disabled')).toBe(groupsDisabled ? 'true' : null);
+            expect(within(menu).getByRole('menuitem', { name: 'Группы…' }).getAttribute('aria-disabled')).toBeNull();
         });
     it.each(['card on «Все рецепты»', 'recipe page'] as const)('UI-004 UI-005 the %s puts the separator directly before «Удалить» and uses the listed icons', async place => {
         const user = userEvent.setup();
@@ -147,9 +146,9 @@ describe('menu content by role and state (UI-001..UI-006, UI-008, UI-009, UI-016
     });
 });
 
-describe('disabled items (UI-008; recipe-groups-dialog UI-001)', () => {
-    it.each([['Поделиться', true, 'member-2', 'member'], ['Группы…', false, 'admin-1', 'admin']] as const)(
-        'UI-008 recipe-groups-dialog UI-001 clicking «%s» on a card leaves the menu open with the half-opacity disabled look', async (name, published, id, role) => {
+describe('disabled items (UI-008)', () => {
+    it.each([['Поделиться', true, 'member-2', 'member']] as const)(
+        'UI-008 clicking «%s» on a card leaves the menu open with the half-opacity disabled look', async (name, published, id, role) => {
         const user = userEvent.setup();
         const menu = await openMenuAt(user, 'card on «Все рецепты»', published, as(id, role));
         const item = within(menu).getByRole('menuitem', { name });
@@ -407,7 +406,9 @@ describe('«Группы…» opens the «Группы рецепта» dialog (
         ['another user on a published recipe', true, 'member-2', 'member'],
         ['the creator on a hidden recipe', false, 'member-1', 'member'],
         ['an administrator who is the creator on a hidden recipe', false, 'member-1', 'admin'],
-        ['an administrator on another user\'s published recipe', true, 'admin-1', 'admin']
+        ['an administrator on another user\'s published recipe', true, 'admin-1', 'admin'],
+        // Owner decision 2026-12-27 (#199): the administrator adds another user's hidden recipe to own groups.
+        ['an administrator on another user\'s hidden recipe', false, 'admin-1', 'admin']
     ] as const)('UI-001 UI-002 is enabled for %s and opens the dialog for that recipe', async (_name, published, id, role) => {
         const user = userEvent.setup();
         const menu = await openMenuAt(user, 'card on «Все рецепты»', published, as(id, role));
@@ -419,14 +420,13 @@ describe('«Группы…» opens the «Группы рецепта» dialog (
         expect(await within(dialog).findByRole('checkbox', { name: 'Дачное 1/50' })).toBeTruthy();
         expect(service.listRecipeGroupIds).toHaveBeenCalledExactlyOnceWith(recipeId);
     });
-    it('UI-001 an administrator on another user\'s hidden recipe gets a disabled item that opens nothing', async () => {
+    it('UI-001 an administrator on another user\'s hidden recipe opens the dialog from the recipe page (#199)', async () => {
         const user = userEvent.setup();
         const menu = await openMenuAt(user, 'recipe page', false, as('admin-1', 'admin'));
-        const item = within(menu).getByRole('menuitem', { name: 'Группы…' });
-        expect(item.getAttribute('aria-disabled')).toBe('true');
-        await user.click(item);
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(service.listGroupSummaries).not.toHaveBeenCalled();
+        await user.click(within(menu).getByRole('menuitem', { name: 'Группы…' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Группы рецепта' });
+        expect(await within(dialog).findByRole('checkbox', { name: 'Дачное 1/50' })).toBeTruthy();
+        expect(service.listRecipeGroupIds).toHaveBeenCalledExactlyOnceWith(recipeId);
     });
     it.each(['{Enter}', ' '])('UI-002 the keyboard (%s) opens it from the recipe page', async key => {
         const user = userEvent.setup();
