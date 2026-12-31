@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { filterChips, filtersButton, queryFiltersButton, toggleFilters } from './listFiltersTestUtils';
+import { filterChipLabels, filterChips, filterSectionHeaders, filtersButton, queryFiltersButton, tickFilters, toggleFilters } from './listFiltersTestUtils';
 import userEvent from '@testing-library/user-event';
 import { useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -653,5 +653,52 @@ describe('ghosts and other users\' recipes on the group page (group-ghost-card U
         await confirmRemoval(user);
         expect(await main().findByRole('heading', { level: 2, name: 'В группе пока нет рецептов' })).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(main().getByRole('heading', { level: 1, name: 'Дачное' })));
+    });
+});
+
+// Spec: docs/ui-specs/recipe-filters-difficulty-time.md (frozen, issue #229) on the group page.
+describe('group page difficulty and cooking time filters (issue #229)', () => {
+    const quickPie = makeRecipe({ id: 'recipe-pie', title: 'Пирог', categories: [dessert], difficulty: 'easy', cooking_time_minutes: 15 });
+    const longBorscht = makeRecipe({ id: 'recipe-borscht', title: 'Борщ', categories: [soup], difficulty: 'hard', cooking_time_minutes: 120 });
+    const pancakes = makeGroupGhost({ difficulty: 'easy', cooking_time_minutes: 30 });
+    const aspic = makeGroupGhost({ id: 'recipe-aspic', title: 'Холодец', difficulty: 'hard', cooking_time_minutes: null });
+    const titles = () => main().queryAllByRole('heading', { level: 2, hidden: true }).map(heading => heading.textContent);
+    beforeEach(() => service.listGroupEntries.mockResolvedValue([...availableGroupEntries([longBorscht, quickPie]), pancakes, aspic]));
+
+    it('UI-001 lists «Тип блюда», «Сложность», «Время приготовления», only the first expanded', async () => {
+        const { user } = open();
+        await title();
+        await user.click(filtersButton());
+        expect(filterSectionHeaders().map(({ title: name, expanded }) => `${name}:${expanded}`)).toEqual(['Тип блюда:true', 'Сложность:false', 'Время приготовления:false']);
+    });
+    it('UI-006 UI-007 matches ghosts by snapshot facts, counts only readable recipes and the no-results reset clears every section', async () => {
+        const { user } = open();
+        await title();
+        let dialog = await tickFilters(user, 'Сложность', 'Легко');
+        expect(titles()).toEqual(['Пирог', 'Блины на молоке']);
+        expect(within(dialog).getByRole('button', { name: 'Показать 1 рецепт' })).toBeTruthy();
+        dialog = await tickFilters(user, 'Время приготовления', '15–30 мин');
+        expect(titles()).toEqual(['Блины на молоке']);
+        expect(within(dialog).getByRole('button', { name: 'Показать 0 рецептов' })).toBeTruthy();
+        await tickFilters(user, 'Сложность', 'Сложно');
+        await toggleFilters(user, 'Время приготовления', 'До 15 мин');
+        expect(titles()).toEqual(['Пирог', 'Блины на молоке']);
+        expect(filterChipLabels()).toEqual(['Легко', 'Сложно', 'До 15 мин', '15–30 мин']);
+        await chooseCategory(user, 'Суп');
+        expect(titles()).toEqual(['Ничего не найдено']);
+        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        expect(titles()).toEqual(['Борщ', 'Пирог', 'Блины на молоке', 'Холодец']);
+        expect(filtersButton().getAttribute('aria-label')).toBeNull();
+    });
+    it('UI-008 keeps the selection only while the page is open', async () => {
+        const first = open();
+        await title();
+        await toggleFilters(first.user, 'Сложность', 'Сложно');
+        expect(titles()).toEqual(['Борщ', 'Холодец']);
+        expect(Object.keys(localStorage).filter(key => /difficulty|time/.test(key))).toEqual([]);
+        first.unmount();
+        open();
+        await title();
+        expect(titles()).toEqual(['Борщ', 'Пирог', 'Блины на молоке', 'Холодец']);
     });
 });

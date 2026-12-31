@@ -24,6 +24,7 @@ import { filterBySelectedIds } from '@/lib/recipe-list-filter-rules';
 import { recipeService, RecipeGroupNameTakenError } from '@/services/recipes';
 import { categoryFilterSection } from '@/pages/recipes/listFilterSections';
 import { useListFilter } from '@/pages/recipes/useListFilter';
+import { useCardFactFilters } from '@/pages/recipes/useCardFactFilters';
 import { useGhostRemoval } from '@/pages/recipes/useGhostRemoval';
 import { useRecipeListRoutes } from '@/pages/recipes/useRecipeListRoutes';
 import type { AvailableGroupRecipe, GroupRecipeEntry } from '@/types/recipes';
@@ -58,6 +59,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
     const readable = useMemo(() => recipesRead.value?.filter((entry): entry is AvailableGroupRecipe => !entry.is_unavailable), [recipesRead.value]);
     // Owner decision 2 (2026-12-27): the selection is not stored, each visit starts unfiltered.
     const categoryFilter = useListFilter(recipeService.listCategories, null, profile?.id ?? '');
+    const factFilters = useCardFactFilters(null, profile?.id ?? '');
     // A successful rename replaces the read name until the group is read again.
     const [renamed, setRenamed] = useState<{ source: typeof group.value; name: string } | null>(null);
     const name = group.value && renamed?.source === group.value ? renamed.name : group.value?.name;
@@ -113,8 +115,8 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
         const recipe = readableById.get(entry.id);
         return recipe ? [recipe] : [];
     });
-    // Ghost UI-005: a ghost matches by the dish types of its snapshot.
-    const shown = filterBySelectedIds(entries, categoryFilter.selectedIds, entry => entry.categories.map(({ id: categoryId }) => categoryId));
+    // Ghost UI-005, recipe-filters-difficulty-time UI-006: a ghost matches by the dish types, difficulty and time of its snapshot.
+    const shown = filterBySelectedIds(factFilters.apply(entries), categoryFilter.selectedIds, entry => entry.categories.map(({ id: categoryId }) => categoryId));
     const shownReadable = shown.filter((entry): entry is AvailableGroupRecipe => !entry.is_unavailable);
 
     // Ghost UI-013: after a ghost's removal, the first control of the card that followed it, else of the one before it, else
@@ -135,8 +137,11 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
     // A recipe of the group (owner decision 2026-12-27) opens only once the group is known; until then, and when the group
     // is missing or its read failed, the group's own state shows. The recipe page does not wait for the group recipes.
     const listShown = !id;
-    // recipe-filters-panel UI-003, UI-016: only «Тип блюда»; shown while the group loads and with entries (groups-page UI-051).
-    const filters = <RecipeListFilters sections={[categoryFilterSection(categoryFilter)]} resultCount={shownReadable.length} onReset={categoryFilter.clear} />;
+    // recipe-filters-panel UI-003, recipe-filters-difficulty-time UI-001: «Тип блюда», «Сложность», «Время приготовления»; shown
+    // while the group loads and with entries (groups-page UI-051).
+    const resetFilters = () => { categoryFilter.clear(); factFilters.clear(); };
+    const filters = <RecipeListFilters sections={[categoryFilterSection(categoryFilter), ...factFilters.sections]} resultCount={shownReadable.length}
+        onReset={resetFilters} />;
     let content: ReactNode;
     if (group.loading || (listShown && group.value && recipesRead.loading)) {
         content = <GroupSection><BackLink /><HeaderSkeleton />{filters}<RecipeCardGridSkeleton /></GroupSection>;
@@ -149,7 +154,7 @@ function GroupView({ groupId, editor }: { groupId: string; editor: boolean }) {
         // Ghost UI-004: the empty state only without cards and ghosts.
         if (entries.length === 0) body = <EmptyGroup />;
         // recipe-list-states UI-006: the shared No results block.
-        else if (shown.length === 0) body = <RecipeListNoResults onReset={categoryFilter.clear} />;
+        else if (shown.length === 0) body = <RecipeListNoResults onReset={resetFilters} />;
         else {
             // Favourites ghost UI-009: a ghost is taller by its button; the cards of a row keep their own height.
             body = <RecipeCardGrid className="items-start">
