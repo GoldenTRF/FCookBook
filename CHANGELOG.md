@@ -1,5 +1,76 @@
 # Changelog
 
+## [0.5.0](https://github.com/GoldenTRF/FCookBook/compare/v0.4.1...v0.5.0) (2026-12-31)
+
+
+### Features
+
+* **auth:** login, registration and account status in the 0.5.0 design ([#181](https://github.com/GoldenTRF/FCookBook/issues/181)) ([#184](https://github.com/GoldenTRF/FCookBook/issues/184)) ([013ca42](https://github.com/GoldenTRF/FCookBook/commit/013ca42f31b5281c78069390c865d24a3a340d50))
+* **db,ui:** default servings and difficulty, show «--:--» for missing time ([#146](https://github.com/GoldenTRF/FCookBook/issues/146)) ([#149](https://github.com/GoldenTRF/FCookBook/issues/149)) ([5039f98](https://github.com/GoldenTRF/FCookBook/commit/5039f9823df25eb86205864b4fa8230ba3762e99))
+* **db:** add 0.5.0 recipe schema objects and text limits ([#130](https://github.com/GoldenTRF/FCookBook/issues/130)) ([#137](https://github.com/GoldenTRF/FCookBook/issues/137)) ([072ece5](https://github.com/GoldenTRF/FCookBook/commit/072ece5b3ed84a40d89fe7094ce15238b0e33569))
+* **favourites:** ghost cards for hidden or deleted liked recipes ([#202](https://github.com/GoldenTRF/FCookBook/issues/202)) ([#209](https://github.com/GoldenTRF/FCookBook/issues/209)) ([d272bc1](https://github.com/GoldenTRF/FCookBook/commit/d272bc1a164ec00125c914536fa6d8d23ade00db))
+* **groups:** «Группы» page, group page and stored group colours ([#173](https://github.com/GoldenTRF/FCookBook/issues/173)) ([#200](https://github.com/GoldenTRF/FCookBook/issues/200)) ([0a177ac](https://github.com/GoldenTRF/FCookBook/commit/0a177ace09ba4b2e0d481913a1d2613eb9352167))
+* **groups:** administrators add other users' hidden recipes to their own groups ([#199](https://github.com/GoldenTRF/FCookBook/issues/199)) ([#246](https://github.com/GoldenTRF/FCookBook/issues/246)) ([491d8f3](https://github.com/GoldenTRF/FCookBook/commit/491d8f389cdb1194631e207d80c835d5d07d1bed))
+* **groups:** recipe groups dialog, others' recipes, limits and ghosts ([#155](https://github.com/GoldenTRF/FCookBook/issues/155), [#164](https://github.com/GoldenTRF/FCookBook/issues/164), [#165](https://github.com/GoldenTRF/FCookBook/issues/165)) ([#220](https://github.com/GoldenTRF/FCookBook/issues/220)) ([0b8b1be](https://github.com/GoldenTRF/FCookBook/commit/0b8b1be4c8b44ea45d27569d274a2fc050a347f3))
+* **navigation:** phone bottom bar with Избранное, my recipes, groups and all recipes ([#237](https://github.com/GoldenTRF/FCookBook/issues/237)) ([#239](https://github.com/GoldenTRF/FCookBook/issues/239)) ([048a289](https://github.com/GoldenTRF/FCookBook/commit/048a28905d88aefac730473055da5b4596b2d344))
+* **recipes:** «Избранное» — private recipe likes ([#158](https://github.com/GoldenTRF/FCookBook/issues/158)) ([#208](https://github.com/GoldenTRF/FCookBook/issues/208)) ([1a6ca23](https://github.com/GoldenTRF/FCookBook/commit/1a6ca2365433638a81a8ef4334d0c256eb093063))
+* **recipes:** create recipes in the wizard and migrate legacy units ([#195](https://github.com/GoldenTRF/FCookBook/issues/195)) ([#233](https://github.com/GoldenTRF/FCookBook/issues/233)) ([1487238](https://github.com/GoldenTRF/FCookBook/commit/148723858f6e990a292ea327dea00bb58ffd7c14))
+* **recipes:** create-recipe wizard ingredient groups and the ⋯ menu ([#191](https://github.com/GoldenTRF/FCookBook/issues/191)) ([#232](https://github.com/GoldenTRF/FCookBook/issues/232)) ([0070f97](https://github.com/GoldenTRF/FCookBook/commit/0070f9720b5c00d24787dcb5ecbb08d8dfa70590))
+* **recipes:** create-recipe wizard shell and stage «Основное» ([#189](https://github.com/GoldenTRF/FCookBook/issues/189)) ([#223](https://github.com/GoldenTRF/FCookBook/issues/223)) ([7e50239](https://github.com/GoldenTRF/FCookBook/commit/7e502394293bd045c98d7ce4dd2f3fd5446d05ef))
+* **recipes:** create-recipe wizard stages «Состав», «Шаги» and «Готово» with local draft ([#190](https://github.com/GoldenTRF/FCookBook/issues/190), [#193](https://github.com/GoldenTRF/FCookBook/issues/193), [#194](https://github.com/GoldenTRF/FCookBook/issues/194)) ([#224](https://github.com/GoldenTRF/FCookBook/issues/224)) ([60f4c90](https://github.com/GoldenTRF/FCookBook/commit/60f4c9087e683dade0646a42f2eae5e47e180bc6))
+* **recipes:** difficulty and cooking time filters in the filters panel ([#229](https://github.com/GoldenTRF/FCookBook/issues/229)) ([#244](https://github.com/GoldenTRF/FCookBook/issues/244)) ([e94ec03](https://github.com/GoldenTRF/FCookBook/commit/e94ec0368b4e3325c09a2d1645d1232f65817ceb))
+* **recipes:** edit recipes in the wizard and remove the old recipe form ([#197](https://github.com/GoldenTRF/FCookBook/issues/197)) ([#236](https://github.com/GoldenTRF/FCookBook/issues/236)) ([4027319](https://github.com/GoldenTRF/FCookBook/commit/4027319d913a05031f52e4aa4857ea75b4385eb2))
+* **recipes:** emoji reactions on recipes ([#179](https://github.com/GoldenTRF/FCookBook/issues/179)) ([#198](https://github.com/GoldenTRF/FCookBook/issues/198)) ([e3e86d4](https://github.com/GoldenTRF/FCookBook/commit/e3e86d481f12d0881d47b4ef50c82e4faa5d1366))
+* **recipes:** filters panel on all recipe list pages ([#225](https://github.com/GoldenTRF/FCookBook/issues/225)) ([#243](https://github.com/GoldenTRF/FCookBook/issues/243)) ([04f4c5b](https://github.com/GoldenTRF/FCookBook/commit/04f4c5bb154a6ca1fb35113a7f2653fa24b317dd))
+* **recipes:** one empty and «Ничего не найдено» state on all recipe lists ([#206](https://github.com/GoldenTRF/FCookBook/issues/206)) ([#211](https://github.com/GoldenTRF/FCookBook/issues/211)) ([5b3f75c](https://github.com/GoldenTRF/FCookBook/commit/5b3f75c33ddce727706ecce84ff082f79af6df4c))
+* **recipes:** one recipe ⋯ menu on cards and the recipe page ([#203](https://github.com/GoldenTRF/FCookBook/issues/203)) ([#205](https://github.com/GoldenTRF/FCookBook/issues/205)) ([ba10907](https://github.com/GoldenTRF/FCookBook/commit/ba109078ff2b7edcf21f3cd959d1c92aa3c647af))
+* **recipes:** one toast template for every notice ([#178](https://github.com/GoldenTRF/FCookBook/issues/178), [#210](https://github.com/GoldenTRF/FCookBook/issues/210)) ([#214](https://github.com/GoldenTRF/FCookBook/issues/214)) ([a667aa9](https://github.com/GoldenTRF/FCookBook/commit/a667aa96476cf32d539c6c2fc0639911ac4bf7f8))
+* **recipes:** rebuild the recipe page to the 0.5.0 design ([#147](https://github.com/GoldenTRF/FCookBook/issues/147)) ([#156](https://github.com/GoldenTRF/FCookBook/issues/156)) ([6dfcd22](https://github.com/GoldenTRF/FCookBook/commit/6dfcd220deb5f6a739dc7db41299d9730b23ae95))
+* **recipes:** wizard parsing, validation and local draft rules ([#188](https://github.com/GoldenTRF/FCookBook/issues/188)) ([#222](https://github.com/GoldenTRF/FCookBook/issues/222)) ([947079f](https://github.com/GoldenTRF/FCookBook/commit/947079f78da1a9b6badafcac7f53a00270bc8622))
+* **recipes:** wizard UI specs and the full recipe save contract ([#186](https://github.com/GoldenTRF/FCookBook/issues/186), [#187](https://github.com/GoldenTRF/FCookBook/issues/187)) ([#221](https://github.com/GoldenTRF/FCookBook/issues/221)) ([af68ae8](https://github.com/GoldenTRF/FCookBook/commit/af68ae88e02da097147e74a3267c5496978f8244))
+* **ui:** align app shell margins and allow up to four recipe columns ([#139](https://github.com/GoldenTRF/FCookBook/issues/139)) ([#144](https://github.com/GoldenTRF/FCookBook/issues/144)) ([d94492e](https://github.com/GoldenTRF/FCookBook/commit/d94492e81bdd6b3c72846927129e82aa1cb1e77b))
+* **ui:** apply 0.5.0 color tokens and field borders ([#128](https://github.com/GoldenTRF/FCookBook/issues/128)) ([#131](https://github.com/GoldenTRF/FCookBook/issues/131)) ([b941b80](https://github.com/GoldenTRF/FCookBook/commit/b941b803631a27043aa8d1a83f00a8301727b57a))
+* **ui:** rebuild desktop sidebar and add account menu ([#132](https://github.com/GoldenTRF/FCookBook/issues/132)) ([#135](https://github.com/GoldenTRF/FCookBook/issues/135)) ([8b6159d](https://github.com/GoldenTRF/FCookBook/commit/8b6159d0e65677a0a9a0c758e1278cd7f42d81fc))
+* **ui:** rebuild phone and tablet navigation and add account page ([#133](https://github.com/GoldenTRF/FCookBook/issues/133)) ([#136](https://github.com/GoldenTRF/FCookBook/issues/136)) ([4093a32](https://github.com/GoldenTRF/FCookBook/commit/4093a329b293e2a20ce485cf8b112a9d560b719a))
+* **ui:** rebuild recipe card with mock favourite and card action menu ([#138](https://github.com/GoldenTRF/FCookBook/issues/138)) ([#140](https://github.com/GoldenTRF/FCookBook/issues/140)) ([e80627e](https://github.com/GoldenTRF/FCookBook/commit/e80627e7d8278620fcfb375fcdc866faaeef23f3))
+* **ui:** scroll to the top from the top bar title ([#145](https://github.com/GoldenTRF/FCookBook/issues/145)) ([#148](https://github.com/GoldenTRF/FCookBook/issues/148)) ([ccb95cf](https://github.com/GoldenTRF/FCookBook/commit/ccb95cfa519e884007a3afda85487451a5d8d810))
+* **ui:** self-host Inter and Lora fonts ([#129](https://github.com/GoldenTRF/FCookBook/issues/129)) ([#134](https://github.com/GoldenTRF/FCookBook/issues/134)) ([9eb970e](https://github.com/GoldenTRF/FCookBook/commit/9eb970e4ebd6767eae43bc66b35431ddb78d114d))
+
+
+### Bug Fixes
+
+* **recipes:** hiding in the edit wizard keeps the published card in ghosts ([#259](https://github.com/GoldenTRF/FCookBook/issues/259)) ([a5a970d](https://github.com/GoldenTRF/FCookBook/commit/a5a970d5caa6818f0ae65f178ab38ec71714e61d))
+* **release:** run propose and deploy after a reused CI verification ([#215](https://github.com/GoldenTRF/FCookBook/issues/215)) ([#219](https://github.com/GoldenTRF/FCookBook/issues/219)) ([fe010e2](https://github.com/GoldenTRF/FCookBook/commit/fe010e2d3c7349fa134b1d51d95eef5fc8f83268))
+
+
+### Documentation
+
+* **agents:** add implementation page per release to ADR 0018 ([#127](https://github.com/GoldenTRF/FCookBook/issues/127)) ([df88839](https://github.com/GoldenTRF/FCookBook/commit/df888395499d09c73fa878e45b7a8bbe09d2b364))
+* **agents:** add the release skill with release checks and shipping steps ([#247](https://github.com/GoldenTRF/FCookBook/issues/247)) ([4eb7f40](https://github.com/GoldenTRF/FCookBook/commit/4eb7f4045a68734d7c95578353b52dc2f0bbac78))
+* **agents:** close design issues on hand-off to implementation ([#176](https://github.com/GoldenTRF/FCookBook/issues/176)) ([a657988](https://github.com/GoldenTRF/FCookBook/commit/a6579884babd5b6400389677ab1208ae1aadd0af))
+* **agents:** cut agent run cost and fix workflow drift ([#161](https://github.com/GoldenTRF/FCookBook/issues/161)) ([#162](https://github.com/GoldenTRF/FCookBook/issues/162)) ([5d19ca0](https://github.com/GoldenTRF/FCookBook/commit/5d19ca074674f9479dce932afe883a43f21b6e70))
+* **agents:** cut agent run cost with a tool-call budget ([#217](https://github.com/GoldenTRF/FCookBook/issues/217)) ([#218](https://github.com/GoldenTRF/FCookBook/issues/218)) ([7eca292](https://github.com/GoldenTRF/FCookBook/commit/7eca2923f7f3349f2aa11db785dcd5087e248cce))
+* **agents:** draw only the differences for repeated pages ([#207](https://github.com/GoldenTRF/FCookBook/issues/207)) ([#213](https://github.com/GoldenTRF/FCookBook/issues/213)) ([9f187a0](https://github.com/GoldenTRF/FCookBook/commit/9f187a02d2d4c1b60974316e0e4634e2ed868021))
+* **agents:** mark dark Login input contrast resolved in ADR 0018 ([#124](https://github.com/GoldenTRF/FCookBook/issues/124)) ([ec67607](https://github.com/GoldenTRF/FCookBook/commit/ec676076b8ef09995fd6019890a8e9fdeb735fa8))
+* **agents:** record Figma color token alignment in ADR 0018 ([#123](https://github.com/GoldenTRF/FCookBook/issues/123)) ([54923e7](https://github.com/GoldenTRF/FCookBook/commit/54923e7198ec7de1b60dc55d8dcca7e48d1d0bb0))
+* **agents:** rules for the Figma proposals page «Предложения» ([#153](https://github.com/GoldenTRF/FCookBook/issues/153)) ([#160](https://github.com/GoldenTRF/FCookBook/issues/160)) ([26aecac](https://github.com/GoldenTRF/FCookBook/commit/26aecac1cb5867369ca69db648aa2c81bbd78595))
+* **agents:** speed up developer agents ([#125](https://github.com/GoldenTRF/FCookBook/issues/125)) ([#126](https://github.com/GoldenTRF/FCookBook/issues/126)) ([6899964](https://github.com/GoldenTRF/FCookBook/commit/6899964cb68c4bd9eec206d2536ed35e0691e2ba))
+* **agents:** speed up ui-spec-analyst Figma reads ([#152](https://github.com/GoldenTRF/FCookBook/issues/152)) ([#159](https://github.com/GoldenTRF/FCookBook/issues/159)) ([c55aa89](https://github.com/GoldenTRF/FCookBook/commit/c55aa892ae7897210b7145ba8b878c9b4c7b6760))
+* **auth:** UI specs for login, registration and account status ([#181](https://github.com/GoldenTRF/FCookBook/issues/181)) ([#183](https://github.com/GoldenTRF/FCookBook/issues/183)) ([1cfd652](https://github.com/GoldenTRF/FCookBook/commit/1cfd65292afd8704d1ce312df60ca7d438f21c02))
+* **groups:** UI spec for the «Группы» page ([#150](https://github.com/GoldenTRF/FCookBook/issues/150)) ([#174](https://github.com/GoldenTRF/FCookBook/issues/174)) ([416deab](https://github.com/GoldenTRF/FCookBook/commit/416deabd18fa23611cf43f3dd6ff436959e0bcce))
+* **news:** add 0.5.0 notes ([#260](https://github.com/GoldenTRF/FCookBook/issues/260)) ([740c502](https://github.com/GoldenTRF/FCookBook/commit/740c5023b33ce622911fb66904b364c216b2f546))
+* **recipes:** UI spec for emoji reactions ([#77](https://github.com/GoldenTRF/FCookBook/issues/77)) ([#180](https://github.com/GoldenTRF/FCookBook/issues/180)) ([d2ae237](https://github.com/GoldenTRF/FCookBook/commit/d2ae2378fda14cbe36993edaac93410cd914ce91))
+
+
+### Continuous Integration
+
+* **release:** verify each revision once to fit the Actions free tier ([#215](https://github.com/GoldenTRF/FCookBook/issues/215)) ([#216](https://github.com/GoldenTRF/FCookBook/issues/216)) ([1a81337](https://github.com/GoldenTRF/FCookBook/commit/1a81337fcbb6680b66e4f828cdb0a12cf8a54256))
+
+
+### Miscellaneous Chores
+
+* **agents:** add figma-designer agent and Figma design workflow ([#121](https://github.com/GoldenTRF/FCookBook/issues/121)) ([96af20d](https://github.com/GoldenTRF/FCookBook/commit/96af20d494b0f5c3e4ef0aee1e365ce9607de540))
+
 ## [0.4.1](https://github.com/GoldenTRF/FCookBook/compare/v0.4.0...v0.4.1) (2026-12-11)
 
 
