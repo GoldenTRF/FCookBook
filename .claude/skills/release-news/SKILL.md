@@ -20,10 +20,11 @@ Only when the owner says the release contents are final. Normally started from s
    - Changes: `git log <last-tag>..origin/master --format='%s%n%b%n---'`, plus the pending section of `CHANGELOG.md` on the Release PR branch. Open a PR diff or spec only when a title is not enough to understand what the user sees.
 2. **Select.** Keep only what a member or administrator notices in the app: new abilities, changed behavior, visible redesigns, fixed user-visible bugs. Drop docs, ci, chore, test, build, refactor and invisible fixes.
 3. **Write the draft in Russian, for non-technical family members.**
-   - Group by area with short headings, for example "Работа с рецептами", "Оформление", "Удобство на телефоне", "Администрирование", "Первая версия". Keep 1–4 groups.
+   - Exactly these groups, in this order, each only when it has items (owner decision 2026-12-31, from 0.5.0): "Новые функции" (abilities the previous release did not have), "Улучшения" (something that existed and was redesigned or improved), "Исправления" (only broad bugs that directly affected users of a released version; a defect found and fixed before any release is not listed).
    - Each item is one sentence about a benefit, preferably second-person imperative ("Указывайте количество…", "Находите…"), ending with a period.
    - No PR or issue numbers, commit types, English terms, library or technology names, database words, or internal file names. Say "оформление текста" instead of "markdown", "сохраняется" instead of "persistence".
-   - Administrator-only changes go under "Администрирование".
+   - Never mention known bugs, limitations or technical decisions (data migrations, storage, internal rules).
+   - Leave out administrator-only changes entirely.
    - If nothing is user-visible, use the shared technical card: group "Улучшения", item "Приложение стало стабильнее и надёжнее." (reuse the existing constant in `src/content/news.ts`).
 4. **Owner approval.** Show the draft in chat in Russian and wait for approval or edits. Do not edit files before that.
 5. **Apply.**
