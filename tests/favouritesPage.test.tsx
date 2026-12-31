@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { filterChips, filtersButton, queryFiltersButton, toggleFilters } from './listFiltersTestUtils';
+import { filterChipLabels, filterChips, filterSectionHeaders, filtersButton, queryFiltersButton, tickFilters, toggleFilters } from './listFiltersTestUtils';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/router';
@@ -489,5 +489,54 @@ describe('unavailable favourites (favourites-ghost-card)', () => {
         expect(cardTitles()).toEqual(['Борщ', 'Блины', 'Пирог']);
         expect(main().getByRole('link', { name: 'Блины' }).getAttribute('href')).toBe('/favourites/recipe-pancakes');
         expect(main().queryByText('Рецепт удалён или скрыт автором')).toBeNull();
+    });
+});
+
+// Spec: docs/ui-specs/recipe-filters-difficulty-time.md (frozen, issue #229) on «Избранное».
+describe('difficulty and cooking time filters (issue #229)', () => {
+    const quick = makeFavoriteRecipe({ ...borscht, difficulty: 'easy', cooking_time_minutes: 15 });
+    const slow = makeFavoriteRecipe({ ...pie, difficulty: 'hard', cooking_time_minutes: 121 });
+    const pancakes: UnavailableFavoriteRecipe = { id: 'recipe-pancakes', title: 'Блины', categories: [soup], creator_name: 'anna', image_thumb_path: null,
+        thumb_url: null, favorited_at: '2026-12-24T12:00:00Z', cooking_time_minutes: 30, servings: 4, difficulty: 'easy', ingredient_count: 7, is_unavailable: true };
+    const titles = () => main().queryAllByRole('heading', { level: 2, hidden: true }).map(heading => heading.textContent);
+    const storedKey = (filter: string) => `fcookbook:favourites-${filter}:member-1`;
+    beforeEach(() => service.listFavoriteEntries.mockResolvedValue([...entries([quick, slow]), pancakes]));
+
+    it('UI-001 lists «Тип блюда», «Сложность», «Время приготовления», only the first expanded', async () => {
+        const { user } = open();
+        await listed();
+        await user.click(filtersButton());
+        expect(filterSectionHeaders().map(({ title: name, expanded }) => `${name}:${expanded}`)).toEqual(['Тип блюда:true', 'Сложность:false', 'Время приготовления:false']);
+    });
+    it('UI-006 UI-007 matches the ghost by snapshot facts, counts it in «Показать N» and both resets clear every section', async () => {
+        const { user } = open();
+        await listed();
+        await tickFilters(user, 'Сложность', 'Легко');
+        expect(titles()).toEqual(['Борщ', 'Блины']);
+        const dialog = await tickFilters(user, 'Время приготовления', '15–30 мин');
+        expect(titles()).toEqual(['Блины']);
+        expect(within(dialog).getByRole('button', { name: 'Показать 1 рецепт' })).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Сбросить' }));
+        expect(titles()).toEqual(['Борщ', 'Пирог', 'Блины']);
+        await tickFilters(user, 'Сложность', 'Сложно');
+        await toggleFilters(user, 'Время приготовления', 'До 15 мин');
+        expect(filterChipLabels()).toEqual(['Сложно', 'До 15 мин']);
+        expect(titles()).toEqual(['Ничего не найдено']);
+        await user.click(main().getByRole('button', { name: 'Сбросить фильтры' }));
+        expect(titles()).toEqual(['Борщ', 'Пирог', 'Блины']);
+        expect(filtersButton().getAttribute('aria-label')).toBeNull();
+    });
+    it('UI-008 stores the selection per profile, restores it on return and drops unknown ids', async () => {
+        localStorage.setItem(storedKey('time'), JSON.stringify(['bogus', 'over-120']));
+        const first = open();
+        await main().findByRole('link', { name: 'Пирог' });
+        expect(titles()).toEqual(['Пирог']);
+        expect(filtersButton().getAttribute('aria-label')).toBe('Фильтры, выбрано: 1');
+        await toggleFilters(first.user, 'Сложность', 'Сложно');
+        expect(localStorage.getItem(storedKey('difficulty'))).toBe(JSON.stringify(['hard']));
+        first.unmount();
+        open();
+        await main().findByRole('link', { name: 'Пирог' });
+        expect(filterChipLabels()).toEqual(['Сложно', 'Больше 2 ч']);
     });
 });

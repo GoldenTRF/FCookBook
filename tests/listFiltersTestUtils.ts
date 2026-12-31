@@ -4,8 +4,9 @@ import { expect } from 'vitest';
 
 // Page-level helpers for the recipe list Filters Panel (docs/ui-specs/recipe-filters-panel.md).
 type User = ReturnType<typeof userEvent.setup>;
-export type FilterSectionTitle = 'Тип блюда' | 'Группы';
-const sectionIcon: Record<FilterSectionTitle, string> = { 'Тип блюда': 'lucide-utensils', 'Группы': 'lucide-folder' };
+export type FilterSectionTitle = 'Тип блюда' | 'Группы' | 'Сложность' | 'Время приготовления';
+const sectionIcon: Record<FilterSectionTitle, string> = { 'Тип блюда': 'lucide-utensils', 'Группы': 'lucide-folder', 'Сложность': 'lucide-flame',
+    'Время приготовления': 'lucide-clock' };
 const main = () => within(screen.getByRole('main', { hidden: true }));
 
 export const filtersButton = () => main().getByRole('button', { name: /^Фильтры/, hidden: true });
@@ -25,6 +26,14 @@ export async function openFilterSection(user: User, section: FilterSectionTitle)
     if (header.getAttribute('aria-expanded') !== 'true') await user.click(header);
     return filtersDialog();
 }
+
+/** The section headers of the open panel in order (recipe-filters-difficulty-time UI-001): title, aria-expanded and icon. */
+export const filterSectionHeaders = () => within(filtersDialog()).getAllByRole('button', { name: sectionTitle })
+    .map(header => ({ title: sectionTitle.exec(header.textContent ?? '')?.[0], expanded: header.getAttribute('aria-expanded'),
+        icon: header.querySelector('svg')?.getAttribute('class')?.split(/\s+/).find(name => /^lucide-(?!chevron)/.test(name)) }));
+const sectionTitle = /^(Группы|Тип блюда|Сложность|Время приготовления)/;
+/** The labels of the visible active-filter chips in order (UI-007). */
+export const filterChipLabels = () => main().queryAllByRole('button', { name: /^Убрать фильтр/, hidden: true }).map(chip => chip.textContent);
 
 export async function closeFilters(user: User) {
     await user.keyboard('{Escape}');
