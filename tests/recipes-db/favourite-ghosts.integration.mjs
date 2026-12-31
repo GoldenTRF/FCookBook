@@ -172,12 +172,28 @@ test('hiding through save_recipe_v2 snapshots too; a recipe liked only by its cr
     isolated(`
         ${seedLikes([[2, OWN2, null], [1, OWN2, null]])}
         ${as(2, `SELECT ${savePublished(OWN2, 'Каша 2', false)};`)}
-        ${check(`${snapshots(OWN2)} = 1 AND ${snapshotValue(OWN2, 'title')} = 'Каша 2'`, 'save_recipe hiding writes the snapshot')}
+        ${check(`${snapshots(OWN2)} = 1 AND ${snapshotValue(OWN2, 'title')} = 'Каша'
+            AND ${snapshotValue(OWN2, 'ingredient_count')} = 0 AND ${snapshotValue(OWN2, 'categories')} = '[]'::jsonb`,
+            'save_recipe hiding writes the snapshot of the published content, not of this call\'s edits')}
         ${as(1, check(`${ghostIds} = ARRAY['${OWN2}']`, 'member 1 sees the ghost'))}
         ${publish(2, OWN2)}
         RESET ROLE; DELETE FROM public.recipe_favorites WHERE user_id = '${uid(1)}';
         ${hide(2, OWN2)}
         ${check(`${snapshots(OWN2)} = 0 AND ${likedBy(2, OWN2)} = 1`, 'only the creator\'s like: no snapshot, the like stays')}`);
+});
+
+test('hiding and editing in one save_recipe_v2 call snapshots the published card; the ghost never shows the edits', () => {
+    isolated(`
+        ${seedLikes([[2, PUB, null]])}
+        ${as(1, `SELECT ${savePublished(PUB, 'Новый пирог', false)};`)}
+        ${check(`(SELECT title FROM public.recipes WHERE id = '${PUB}') = 'Новый пирог'`, 'the edit is saved')}
+        ${check(`${snapshotValue(PUB, 'title')} = 'Пирог' AND ${snapshotValue(PUB, 'cooking_time_minutes')} = 45
+            AND ${snapshotValue(PUB, 'servings')} = 4 AND ${snapshotValue(PUB, 'difficulty')} = 'hard'
+            AND ${snapshotValue(PUB, 'ingredient_count')} = 2 AND ${snapshotValue(PUB, 'source_thumb_path')} = '${PUB_THUMB}'
+            AND ARRAY(SELECT c->>'id' FROM jsonb_array_elements(${snapshotValue(PUB, 'categories')}) c) = ARRAY['dessert', 'baking']`,
+            'the snapshot holds the published facts, dish types, ingredient count and photo')}
+        ${as(2, check(`${ghostOf(PUB)}->>'title' = 'Пирог' AND (${ghostOf(PUB)}->>'servings')::integer = 4
+            AND (${ghostOf(PUB)}->>'ingredient_count')::integer = 2`, 'the ghost shows the published card'))}`);
 });
 
 test('editing a hidden recipe does not change its snapshot', () => {
