@@ -9,7 +9,7 @@ Authority: [ADR 0013](../../../docs/decisions/0013-user-facing-news-and-release-
 
 ## When
 
-Only when the owner says the release contents are final. Never add an entry in advance or from a feature PR: the gate checks presence, not completeness. If unsure whether more PRs are planned for the release, ask.
+Only when the owner says the release contents are final. Normally started from step 6 of the [release](../release/SKILL.md) skill, after the release checks passed. Never add an entry in advance or from a feature PR: the gate checks presence, not completeness. If unsure whether more PRs are planned for the release, ask.
 
 ## Steps
 

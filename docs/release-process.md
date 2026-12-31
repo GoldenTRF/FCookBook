@@ -28,7 +28,7 @@ Changelog sections (owner-approved 2026-12-09): `changelog-sections` makes every
 
 ### User-facing News gate
 
-Owner-approved 2026-12-09 ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)). Each released version needs a plain-language entry in `src/content/news.ts`, shown on the "Новости" page. `npm test` fails when the `package.json` version has no entry, so a Release PR stays red until the entry is merged. Procedure when a Release PR is ready to merge:
+Owner-approved 2026-12-09 ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)). Since 2026-12-31 the project skill `release` runs the whole procedure below, preceded by the release checks and followed by the deployment check. Each released version needs a plain-language entry in `src/content/news.ts`, shown on the "Новости" page. `npm test` fails when the `package.json` version has no entry, so a Release PR stays red until the entry is merged. Procedure when a Release PR is ready to merge:
 
 1. Confirm that no other PR is planned for this release.
 2. Ask the agent to prepare the News entry (project skill `release-news`); review and edit the draft.
