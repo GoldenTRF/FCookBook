@@ -80,6 +80,12 @@ describe('validateNewsReleases', () => {
         expect(validateNewsReleases([release('0.3.0', [{ title: 'Улучшения', items: ['Пункт', '\t'] }])], '0.3.0'))
             .toEqual(['Version 0.3.0, group 1, item 2 is blank.']);
     });
+
+    it('accepts an item with a link and reports one whose whole text is blank', () => {
+        const linked = ['Страница «', { label: 'Инструкция', to: '/guide' }, '».'];
+        expect(validateNewsReleases([release('0.3.0', [{ title: 'Улучшения', items: [linked, [' ', { label: ' ', to: '/guide' }]] }])], '0.3.0'))
+            .toEqual(['Version 0.3.0, group 1, item 2 is blank.']);
+    });
 });
 
 describe('News release gate', () => {

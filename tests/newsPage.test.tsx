@@ -1,8 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { NewsPage } from '@/pages/news/NewsPage';
 import type { NewsRelease } from '@/types/news';
+import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 const releases: readonly NewsRelease[] = [
     { version: '9.1.0', groups: [
@@ -55,6 +57,16 @@ describe('News page', () => {
                 expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual([...release.groups[groupIndex].items]);
             });
         });
+    });
+    it('links a page named in an item and opens it inside the app', async () => {
+        const linked: readonly NewsRelease[] = [{ version: '9.2.0', groups: [{ title: 'Группа', items: [['Добавлена страница «', { label: 'Инструкция', to: '/guide' }, '».']] }] }];
+        renderWithAuth(<NewsPage releases={linked} />, memberAuth(), '/news');
+        const item = screen.getByRole('listitem');
+        expect(item.textContent).toBe('Добавлена страница «Инструкция».');
+        const link = within(item).getByRole('link', { name: 'Инструкция' });
+        expect(link.getAttribute('href')).toBe('/guide');
+        await userEvent.click(link);
+        expect(screen.getByTestId('location').textContent).toBe('/guide');
     });
     // Spec scope: with zero entries the page shows only the title.
     it('renders only the title for an empty release list', () => {

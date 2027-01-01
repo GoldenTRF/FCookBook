@@ -25,15 +25,16 @@ import manageHiddenImage from '../assets/guide/manage-hidden.webp';
 import manageMenuImage from '../assets/guide/manage-menu.webp';
 import reactionCountsImage from '../assets/guide/reaction-counts.webp';
 import reactionPickerImage from '../assets/guide/reaction-picker.webp';
-import type { GuideLink, GuideSection } from '../types/guide';
+import type { ContentLink } from '../types/content';
+import type { GuideSection } from '../types/guide';
 
-const allRecipes: GuideLink = { label: 'Все рецепты', to: '/recipes' };
-const myRecipes: GuideLink = { label: 'Мои рецепты', to: '/my-recipes' };
-const favourites: GuideLink = { label: 'Избранное', to: '/favourites' };
-const groups: GuideLink = { label: 'Группы', to: '/groups' };
-const news: GuideLink = { label: 'Новости', to: '/news' };
+const allRecipes: ContentLink = { label: 'Все рецепты', to: '/recipes' };
+const myRecipes: ContentLink = { label: 'Мои рецепты', to: '/my-recipes' };
+const favourites: ContentLink = { label: 'Избранное', to: '/favourites' };
+const groups: ContentLink = { label: 'Группы', to: '/groups' };
+const news: ContentLink = { label: 'Новости', to: '/news' };
 /** Opens the create wizard over «Мои рецепты». */
-const addRecipe: GuideLink = { label: 'Добавить рецепт', to: '/recipes/new' };
+const addRecipe: ContentLink = { label: 'Добавить рецепт', to: '/recipes/new' };
 
 /**
  * The «Инструкция» page, in page order. Names in «» repeat the labels of the interface: update the text together with

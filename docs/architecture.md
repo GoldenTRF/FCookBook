@@ -34,7 +34,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | `src/pages/admin/UsersPage.tsx`, `src/components/admin` | User administration and confirmed account deletion |
 | `src/pages/recipes`, `src/components/recipes` | Recipe list with cards; the recipe page (detail block, issue #70) with a delete confirmation dialog; the editor dialog with category and ingredient pickers |
 | `src/pages/news`, `src/components/news`, `src/content/news.ts` | The News page built from bundled release notes ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) |
-| `src/pages/guide`, `src/components/guide`, `src/content/guide.ts` | The static user guide «Инструкция»: a contents block with anchor links and one block per section, in the look of News (`ContentList`, `content-block.ts` in `src/components/common`). Its text repeats interface labels, so a change to a described screen updates it too, with its screenshots in `src/assets/guide` |
+| `src/pages/guide`, `src/components/guide`, `src/content/guide.ts` | The static user guide «Инструкция»: a contents block with anchor links and one block per section, in the look of News (`ContentList`, `ContentText` for page links, `content-block.ts` in `src/components/common`). Its text repeats interface labels, so a change to a described screen updates it too, with its screenshots in `src/assets/guide` |
 | `src/layouts/UpdateNotifierLayout.tsx`, `NewsIndicatorProvider`, `useNewerDeployment`, `UpdatePrompt` | Unread-News dot and the blocking new-version prompt for approved users ([ADR 0009](decisions/0009-update-notifier.md)) |
 | `PlaceholderPage` | Placeholder pages for Random Recipe and the administration overview |
 

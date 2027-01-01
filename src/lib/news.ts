@@ -1,5 +1,10 @@
+import type { ContentItem } from '../types/content';
 import type { NewsRelease } from '../types/news';
 import { isNewerVersion, parseVersion } from './versions';
+
+function plainText(item: ContentItem): string {
+    return typeof item === 'string' ? item : item.map((part) => typeof part === 'string' ? part : part.label).join('');
+}
 
 /**
  * Checks the bundled News list against the released package version. Pure; returns human-readable problems,
@@ -33,7 +38,7 @@ export function validateNewsReleases(releases: readonly NewsRelease[], currentVe
             if (group.title.trim() === '') problems.push(`${where} has a blank title.`);
             if (group.items.length === 0) problems.push(`${where} has no items.`);
             group.items.forEach((item, itemIndex) => {
-                if (item.trim() === '') problems.push(`${where}, item ${itemIndex + 1} is blank.`);
+                if (plainText(item).trim() === '') problems.push(`${where}, item ${itemIndex + 1} is blank.`);
             });
         });
     }

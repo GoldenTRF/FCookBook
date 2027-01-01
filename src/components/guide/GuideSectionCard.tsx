@@ -1,15 +1,8 @@
-import { Link } from 'react-router';
 import { contentBlockClass, contentBlockTitleClass } from '@/components/common/content-block';
 import { ContentList } from '@/components/common/ContentList';
+import { ContentText } from '@/components/common/ContentText';
 import { cn } from '@/lib/utils';
-import type { GuideImage, GuideItem, GuideSection } from '@/types/guide';
-
-// The underline tells a link from the surrounding text without relying on colour.
-function GuideText({ item }: { item: GuideItem }) {
-    if (typeof item === 'string') return item;
-    return item.map((part, index) => typeof part === 'string' ? part
-        : <Link key={index} to={part.to} className="rounded-sm font-medium text-primary underline underline-offset-2 outline-none hover:text-primary-hover focus-visible:ring-2 focus-visible:ring-ring">{part.label}</Link>);
-}
+import type { GuideImage, GuideSection } from '@/types/guide';
 
 const maxImageHeight = 600;
 
@@ -26,7 +19,7 @@ export function GuideSectionCard({ section: { id, title, topics } }: { section: 
         <h2 id={headingId} className={contentBlockTitleClass}>{title}</h2>
         <div className="mt-5 flex flex-col gap-5">
             {topics.map(({ title: topicTitle, items, images }) => <div key={topicTitle} className="min-w-0">
-                <ContentList heading="h3" title={topicTitle} items={items.map((item, index) => <GuideText key={index} item={item} />)} />
+                <ContentList heading="h3" title={topicTitle} items={items.map((item, index) => <ContentText key={index} item={item} />)} />
                 {images && <div className="mt-4 flex flex-wrap items-start justify-center gap-4">
                     {images.map(image => <GuideScreenshot key={image.src} image={image} />)}
                 </div>}
