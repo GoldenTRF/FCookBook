@@ -14,7 +14,7 @@ vi.mock('../src/services/recipes', () => ({ recipeService: { listCategories: vi.
 
 function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
-        {['/recipes', '/my-recipes', '/news', '/account', '/recipes/:id', '/recipes/:id/edit', '/my-recipes/:id', '/my-recipes/:id/edit', '/random',
+        {['/recipes', '/my-recipes', '/news', '/guide', '/account', '/recipes/:id', '/recipes/:id/edit', '/my-recipes/:id', '/my-recipes/:id/edit', '/random',
             '/admin', '/admin/users', '/groups', '/groups/:groupId', '/groups/:groupId/:id', '/groups/:groupId/:id/edit',
             '/favourites', '/favourites/:id', '/favourites/:id/edit'].map(path => <Route key={path} path={path} element={<h1>Страница</h1>} />)}
     </Route></Routes>;
@@ -50,7 +50,7 @@ describe('phone bottom bar (mobile-bottom-bar)', () => {
         resizeViewport(390);
         expect(bottomBar()).toBeTruthy();
     });
-    it.each(['/recipes', '/my-recipes', '/news', '/account'])('UI-002 shows the bar on %s', path => {
+    it.each(['/recipes', '/my-recipes', '/news', '/guide', '/account'])('UI-002 shows the bar on %s', path => {
         renderShell(path);
         expect(bottomBar()).toBeTruthy();
     });

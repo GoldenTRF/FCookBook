@@ -193,11 +193,11 @@ describe('☰ sheet navigation (mobile-top-bar-sheet)', () => {
         expect(classes(account.querySelector('svg.lucide-chevron-right'))).toContain('text-primary');
     });
     // #237 supersedes groups-page UI-005 and favourites-page UI-004 for the phone sheet: both items moved to the bottom bar.
-    it('UI-034 UI-035 UI-037 #237 shows only «Новости» and the account button to a phone member', async () => {
+    it('UI-034 UI-035 UI-037 #237 shows only «Новости», «Инструкция» and the account button to a phone member', async () => {
         await openSheet('/recipes', { width: phone });
         const nav = inSheet().getByRole('navigation', { name: 'Мобильная навигация' });
         expect(classes(nav)).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-1', 'px-3', 'py-2']));
-        expect(itemNames(nav)).toEqual(['Новости']);
+        expect(itemNames(nav)).toEqual(['Новости', 'Инструкция']);
         for (const name of ['Избранное', 'Группы', 'Все рецепты', 'Мои рецепты', 'Добавить рецепт', 'Случайный рецепт', 'Рецепты', 'Выбрать тему', 'Выйти', 'Версия 7.8.9', 'v7.8.9']) {
             expect(inSheet().queryByText(name), name).toBeNull();
         }
@@ -205,7 +205,7 @@ describe('☰ sheet navigation (mobile-top-bar-sheet)', () => {
     });
     it('UI-035 #237 adds «Администрирование» for a phone administrator', async () => {
         await openSheet('/recipes', { width: phone, isAdmin: true });
-        expect(itemNames(inSheet().getByRole('navigation', { name: 'Мобильная навигация' }))).toEqual(['Новости', 'Администрирование']);
+        expect(itemNames(inSheet().getByRole('navigation', { name: 'Мобильная навигация' }))).toEqual(['Новости', 'Инструкция', 'Администрирование']);
         expect(inSheet().getByRole('link', { name: 'Администрирование' }).getAttribute('href')).toBe('/admin');
     });
     it.each([phone, tablet])('UI-036 UI-042 shows the admin area at %s px with the label and a pinned return link', async width => {
@@ -232,7 +232,7 @@ describe('☰ sheet navigation (mobile-top-bar-sheet)', () => {
         const nav = inSheet().getByRole('navigation', { name: 'Мобильная навигация' });
         expect(nav.contains(add)).toBe(false);
         expect(classes(nav)).toEqual(expect.arrayContaining(['px-3', 'pt-0', 'pb-2']));
-        expect(itemNames(nav)).toEqual(['Рецепты', 'Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
+        expect(itemNames(nav)).toEqual(['Рецепты', 'Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости', 'Инструкция', 'Администрирование']);
         expect(classes(within(nav).getByRole('link', { name: 'Новости' }).parentElement)).toContain('mt-auto');
         const random = within(nav).getByRole('link', { name: 'Случайный рецепт, скоро' });
         expect(random.getAttribute('aria-disabled')).toBe('true');
@@ -271,8 +271,8 @@ describe('☰ sheet account button and keyboard (mobile-top-bar-sheet)', () => {
     });
     it.each([
         // #237: «Избранное» and «Группы» left the phone sheet for the bottom bar.
-        [phone, false, ['FCookBook', 'Закрыть меню', 'Новости', 'Аккаунт, marina']],
-        [tablet, false, ['FCookBook', 'Закрыть меню', 'Добавить рецепт', 'Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Новости', 'Аккаунт, marina']],
+        [phone, false, ['FCookBook', 'Закрыть меню', 'Новости', 'Инструкция', 'Аккаунт, marina']],
+        [tablet, false, ['FCookBook', 'Закрыть меню', 'Добавить рецепт', 'Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Новости', 'Инструкция', 'Аккаунт, marina']],
         [tablet, true, ['FCookBook', 'Закрыть меню', 'Обзор', 'Пользователи', 'Вернуться к рецептам', 'Аккаунт, marina']]
     ] as const)('UI-047 tabs through the %s px sheet in visual order (admin area: %s)', async (width, admin, expected) => {
         const user = await openSheet(admin ? '/admin' : '/recipes', { width, admin, isAdmin: admin });
