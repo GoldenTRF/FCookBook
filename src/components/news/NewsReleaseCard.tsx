@@ -1,5 +1,6 @@
 import { contentBlockClass, contentBlockTitleClass } from '@/components/common/content-block';
 import { ContentList } from '@/components/common/ContentList';
+import { ContentText } from '@/components/common/ContentText';
 import { cn } from '@/lib/utils';
 import type { NewsRelease } from '@/types/news';
 
@@ -12,7 +13,7 @@ export function NewsReleaseCard({ release, latest }: { release: NewsRelease; lat
         </h2>
         <h3 className="mt-4 text-lg leading-6 font-semibold text-foreground">Список изменений</h3>
         <div className="mt-5 flex flex-col gap-5">
-            {release.groups.map((group, index) => <ContentList key={index} heading="h4" title={group.title} items={group.items} />)}
+            {release.groups.map((group, index) => <ContentList key={index} heading="h4" title={group.title} items={group.items.map((item, itemIndex) => <ContentText key={itemIndex} item={item} />)} />)}
         </div>
     </section>;
 }

@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { guideSections } from '@/content/guide';
 import { GuidePage } from '@/pages/guide/GuidePage';
-import type { GuideItem, GuideSection } from '@/types/guide';
+import type { ContentItem } from '@/types/content';
+import type { GuideSection } from '@/types/guide';
 import { memberAuth, renderWithAuth } from './renderWithAuth';
 
 const sections: readonly GuideSection[] = [
@@ -16,7 +17,7 @@ const sections: readonly GuideSection[] = [
     ] },
     { id: 'second', title: 'Второй раздел', topics: [{ title: 'Тема В', items: [['Откройте «', { label: 'Группы', to: '/groups' }, '» и выберите нужную.']] }] }
 ];
-const textOf = (item: GuideItem) => typeof item === 'string' ? item : item.map(part => typeof part === 'string' ? part : part.label).join('');
+const textOf = (item: ContentItem) => typeof item === 'string' ? item : item.map(part => typeof part === 'string' ? part : part.label).join('');
 const renderGuide = (path = '/guide') => renderWithAuth(<GuidePage sections={sections} />, memberAuth(), path);
 const block = (name: string) => screen.getByRole('region', { name });
 

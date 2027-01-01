@@ -9,6 +9,17 @@ const STABILITY_GROUP: NewsGroup = { title: 'Улучшения', items: ['Пр�
  */
 export const newsReleases: readonly NewsRelease[] = [
     {
+        version: '0.5.1',
+        groups: [
+            {
+                title: 'Новые функции',
+                items: [
+                    ['Для вашего удобства добавлена страница «', { label: 'Инструкция', to: '/guide' }, '»: на ней показано, как пользоваться приложением.']
+                ]
+            }
+        ]
+    },
+    {
         version: '0.5.0',
         groups: [
             {
