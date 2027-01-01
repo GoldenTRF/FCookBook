@@ -49,6 +49,12 @@ describe('complete application route structure', () => {
         expect(main.queryByText('FCookBook')).toBeNull();
         expect(screen.getByTestId('location').textContent).toBe('/news');
     });
+    it('renders the static guide at /guide inside the member shell', () => {
+        renderWithAuth(<AppRoutes />, memberAuth(), '/guide');
+        expect(within(screen.getByRole('main')).getByRole('heading', { level: 1, name: 'Инструкция' })).toBeTruthy();
+        expect(screen.getByRole('navigation', { name: 'Основная навигация' })).toBeTruthy();
+        expect(screen.getByTestId('location').textContent).toBe('/guide');
+    });
     // groups-page UI-001: the list and the group page live inside the member shell.
     it.each([[1280, 'navigation', 'Основная навигация'], [390, 'button', 'Открыть меню']] as const)('groups-page UI-001 renders /groups in the shell at %s px', async (width, role, name) => {
         setViewport(width);

@@ -34,6 +34,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | `src/pages/admin/UsersPage.tsx`, `src/components/admin` | User administration and confirmed account deletion |
 | `src/pages/recipes`, `src/components/recipes` | Recipe list with cards; the recipe page (detail block, issue #70) with a delete confirmation dialog; the editor dialog with category and ingredient pickers |
 | `src/pages/news`, `src/components/news`, `src/content/news.ts` | The News page built from bundled release notes ([ADR 0013](decisions/0013-user-facing-news-and-release-gate.md)) |
+| `src/pages/guide`, `src/components/guide`, `src/content/guide.ts` | The static user guide «Инструкция»: a contents block with anchor links and one block per section, in the look of News (`ContentList`, `content-block.ts` in `src/components/common`). Its text repeats interface labels, so a change to a described screen updates it too, with its screenshots in `src/assets/guide` |
 | `src/layouts/UpdateNotifierLayout.tsx`, `NewsIndicatorProvider`, `useNewerDeployment`, `UpdatePrompt` | Unread-News dot and the blocking new-version prompt for approved users ([ADR 0009](decisions/0009-update-notifier.md)) |
 | `PlaceholderPage` | Placeholder pages for Random Recipe and the administration overview |
 
@@ -57,7 +58,7 @@ The project is a single-page React application. A Cloudflare Worker serves it as
 | --- | --- | --- |
 | Guest | `/login`, `/register` | Forms |
 | Authenticated | `/account/status` | Pending, rejected or blocked state; profile recovery; refresh and logout |
-| Approved | `/news`, `/random` | News and the Random Recipe placeholder |
+| Approved | `/news`, `/guide`, `/random` | News, the user guide and the Random Recipe placeholder |
 | Approved | `/account` | Account page below `lg` (issue #133, `docs/ui-specs/account-page.md`): profile, theme, sign-out, version. While the viewport is 1024 px or wider it renders the full-screen Not found page; unrelated to `/account/status` |
 | Approved | `/` | Redirects to `/recipes`, the home page since issue #19 |
 | Approved | `/recipes`, `/recipes/:id` | Shared list; `/recipes/:id` is the recipe page, shown instead of the list (issue #70, `docs/ui-specs/recipe-page.md`) |
@@ -83,6 +84,7 @@ Hosting provides the SPA fallback through `wrangler.json`.
 The member navigation appears in the desktop sidebar (`lg` and wider, `DesktopSidebar`, spec `docs/ui-specs/sidebar-desktop.md`, issue #132) and below `lg` in the top bar, the ☰ sheet and the phone bottom bar (issue #133, specs `docs/ui-specs/mobile-top-bar-sheet.md` and `docs/ui-specs/mobile-bottom-bar.md`). `useViewport` picks phone (< 768 px), tablet (768–1023 px) or desktop, and the shell renders only that layout. On phones the sheet opens from the right with «Новости», «Администрирование» and the account link; «Все рецепты», «Мои рецепты» and «Добавить рецепт» are in the bottom bar, shown on `/recipes`, `/my-recipes`, `/news` and `/account`. On tablets the sheet opens from the left with the desktop panel's contents, and the top bar has «+» (except in the admin area). The sticky 56 px top bar replaces the logo with the page `h1` text once the heading scrolls under it. That title is a button: tapping it scrolls back to the page top and moves focus to the `h1`, which every in-shell page makes focusable with `tabindex="-1"` (issue #145, `docs/ui-specs/top-bar-title-scroll.md`). On desktop, «Добавить рецепт» is a primary button above the navigation; the navigation has the group «Рецепты» (Все рецепты, Мои рецепты, Случайный рецепт) at the top and «Новости» and «Администрирование» pinned to the bottom. The items are:
 
 - **Новости** (`/news`): active. A red dot marks it, and the mobile menu button, while the account has not seen News for the current version (issue #19).
+- **Инструкция** (`/guide`): active, directly below «Новости» in the sidebar and in both sheets. The phone bottom bar is shown on it with no active tab.
 - **Все рецепты** (`/recipes`): active. It is the home page: `/` and the default destination after login redirect here.
 - **Мои рецепты** (`/my-recipes`): active. It is current on every `/my-recipes` path.
 - **Добавить рецепт**: a button (not a link, never the current page) for every approved user. It opens the create dialog over the current page without changing the URL; `CreateRecipeProvider` in the app shell owns the single dialog (`useCreateRecipe`). Cancel leaves the user where they were; a successful create goes to `/my-recipes` with the success notice, carried once in location state and then cleared.

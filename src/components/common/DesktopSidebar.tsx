@@ -5,7 +5,7 @@ import { AccountMenu } from './AccountMenu';
 import { AddRecipeButton } from './AddRecipeButton';
 import { AppLogo } from './AppLogo';
 import { DisabledRandomItem, NavGroup, NavItemLink } from './nav-items';
-import { adminAreaLinks, adminLink, backLink, newsLink, recipeLinks } from './navigation';
+import { adminAreaLinks, adminLink, backLink, guideLink, newsLink, recipeLinks } from './navigation';
 
 /**
  * Desktop side panel at `lg` and wider (docs/ui-specs/sidebar-desktop.md); the ☰ sheet below `lg` is separate.
@@ -36,6 +36,7 @@ export function DesktopSidebar({ admin, onAddRecipe, showActiveItem = true, onNa
             <div className="mt-auto flex flex-col gap-1 pt-1">
                 {admin ? <NavItemLink item={backLink} showActive={showActiveItem} onNavigate={itemClick(backLink.to)} /> : <>
                     <NavItemLink item={newsLink} unread={hasNews} showActive={showActiveItem} onNavigate={itemClick(newsLink.to)} />
+                    <NavItemLink item={guideLink} showActive={showActiveItem} onNavigate={itemClick(guideLink.to)} />
                     {isAdmin && <NavItemLink item={adminLink} showActive={showActiveItem} onNavigate={itemClick(adminLink.to)} />}
                 </>}
             </div>

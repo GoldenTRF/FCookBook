@@ -20,6 +20,7 @@ function Shell({ admin = false }: { admin?: boolean }) {
     return <Routes><Route element={admin ? <AdminLayout /> : <AppLayout />}>
         <Route path="/" element={<h1>Главная</h1>} />
         <Route path="/news" element={<h1>Новости</h1>} />
+        <Route path="/guide" element={<h1>Инструкция</h1>} />
         <Route path="/recipes" element={<h1>Каталог</h1>} />
         <Route path="/recipes/new" element={<h1>Новый рецепт</h1>} />
         <Route path="/recipes/:id" element={<h1>Рецепт</h1>} />
@@ -263,12 +264,12 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         expect(primary.contains(news)).toBe(false);
         expect(precedes(primary, news)).toBe(true);
         expect(news.getAttribute('href')).toBe('/news');
-        expect(linkNames(nav)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости']);
+        expect(linkNames(nav)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости', 'Инструкция']);
     });
-    it('UI-015 adds Администрирование after Новости for an approved administrator', () => {
+    it('UI-015 adds Администрирование after Инструкция for an approved administrator', () => {
         renderShell('/recipes', { isAdmin: true });
         const nav = desktopNav();
-        expect(linkNames(nav)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости', 'Администрирование']);
+        expect(linkNames(nav)).toEqual(['Избранное', 'Мои рецепты', 'Группы', 'Все рецепты', 'Случайный рецепт, скоро', 'Новости', 'Инструкция', 'Администрирование']);
         expect(within(nav).getByRole('link', { name: 'Администрирование' }).getAttribute('href')).toBe('/admin');
         expect(within(nav).getByRole('group', { name: 'Рецепты' }).contains(within(nav).getByRole('link', { name: 'Администрирование' }))).toBe(false);
     });
@@ -293,7 +294,7 @@ describe('desktop sidebar (sidebar-desktop)', () => {
         const nav = within(desktopNav());
         // favourites-page UI-002 adds «Избранное» `heart` to the UI-026 icon list.
         for (const [name, icon] of [['Избранное', 'heart'], ['Все рецепты', 'compass'], ['Мои рецепты', 'book-open'], ['Группы', 'folder'], ['Случайный рецепт, скоро', 'shuffle'],
-            ['Новости', 'newspaper'], ['Администрирование', 'shield-check']]) {
+            ['Новости', 'newspaper'], ['Инструкция', 'circle-question-mark'], ['Администрирование', 'shield-check']]) {
             const svg = nav.getByRole('link', { name }).querySelector(`svg.lucide-${icon}`);
             expect(svg?.getAttribute('aria-hidden'), name).toBe('true');
             expect(classes(svg), name).toContain('size-4');
@@ -301,7 +302,7 @@ describe('desktop sidebar (sidebar-desktop)', () => {
     });
     it.each([
         ['/recipes', false, 'Все рецепты'], ['/recipes/abc', false, 'Все рецепты'], ['/my-recipes/abc', false, 'Мои рецепты'],
-        ['/news', false, 'Новости'], ['/admin', true, 'Обзор'], ['/admin/users', true, 'Пользователи'], ['/', false, null]
+        ['/news', false, 'Новости'], ['/guide', false, 'Инструкция'], ['/admin', true, 'Обзор'], ['/admin/users', true, 'Пользователи'], ['/', false, null]
     ])('UI-019 UI-021 marks the active item on %s', (path, admin, expected) => {
         renderShell(path, { isAdmin: true, admin });
         const links = within(desktopNav()).getAllByRole('link');
@@ -389,6 +390,7 @@ describe('desktop sidebar (sidebar-desktop)', () => {
             // favourites-page UI-002 order.
             nav.getByRole('link', { name: 'Избранное' }), nav.getByRole('link', { name: 'Мои рецепты' }), nav.getByRole('link', { name: 'Группы' }),
             nav.getByRole('link', { name: 'Все рецепты' }), nav.getByRole('link', { name: 'Новости' }),
+            nav.getByRole('link', { name: 'Инструкция' }),
             ...(isAdmin ? [nav.getByRole('link', { name: 'Администрирование' })] : []),
             panel().getByRole('button', { name: 'Меню аккаунта, member_1' })
         ];

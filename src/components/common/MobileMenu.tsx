@@ -11,7 +11,7 @@ import { AddRecipeButton } from './AddRecipeButton';
 import { AppLogo } from './AppLogo';
 import { BarIconButton } from './BarIconButton';
 import { DisabledRandomItem, NavGroup, NavItemLink } from './nav-items';
-import { adminAreaLinks, adminLink, backLink, newsLink, recipeLinks } from './navigation';
+import { adminAreaLinks, adminLink, backLink, guideLink, newsLink, recipeLinks } from './navigation';
 
 const accountPath = '/account';
 // UI-027: a rightward swipe of at least this many pixels that is more horizontal than vertical closes the phone sheet.
@@ -65,11 +65,11 @@ export function MobileMenu({ device, admin, onClose, onAddRecipe, skipCloseFocus
         </>;
     } else if (phone) {
         // #237: «Избранное» and «Группы» live in the phone bottom bar, so the phone sheet keeps only the rest.
-        links = <>{item(newsLink, hasNews)}{isAdmin && item(adminLink)}</>;
+        links = <>{item(newsLink, hasNews)}{item(guideLink)}{isAdmin && item(adminLink)}</>;
     } else {
         links = <>
             <NavGroup label="Рецепты">{recipeLinks.map(link => item(link))}<DisabledRandomItem size="mobile" /></NavGroup>
-            <div className="mt-auto flex flex-col gap-1 pt-1">{item(newsLink, hasNews)}{isAdmin && item(adminLink)}</div>
+            <div className="mt-auto flex flex-col gap-1 pt-1">{item(newsLink, hasNews)}{item(guideLink)}{isAdmin && item(adminLink)}</div>
         </>;
     }
 

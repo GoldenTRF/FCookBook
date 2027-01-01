@@ -16,6 +16,8 @@ import { GroupPage } from '@/pages/groups/GroupPage';
 import { FavouritesPage } from '@/pages/favourites/FavouritesPage';
 import { createRecipeRequest } from '@/components/recipes/create-recipe-navigation';
 import { NewsPage } from '@/pages/news/NewsPage';
+import { GuidePage } from '@/pages/guide/GuidePage';
+import { guideSections } from '@/content/guide';
 import { newsReleases } from '@/content/news';
 import { AccountPage } from '@/pages/account/AccountPage';
 import { useViewport } from '@/hooks/useViewport';
@@ -55,6 +57,7 @@ export function AppRoutes() {
                     <Route path="/" element={<Navigate to="/recipes" replace />} />
                     <Route path={accountPath} element={<AccountPage />} />
                     <Route path="/news" element={<NewsPage releases={newsReleases} />} />
+                    <Route path="/guide" element={<GuidePage sections={guideSections} />} />
                     {memberPages.map(page => <Route key={page.path} path={page.path} element={<PlaceholderPage title={page.title} description={page.description} />} />)}
                     <Route path="/recipes" element={<RecipesPage />} />
                     {/* The old create URLs open the shell's create dialog over My Recipes (owner decisions 2026-12-10). */}

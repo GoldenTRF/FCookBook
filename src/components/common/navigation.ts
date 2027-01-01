@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Compass, Folder, Heart, LayoutDashboard, Newspaper, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, BookOpen, CircleQuestionMark, Compass, Folder, Heart, LayoutDashboard, Newspaper, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 
 /** Accessible name of a control that carries the unread-News dot (issue #19). */
 export const withNewsIndicator = (name: string) => `${name}, есть новости`;
@@ -27,6 +27,7 @@ export const recipeLinks: NavLinkItem[] = [favouritesLink, myRecipesLink, groups
 /** #237: the phone bottom bar tabs left and right of the centre «Добавить рецепт» button. */
 export const bottomBarLinks = { start: [favouritesLink, myRecipesLink], end: [groupsLink, allRecipesLink] } as const;
 export const newsLink: NavLinkItem = { to: '/news', label: 'Новости', icon: Newspaper };
+export const guideLink: NavLinkItem = { to: '/guide', label: 'Инструкция', icon: CircleQuestionMark };
 export const adminLink: NavLinkItem = { to: '/admin', label: 'Администрирование', icon: ShieldCheck };
 export const adminAreaLinks: NavLinkItem[] = [
     { to: '/admin', label: 'Обзор', icon: LayoutDashboard },
@@ -34,7 +35,7 @@ export const adminAreaLinks: NavLinkItem[] = [
 ];
 export const backLink: NavLinkItem = { to: '/recipes', label: 'Вернуться к рецептам', icon: ArrowLeft };
 
-const bottomBarPaths: ReadonlySet<string> = new Set(['/recipes', '/my-recipes', '/news', '/account', '/groups', '/favourites']);
+const bottomBarPaths: ReadonlySet<string> = new Set(['/recipes', '/my-recipes', '/news', '/guide', '/account', '/groups', '/favourites']);
 // One group page; a recipe opened inside the group (`/groups/:groupId/:id…`) has no bar.
 const groupPagePattern = /^\/groups\/[^/]+$/;
 
