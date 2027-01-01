@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.1](https://github.com/GoldenTRF/FCookBook/compare/v0.5.0...v0.5.1) (2027-01-01)
+
+
+### Features
+
+* **guide:** add the «Инструкция» page with screenshots ([#262](https://github.com/GoldenTRF/FCookBook/issues/262)) ([f0f20e1](https://github.com/GoldenTRF/FCookBook/commit/f0f20e1fc18d574591e291278c2a56d24db68086))
+
+
+### Documentation
+
+* **news:** add 0.5.1 notes ([#264](https://github.com/GoldenTRF/FCookBook/issues/264)) ([383eaab](https://github.com/GoldenTRF/FCookBook/commit/383eaabe26e2c63787cf52cbb72e313a79611b26))
+
 ## [0.5.0](https://github.com/GoldenTRF/FCookBook/compare/v0.4.1...v0.5.0) (2026-12-31)
 
 
